@@ -28,8 +28,16 @@ func _initialize() -> void:
 	if loader.placeholder_count != 3:
 		fail("placeholder count mismatch")
 		return
-	if loader.get_child_count() != 3:
-		fail("expected one MultiMesh group per property type")
+	# Un grupo por tipo, más el grupo de copa del sustituto de árbol.
+	if loader.get_child_count() != 4:
+		fail("expected one MultiMesh group per property type plus tree canopy")
+		return
+	var canopy_groups := 0
+	for child: Node in loader.get_children():
+		if str(child.name).begins_with("TEMP_Tree_canopy_"):
+			canopy_groups += 1
+	if canopy_groups != 1:
+		fail("expected exactly one tree canopy substitute group")
 		return
 	for child: Node in loader.get_children():
 		if not child is MultiMeshInstance3D:

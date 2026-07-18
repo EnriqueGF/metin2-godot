@@ -1,0 +1,588 @@
+{
+  "assets": [
+    {
+      "expected_placements": 59,
+      "id": "b1-middledam-04",
+      "resource": "ymir work/zone/b/building/b1-middledam-04.gr2",
+      "source_physical": "Zone/ymir work/zone/b/building/b1-middledam-04.gr2",
+      "source_sha256": "949e15be66b99cd3aa1c1550448bfde4f940863acdc41c6bc9a1989dc62bff25"
+    },
+    {
+      "expected_placements": 58,
+      "id": "general_obj_fence04",
+      "resource": "ymir work/zone/b/obj/general_obj_fence04.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_fence04.gr2",
+      "source_sha256": "f8952d2512cbc871728f602184508c42b783d88cd3cada0190219292c5820653"
+    },
+    {
+      "expected_placements": 52,
+      "id": "general_obj_stone09",
+      "resource": "ymir work/zone/b/obj/general_obj_stone09.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_stone09.gr2",
+      "source_sha256": "3f0a11397ed4fc0cbf28ebd4a7f55b8b4aadaec3977ad0f889181b9c257cbc7b"
+    },
+    {
+      "expected_placements": 52,
+      "id": "ob-b1-001-box03",
+      "resource": "ymir work/zone/b/obj/ob-b1-001-box03.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/ob-b1-001-box03.gr2",
+      "source_sha256": "06351ae07c1bc032b339132c09ad2889b406aa916645020cfc478c58e0e2f832"
+    },
+    {
+      "expected_placements": 48,
+      "id": "general_obj_stone07",
+      "resource": "ymir work/zone/b/obj/general_obj_stone07.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_stone07.gr2",
+      "source_sha256": "1bbc0bc8d9107da9987c755d2b79045ccbe6952463ee4c40d9c609be0d297147"
+    },
+    {
+      "expected_placements": 46,
+      "id": "general_obj_woodchair",
+      "resource": "ymir work/zone/b/obj/general_obj_woodchair.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_woodchair.gr2",
+      "source_sha256": "f745fb0a2fee66bafbb9dfb29fe1bcb13ab8c5fd0751f048a3027837befeb6dd"
+    },
+    {
+      "expected_placements": 46,
+      "id": "general_obj_fence05",
+      "resource": "ymir work/zone/b/obj/general_obj_fence05.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_fence05.gr2",
+      "source_sha256": "c50161740c79795c8190e92e5618e3d89774d3056c45f4501d1aa2d9f44cedaa"
+    },
+    {
+      "expected_placements": 45,
+      "id": "general_obj_stone03",
+      "resource": "ymir work/zone/b/obj/general_obj_stone03.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_stone03.gr2",
+      "source_sha256": "10a7c8c94584b2e4801529d15386113581fdd5e97c50ad42304b7aeda536e093"
+    },
+    {
+      "expected_placements": 44,
+      "id": "general_obj_stone10",
+      "resource": "ymir work/zone/b/obj/general_obj_stone10.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_stone10.gr2",
+      "source_sha256": "da5f7a2003cae3320a5d734512af0c1a88364dc96cf551f086a70a885e7069a0"
+    },
+    {
+      "expected_placements": 43,
+      "id": "b_general_obj_25",
+      "resource": "ymir work/zone/b/obj/b_general_obj_25.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/b_general_obj_25.gr2",
+      "source_sha256": "348dab308e2cda78fb74b0009de04ad1fcad9bf45a3ea2d4f4dbd00a0b2ed5d0"
+    },
+    {
+      "expected_placements": 41,
+      "id": "ob-7-02-01",
+      "resource": "ymir work/zone/b/obj/ob-7-02-01.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/ob-7-02-01.gr2",
+      "source_sha256": "00f34c1a33167faad932ab4c0a9afba69aae21bdea5c9e9ab69c62c6f63f6c1a"
+    },
+    {
+      "expected_placements": 40,
+      "id": "b_general_obj_22",
+      "resource": "ymir work/zone/b/obj/b_general_obj_22.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/b_general_obj_22.gr2",
+      "source_sha256": "91135d159c23ae593b0c4f205e504236424d1e82050ee456237ce58d8d232963"
+    },
+    {
+      "expected_placements": 36,
+      "id": "general_obj_stone14",
+      "resource": "ymir work/zone/b/obj/general_obj_stone14.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_stone14.gr2",
+      "source_sha256": "a42d405a591849d01c7b94be483edcdfd6a71b8561ae287871ec63aa7d74f0d4"
+    },
+    {
+      "expected_placements": 36,
+      "id": "general_obj_stone06",
+      "resource": "ymir work/zone/b/obj/general_obj_stone06.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_stone06.gr2",
+      "source_sha256": "bae02978688b9fcb6b12a24b272503cbb04904d51d1410c119e4f8f2886872b1"
+    },
+    {
+      "expected_placements": 35,
+      "id": "general_obj_stone19",
+      "resource": "ymir work/zone/b/obj/general_obj_stone19.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_stone19.gr2",
+      "source_sha256": "4ddac3423c9f62722b0cc2315cca5dcb95148e5e6f0c834a2a06add58dc9051f"
+    },
+    {
+      "expected_placements": 35,
+      "id": "general_obj_stone01",
+      "resource": "ymir work/zone/b/obj/general_obj_stone01.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_stone01.gr2",
+      "source_sha256": "b065e399904ded9050f0e5450a11a07f520e9bf96c7abd59d067957506824bfd"
+    },
+    {
+      "expected_placements": 35,
+      "id": "general_obj_woodbed",
+      "resource": "ymir work/zone/b/obj/general_obj_woodbed.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_woodbed.gr2",
+      "source_sha256": "ae3636b98d44c30832d39a9cd765741e1d7bc0c30704cc9151f4ec6645b55137"
+    },
+    {
+      "expected_placements": 34,
+      "id": "general_obj_stone05",
+      "resource": "ymir work/zone/b/obj/general_obj_stone05.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_stone05.gr2",
+      "source_sha256": "9b323feb4eb25200090957b58c8c0b8c7869d674b311a0306792f0a72c901b60"
+    },
+    {
+      "expected_placements": 34,
+      "id": "b1-middledam-07",
+      "resource": "ymir work/zone/b/building/b1-middledam-07.gr2",
+      "source_physical": "Zone/ymir work/zone/b/building/b1-middledam-07.gr2",
+      "source_sha256": "c5ddde90e853e0bb8892fb10dfbdfaf45f783a386132122fa39d75a0f62cb78c"
+    },
+    {
+      "expected_placements": 34,
+      "id": "ob-b1-013-lamp02",
+      "resource": "ymir work/zone/b/obj/ob-b1-013-lamp02.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/ob-b1-013-lamp02.gr2",
+      "source_sha256": "eaab37cd72326dbac9a7daccb99cb3075fdcbbf36777877225cc8d7193b0cc26"
+    },
+    {
+      "expected_placements": 33,
+      "id": "b_general_obj_21",
+      "resource": "ymir work/zone/b/obj/b_general_obj_21.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/b_general_obj_21.gr2",
+      "source_sha256": "160b233bd207026fe85f85112ea8982aaef99a322539a40d988cbf6297f58147"
+    },
+    {
+      "expected_placements": 33,
+      "id": "general_obj_charcoal",
+      "resource": "ymir work/zone/b/obj/general_obj_charcoal.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_charcoal.gr2",
+      "source_sha256": "14db0bcbeeca7bf60fee6a4e0bcc8af1ba7de2aadb33600f8b90cb00d6d1d998"
+    },
+    {
+      "expected_placements": 31,
+      "id": "general_obj_stone02",
+      "resource": "ymir work/zone/b/obj/general_obj_stone02.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_stone02.gr2",
+      "source_sha256": "9e28e2e3fd3d8779d4160a963dc25ab79b19d3f3c9ff4689cb6f30b16cf91dcf"
+    },
+    {
+      "expected_placements": 30,
+      "id": "general_obj_stone13",
+      "resource": "ymir work/zone/b/obj/general_obj_stone13.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_stone13.gr2",
+      "source_sha256": "5c1762e4c91fbc591b838cc5758f2696cd5cecb7c9c63dfbd1891042f0775e81"
+    },
+    {
+      "expected_placements": 29,
+      "id": "b_general_obj_01_2",
+      "resource": "ymir work/zone/b/obj/b_general_obj_01_2.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/b_general_obj_01_2.gr2",
+      "source_sha256": "abfec0f7e7cd9f8f5f6e220407a9bb8292c8117daca1fa40ebf1ebc4fc6c7f7b"
+    },
+    {
+      "expected_placements": 29,
+      "id": "general_obj_tent02",
+      "resource": "ymir work/zone/b/obj/general_obj_tent02.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_tent02.gr2",
+      "source_sha256": "96bf07cc4616f7a02d8443936258a13f5190ed5f06a5fad41036820de0d6d25b"
+    },
+    {
+      "expected_placements": 29,
+      "id": "b_general_obj_05",
+      "resource": "ymir work/zone/b/obj/b_general_obj_05.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/b_general_obj_05.gr2",
+      "source_sha256": "0fabe226878846e26dc5d98404a2ee34f8dcb5a93a1866bb606b15267cee633f"
+    },
+    {
+      "expected_placements": 29,
+      "id": "general_obj_fence06",
+      "resource": "ymir work/zone/b/obj/general_obj_fence06.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_fence06.gr2",
+      "source_sha256": "e6fd246a4d0d7e76cf53d765b5e6f482d35da6c59e1f89a87103ae1c8c3b6699"
+    },
+    {
+      "expected_placements": 28,
+      "id": "general_obj_stone18",
+      "resource": "ymir work/zone/b/obj/general_obj_stone18.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_stone18.gr2",
+      "source_sha256": "d866f33be282cb0ac70ed75c538eb79096538fe9204cf252a4ea369b84ac79cb"
+    },
+    {
+      "expected_placements": 28,
+      "id": "general_obj_tent01",
+      "resource": "ymir work/zone/b/obj/general_obj_tent01.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_tent01.gr2",
+      "source_sha256": "b5123c59ec34463eaced0844250c59f482577634fe74d62d8a134439b4b2f7ed"
+    },
+    {
+      "expected_placements": 27,
+      "id": "b_general_obj_01",
+      "resource": "ymir work/zone/b/obj/b_general_obj_01.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/b_general_obj_01.gr2",
+      "source_sha256": "68bc38c6481d817a739bf1f3de6d2460326bc17cd679fdc2b9a559faa6bcb6bd"
+    },
+    {
+      "expected_placements": 27,
+      "id": "b_general_obj_02",
+      "resource": "ymir work/zone/b/obj/b_general_obj_02.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/b_general_obj_02.gr2",
+      "source_sha256": "4d79484cd382335fe1214b5b88e0106ac5757445208c8039652998754f93ac05"
+    },
+    {
+      "expected_placements": 27,
+      "id": "ob-7-02-02",
+      "resource": "ymir work/zone/b/obj/ob-7-02-02.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/ob-7-02-02.gr2",
+      "source_sha256": "9cb82a47dc93265959d8ae430fa91dc00d7edbdface43dd6e531b0c947dcbb06"
+    },
+    {
+      "expected_placements": 26,
+      "id": "obj-0003",
+      "resource": "ymir work/zone/b/obj/obj-0003.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/obj-0003.gr2",
+      "source_sha256": "96452315e0567689c1b3d1e94dfe0e26320e2ae02fa7095fa205f2b8b04e7878"
+    },
+    {
+      "expected_placements": 25,
+      "id": "general_obj_stone04",
+      "resource": "ymir work/zone/b/obj/general_obj_stone04.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_stone04.gr2",
+      "source_sha256": "3d89951723122dfc040615fb7519a6e9d5fa8f910ea3c6da175191683d732ac1"
+    },
+    {
+      "expected_placements": 25,
+      "id": "ob-7-12-building02",
+      "resource": "ymir work/zone/b/obj/ob-7-12-building02.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/ob-7-12-building02.gr2",
+      "source_sha256": "3c406180c6a2f4c247aec717da1181bdfd96ded6ce4b684ce2a47ab9ece8feeb"
+    },
+    {
+      "expected_placements": 25,
+      "id": "general_obj_stonepillar_02",
+      "resource": "ymir work/zone/b/obj/general_obj_stonepillar_02.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_stonepillar_02.gr2",
+      "source_sha256": "c44f5310d39335026bfd1ab6aa93ac54afe860a042b40eae8191a92026c3b939"
+    },
+    {
+      "expected_placements": 23,
+      "id": "general_obj_stone12",
+      "resource": "ymir work/zone/b/obj/general_obj_stone12.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_stone12.gr2",
+      "source_sha256": "22b259ffc7926274b69c5ae3c741bf8aee570890558265a3ff1cdde365c04ccb"
+    },
+    {
+      "expected_placements": 23,
+      "id": "ob-b1-006-woodbarrel",
+      "resource": "ymir work/zone/b/obj/ob-b1-006-woodbarrel.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/ob-b1-006-woodbarrel.gr2",
+      "source_sha256": "794e455c21099ebe6f438ad87c92c20197a5b40c02539c9a07bcec8402444537"
+    },
+    {
+      "expected_placements": 23,
+      "id": "sign",
+      "resource": "ymir work/zone/b/obj/sign.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/sign.gr2",
+      "source_sha256": "3bd4ab09f92fb8406739fe82fd8e21c5ceaf84162d8733a20cf77060e7a14488"
+    },
+    {
+      "expected_placements": 22,
+      "id": "b1-038-wall-lin2",
+      "resource": "ymir work/zone/b/building/b1-038-wall-lin2.gr2",
+      "source_physical": "Zone/ymir work/zone/b/building/b1-038-wall-lin2.gr2",
+      "source_sha256": "ac10fed5e1f330913cca6ffc6f61ec6f749b967be1f6fbd3208bf09808721e5d"
+    },
+    {
+      "expected_placements": 19,
+      "id": "c1-038-wall-lin2",
+      "resource": "ymir work/zone/c/building/c1-038-wall-lin2.gr2",
+      "source_physical": "Zone/ymir work/zone/c/building/c1-038-wall-lin2.gr2",
+      "source_sha256": "49fedbc19b941736353e7ede6aa9014be9138261620b057ac814f0f2c929b10c"
+    },
+    {
+      "expected_placements": 16,
+      "id": "b1-038-wall-corner",
+      "resource": "ymir work/zone/b/building/b1-038-wall-corner.gr2",
+      "source_physical": "Zone/ymir work/zone/b/building/b1-038-wall-corner.gr2",
+      "source_sha256": "604c1453e47270396e34d96dc1f7586c3f34ba975402562c4523b719697370cd"
+    },
+    {
+      "expected_placements": 8,
+      "id": "b1-middledam-05",
+      "resource": "ymir work/zone/b/building/b1-middledam-05.gr2",
+      "source_physical": "Zone/ymir work/zone/b/building/b1-middledam-05.gr2",
+      "source_sha256": "c6d40cad0c448c34c50f411cdee4d161c8e0d2ffe270307bba1e8afe81fb8090"
+    },
+    {
+      "expected_placements": 7,
+      "id": "a1_018-stonelight-1",
+      "resource": "ymir work/zone/a/building/a1_018-stonelight-1.gr2",
+      "source_physical": "Zone/ymir work/zone/a/building/a1_018-stonelight-1.gr2",
+      "source_sha256": "edd357d7ee92b38d9b0428e7d10e094d9869096faa6a373988ea391b778db45b"
+    },
+    {
+      "expected_placements": 7,
+      "id": "a1-038-wall-lin2",
+      "resource": "ymir work/zone/a/building/a1-038-wall-lin2.gr2",
+      "source_physical": "Zone/ymir work/zone/a/building/a1-038-wall-lin2.gr2",
+      "source_sha256": "a9554e78aab29690e73339f22819bc151339f0942dd3364cabb4eaf969a45d14"
+    },
+    {
+      "expected_placements": 7,
+      "id": "a1_018-stonelight",
+      "resource": "ymir work/zone/a/building/a1_018-stonelight.gr2",
+      "source_physical": "Zone/ymir work/zone/a/building/a1_018-stonelight.gr2",
+      "source_sha256": "c68304110715fa4c41680860dfe7607e61bb9520f23823418d1a0b33f02b3ac6"
+    },
+    {
+      "expected_placements": 7,
+      "id": "c1-038-wall-lin",
+      "resource": "ymir work/zone/c/building/c1-038-wall-lin.gr2",
+      "source_physical": "Zone/ymir work/zone/c/building/c1-038-wall-lin.gr2",
+      "source_sha256": "d5266ea96f72bd1fd889988e9c80d2fb0ab63f8b49226065f73d7daa10a6b5c3"
+    },
+    {
+      "expected_placements": 7,
+      "id": "c1_018-stonelight-1",
+      "resource": "ymir work/zone/c/building/c1_018-stonelight-1.gr2",
+      "source_physical": "Zone/ymir work/zone/c/building/c1_018-stonelight-1.gr2",
+      "source_sha256": "a10aa260283cd6485c3adadb668f47e014e3582ee972fbdaf9bccad19fd59d25"
+    },
+    {
+      "expected_placements": 7,
+      "id": "c1-016-house9",
+      "resource": "ymir work/zone/c/building/c1-016-house9.gr2",
+      "source_physical": "Zone/ymir work/zone/c/building/c1-016-house9.gr2",
+      "source_sha256": "72670bc041ad3565654f60dc3385e61f6540550aa98c71555c876d1576529da5"
+    },
+    {
+      "expected_placements": 6,
+      "id": "a1-038-wall-corner",
+      "resource": "ymir work/zone/a/building/a1-038-wall-corner.gr2",
+      "source_physical": "Zone/ymir work/zone/a/building/a1-038-wall-corner.gr2",
+      "source_sha256": "12a45c66884125103084af2087b04ff035693ecb0a82ab4625807194586623d5"
+    },
+    {
+      "expected_placements": 6,
+      "id": "b1_018-stonelight",
+      "resource": "ymir work/zone/b/building/b1_018-stonelight.gr2",
+      "source_physical": "Zone/ymir work/zone/b/building/b1_018-stonelight.gr2",
+      "source_sha256": "d15bc4c284d489ddfc19a228dd653604df9611d510aa102f6c40f505b1d8edd6"
+    },
+    {
+      "expected_placements": 6,
+      "id": "b1-016-house9",
+      "resource": "ymir work/zone/b/building/b1-016-house9.gr2",
+      "source_physical": "Zone/ymir work/zone/b/building/b1-016-house9.gr2",
+      "source_sha256": "fb47a93803b62cd204a7d53740a4dd3c993c099a06fc10e76e8166c49705dccc"
+    },
+    {
+      "expected_placements": 6,
+      "id": "c1-038-wall-corner",
+      "resource": "ymir work/zone/c/building/c1-038-wall-corner.gr2",
+      "source_physical": "Zone/ymir work/zone/c/building/c1-038-wall-corner.gr2",
+      "source_sha256": "d94bab75b7942879cc3516335c8832deeafb5126c8268f2feb725a88e485a800"
+    },
+    {
+      "expected_placements": 5,
+      "id": "b1-035-woodgate",
+      "resource": "ymir work/zone/b/building/b1-035-woodgate.gr2",
+      "source_physical": "Zone/ymir work/zone/b/building/b1-035-woodgate.gr2",
+      "source_sha256": "38444fee977928eb30d7669f4e1e9949d8125002b25906e1f6854db7da4cc7d1"
+    },
+    {
+      "expected_placements": 5,
+      "id": "b1-001-house3",
+      "resource": "ymir work/zone/b/building/b1-001-house3.gr2",
+      "source_physical": "Zone/ymir work/zone/b/building/b1-001-house3.gr2",
+      "source_sha256": "2ed10ae19ff641172d1b91c5bba1872ade229fb43720249d9e1fabfb5e87dcb4"
+    },
+    {
+      "expected_placements": 5,
+      "id": "c1-035-woodgate",
+      "resource": "ymir work/zone/c/building/c1-035-woodgate.gr2",
+      "source_physical": "Zone/ymir work/zone/c/building/c1-035-woodgate.gr2",
+      "source_sha256": "14413ac824901eee72ca1e59351aa61b0bdbdf1ac6e5987a74cf47dd53df3fff"
+    },
+    {
+      "expected_placements": 4,
+      "id": "a1-008-house5",
+      "resource": "ymir work/zone/a/building/a1-008-house5.gr2",
+      "source_physical": "Zone/ymir work/zone/a/building/a1-008-house5.gr2",
+      "source_sha256": "8de00062845a38891099a018c492f325c91188d11332ee1cfcf6fc920e3cd2f2"
+    },
+    {
+      "expected_placements": 4,
+      "id": "a1-016-house9",
+      "resource": "ymir work/zone/a/building/a1-016-house9.gr2",
+      "source_physical": "Zone/ymir work/zone/a/building/a1-016-house9.gr2",
+      "source_sha256": "43934eb8973daeed9e5e9c80c136e08e2dad78df154bcf1e763f15447a0f2238"
+    },
+    {
+      "expected_placements": 4,
+      "id": "b1-middledam-03",
+      "resource": "ymir work/zone/b/building/b1-middledam-03.gr2",
+      "source_physical": "Zone/ymir work/zone/b/building/b1-middledam-03.gr2",
+      "source_sha256": "4d8adb9ec13d5029117cd5bdf1d8f256e31c893901457ff76f5338dcaa33c237"
+    },
+    {
+      "expected_placements": 4,
+      "id": "b1-middledam-01",
+      "resource": "ymir work/zone/b/building/b1-middledam-01.gr2",
+      "source_physical": "Zone/ymir work/zone/b/building/b1-middledam-01.gr2",
+      "source_sha256": "f6c76a55cfa62d4c156ddc9f6535847affcf7f7979a207f11d9bef6087958eaf"
+    },
+    {
+      "expected_placements": 4,
+      "id": "b1-034-stonedoor",
+      "resource": "ymir work/zone/b/building/b1-034-stonedoor.gr2",
+      "source_physical": "Zone/ymir work/zone/b/building/b1-034-stonedoor.gr2",
+      "source_sha256": "86fef25da4ab29bf467c78d65871fda361d0c37b654bfd96e5b0c1b76d1acc5e"
+    },
+    {
+      "expected_placements": 3,
+      "id": "a1-035-woodgate",
+      "resource": "ymir work/zone/a/building/a1-035-woodgate.gr2",
+      "source_physical": "Zone/ymir work/zone/a/building/a1-035-woodgate.gr2",
+      "source_sha256": "1aa09d05829b3f69fd0a886e8df49be9b84113bdfe6fb7bab3b6a4f5345503a1"
+    },
+    {
+      "expected_placements": 3,
+      "id": "a1-001-house3",
+      "resource": "ymir work/zone/a/building/a1-001-house3.gr2",
+      "source_physical": "Zone/ymir work/zone/a/building/a1-001-house3.gr2",
+      "source_sha256": "a0e4bb234b4cf801b19dd8cf51b0a48d031fb8c73bfe8083779bd557a2732c0a"
+    },
+    {
+      "expected_placements": 3,
+      "id": "b1_018-stonelight-1",
+      "resource": "ymir work/zone/b/building/b1_018-stonelight-1.gr2",
+      "source_physical": "Zone/ymir work/zone/b/building/b1_018-stonelight-1.gr2",
+      "source_sha256": "32cfd399a01e9de70d349ab4a6796525591e5fe680584d237999906282d892d7"
+    },
+    {
+      "expected_placements": 3,
+      "id": "c1-022-10m-bridge",
+      "resource": "ymir work/zone/c/building/c1-022-10m-bridge.gr2",
+      "source_physical": "Zone/ymir work/zone/c/building/c1-022-10m-bridge.gr2",
+      "source_sha256": "f3e653b97ffe73c1d0224e8fb3896ddb28add51839dae7d7fb66f0488867d952"
+    },
+    {
+      "expected_placements": 3,
+      "id": "c1-034-stonedoor",
+      "resource": "ymir work/zone/c/building/c1-034-stonedoor.gr2",
+      "source_physical": "Zone/ymir work/zone/c/building/c1-034-stonedoor.gr2",
+      "source_sha256": "3d79985df7073f5d67b9bfb61fcf3d2d9e0dd5c3b6000c0ff53d5c539f3a849d"
+    },
+    {
+      "expected_placements": 2,
+      "id": "a1-024-10m-bridge",
+      "resource": "ymir work/zone/a/building/a1-024-10m-bridge.gr2",
+      "source_physical": "Zone/ymir work/zone/a/building/a1-024-10m-bridge.gr2",
+      "source_sha256": "e649c636e60c625381b72daa90a2e9e993ae3c2f684d190181650f9c241dbbab"
+    },
+    {
+      "expected_placements": 2,
+      "id": "a1-034-stonedoor",
+      "resource": "ymir work/zone/a/building/a1-034-stonedoor.gr2",
+      "source_physical": "Zone/ymir work/zone/a/building/a1-034-stonedoor.gr2",
+      "source_sha256": "f1ce0b4ce1ccda30ed690d7bfb5591f1eaa9385fd5564c77100dd66c9cc6a7b6"
+    },
+    {
+      "expected_placements": 2,
+      "id": "a1-033-guesthouse-01",
+      "resource": "ymir work/zone/a/building/a1-033-guesthouse-01.gr2",
+      "source_physical": "Zone/ymir work/zone/a/building/a1-033-guesthouse-01.gr2",
+      "source_sha256": "cdc29784a7662583410c225bf8cdd53a3ea6da97d60b1eef36fd56852e5c0807"
+    },
+    {
+      "expected_placements": 2,
+      "id": "b1-022-10m-bridge",
+      "resource": "ymir work/zone/b/building/b1-022-10m-bridge.gr2",
+      "source_physical": "Zone/ymir work/zone/b/building/b1-022-10m-bridge.gr2",
+      "source_sha256": "1bd429f3b4dceec420837ff2891e528e7f6e253605132227c19d7585c36f6f25"
+    },
+    {
+      "expected_placements": 2,
+      "id": "b1-033-guesthouse-01",
+      "resource": "ymir work/zone/b/building/b1-033-guesthouse-01.gr2",
+      "source_physical": "Zone/ymir work/zone/b/building/b1-033-guesthouse-01.gr2",
+      "source_sha256": "45d21dc13729d5db4afe78457d1762026691de2154cb5b188a4fb60b50096c00"
+    },
+    {
+      "expected_placements": 2,
+      "id": "c1-033-guesthouse-01",
+      "resource": "ymir work/zone/c/building/c1-033-guesthouse-01.gr2",
+      "source_physical": "Zone/ymir work/zone/c/building/c1-033-guesthouse-01.gr2",
+      "source_sha256": "236f979d7aaf774042689c6a117512294cfc80487d9ed3322d0574f07c0c42a2"
+    },
+    {
+      "expected_placements": 2,
+      "id": "c1-001-house3",
+      "resource": "ymir work/zone/c/building/c1-001-house3.gr2",
+      "source_physical": "Zone/ymir work/zone/c/building/c1-001-house3.gr2",
+      "source_sha256": "370e65269ddff52ea142175df10c719216147ec80f58578bf8ed63e13e989acf"
+    },
+    {
+      "expected_placements": 2,
+      "id": "c1_018-stonelight",
+      "resource": "ymir work/zone/c/building/c1_018-stonelight.gr2",
+      "source_physical": "Zone/ymir work/zone/c/building/c1_018-stonelight.gr2",
+      "source_sha256": "a487b1a1fa0e40ef557262b1499b031c82b406f8a86788d9e0a47d7ca6c8267d"
+    },
+    {
+      "expected_placements": 1,
+      "id": "a1-010-bank",
+      "resource": "ymir work/zone/a/building/a1-010-bank.gr2",
+      "source_physical": "Zone/ymir work/zone/a/building/a1-010-bank.gr2",
+      "source_sha256": "b5762a0989b5377b62b4e6caa62c5d9d8ec6b843cdbbd8b369820c51f7cd57df"
+    },
+    {
+      "expected_placements": 1,
+      "id": "a1-middledam-01",
+      "resource": "ymir work/zone/a/building/a1-middledam-01.gr2",
+      "source_physical": "Zone/ymir work/zone/a/building/a1-middledam-01.gr2",
+      "source_sha256": "1c4aefb75c2b4e48977cb8c41da1e8747cc00906a834429a16954897aea90f05"
+    },
+    {
+      "expected_placements": 1,
+      "id": "a1-011-workhouse",
+      "resource": "ymir work/zone/a/building/a1-011-workhouse.gr2",
+      "source_physical": "Zone/ymir work/zone/a/building/a1-011-workhouse.gr2",
+      "source_sha256": "3846bfef25cf1b720c45aff60a3f5d10132d34f677036bec11523d62b3a1c071"
+    },
+    {
+      "expected_placements": 1,
+      "id": "a1-middledam-03",
+      "resource": "ymir work/zone/a/building/a1-middledam-03.gr2",
+      "source_physical": "Zone/ymir work/zone/a/building/a1-middledam-03.gr2",
+      "source_sha256": "85ba6f2e0b08f0e223b949d1c115a25a4b18cf2d131e9e7a7bbd8ae3f8b0d834"
+    },
+    {
+      "expected_placements": 1,
+      "id": "c1-010-bank",
+      "resource": "ymir work/zone/c/building/c1-010-bank.gr2",
+      "source_physical": "Zone/ymir work/zone/c/building/c1-010-bank.gr2",
+      "source_sha256": "ad2f35d75b48dc93e65e21d125180a22798f0be5fe43068cc3e189f57681170e"
+    },
+    {
+      "expected_placements": 1,
+      "id": "c1-009-hotel",
+      "resource": "ymir work/zone/c/building/c1-009-hotel.gr2",
+      "source_physical": "Zone/ymir work/zone/c/building/c1-009-hotel.gr2",
+      "source_sha256": "98fef3f9e04183af4566f8c8e4b622134c7c35d19457a7fdc587bce88638a37c"
+    },
+    {
+      "expected_placements": 1,
+      "id": "c1-007-itemshop",
+      "resource": "ymir work/zone/c/building/c1-007-itemshop.gr2",
+      "source_physical": "Zone/ymir work/zone/c/building/c1-007-itemshop.gr2",
+      "source_sha256": "8ebc737e6cdd1d21a14b7bdbb9950ae55e491470930c4a5cc2ab160804fbf408"
+    },
+    {
+      "expected_placements": 1,
+      "id": "c1-landmark-01-bellhouse",
+      "resource": "ymir work/zone/c/building/c1-landmark-01-bellhouse.gr2",
+      "source_physical": "Zone/ymir work/zone/c/building/c1-landmark-01-bellhouse.gr2",
+      "source_sha256": "de2f7ee0ce2ac8aab162ad190974c125ff449122452ea1f462b9e14e687dd09d"
+    }
+  ],
+  "expected_additional_placements": 1608,
+  "schema": "metin2.city_gr2_rigid_batch",
+  "schema_version": 1
+}

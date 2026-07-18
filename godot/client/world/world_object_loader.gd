@@ -721,6 +721,48 @@ func _build_explicit_placeholders(instances: Array) -> void:
 		)
 		visible_group.multimesh = multi_mesh
 		add_child(visible_group)
+		if property_type.to_lower() == "tree":
+			_add_tree_canopy_group(property_type, type_instances)
+
+
+func _add_tree_canopy_group(property_type: String, type_instances: Array) -> void:
+	# Sustituto registrado de vegetación SPT: tronco + copa hasta que exista
+	# un pipeline SpeedTree real. Sigue siendo un placeholder explícito.
+	var canopy_mesh := SphereMesh.new()
+	canopy_mesh.radius = 1.7
+	canopy_mesh.height = 3.1
+	var canopy_material := StandardMaterial3D.new()
+	canopy_material.vertex_color_use_as_albedo = true
+	canopy_material.roughness = 1.0
+	canopy_mesh.material = canopy_material
+	var multi_mesh := MultiMesh.new()
+	multi_mesh.transform_format = MultiMesh.TRANSFORM_3D
+	multi_mesh.use_colors = true
+	multi_mesh.mesh = canopy_mesh
+	multi_mesh.instance_count = type_instances.size()
+	for index in range(type_instances.size()):
+		var item: Dictionary = type_instances[index]
+		var source_position: Array = item["godot_position_meters"]
+		var crc := int(item.get("crc", 0))
+		var scale := 0.8 + 0.4 * float(crc % 11) / 10.0
+		var transform := Transform3D(
+			Basis.IDENTITY.scaled(Vector3.ONE * scale),
+			Vector3(
+				float(source_position[0]),
+				float(source_position[1]) + 2.2 + 1.4 * scale,
+				float(source_position[2]),
+			)
+		)
+		multi_mesh.set_instance_transform(index, transform)
+		var green_shift := 0.05 * float(crc % 7) / 6.0
+		multi_mesh.set_instance_color(
+			index, Color(0.15 + green_shift, 0.40 - green_shift * 0.5, 0.13, 1.0)
+		)
+	var canopy_group := MultiMeshInstance3D.new()
+	canopy_group.name = "TEMP_%s_canopy_%d" % [property_type, type_instances.size()]
+	canopy_group.set_meta("migration_placeholder", true)
+	canopy_group.multimesh = multi_mesh
+	add_child(canopy_group)
 
 
 func _placeholder_mesh(property_type: String) -> Mesh:
@@ -730,8 +772,8 @@ func _placeholder_mesh(property_type: String) -> Mesh:
 	match property_type.to_lower():
 		"tree":
 			var tree := CylinderMesh.new()
-			tree.top_radius = 0.35
-			tree.bottom_radius = 0.65
+			tree.top_radius = 0.14
+			tree.bottom_radius = 0.30
 			tree.height = _placeholder_height(property_type)
 			tree.material = material
 			return tree
@@ -751,7 +793,7 @@ func _placeholder_mesh(property_type: String) -> Mesh:
 func _placeholder_height(property_type: String) -> float:
 	match property_type.to_lower():
 		"tree":
-			return 5.0
+			return 2.6
 		"effect":
 			return 1.6
 		_:
@@ -761,7 +803,7 @@ func _placeholder_height(property_type: String) -> float:
 func _placeholder_color(property_type: String) -> Color:
 	match property_type.to_lower():
 		"tree":
-			return Color(0.20, 0.95, 0.80, 1.0)
+			return Color(0.40, 0.29, 0.18, 1.0)
 		"effect":
 			return Color(1.0, 0.25, 0.85, 1.0)
 		_:
