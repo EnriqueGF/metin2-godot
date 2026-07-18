@@ -22,12 +22,12 @@ La UI del cliente original está definida por datos + lógica:
 | Pantalla de login | Fiel (fondo, board, teclado virtual) | `root/intrologin.py`, assets vía `tools/prepare_legacy_ui_assets.py` |
 | Creación/selección | Parcial | `root/introcreate.py` / `introselect.py` — faltan sexo/forma/slots/borrado |
 | Taskbar (HP/SP/EXP, botones) | Parcial | `uiscript/taskbar*.py` + `root/uiTaskBar.py` — recrear layout exacto |
-| **Inventario** | **INVENTADO (rehacer)** | El port usa `inventory_window.gd` (rejilla 4×4 inventada). El original es `uiscript/inventorywindow.py` + `root/uiInventory.py` (45×2=90 + cinturón). REEMPLAZAR. |
-| **Ventana de personaje** | **INVENTADO (rehacer)** | `character_window.gd` inventado. Original: `root/uiCharacter.py`. REEMPLAZAR. |
-| **Ventana de tienda** | **INVENTADO (rehacer)** | `shop_window.gd` inventado. Original: `root/uiShop.py`. REEMPLAZAR. |
-| **Ventana de sistema** | **INVENTADO (rehacer)** | `system_window.gd` inventado. Original: menú ESC `root/game.py`/`uiSystem`. REEMPLAZAR. |
-| **Base de ventanas** | **INVENTADO (rehacer)** | `legacy_window.gd` es una base propia. El original usa las clases de `root/ui.py` (Window/Board/Bar/Button/…). REEMPLAZAR por recreación de esas clases. |
-| Pantalla de carga | Parcial (funcional, no fiel al arte) | Original: `root/introLoading.py` + `uiscript/loadingwindow.py` (fondo por clase + gauge). Recrear. |
+| **Inventario** | **FIEL** (recreado) | `inventory_window.gd` recreado 1:1 desde `uiscript/uiscript/inventorywindow.py`: 176×565, 90 slots (5×9×2), paperdoll de 11 slots, pestañas, oro. Extiende `LegacyBoard`. |
+| **Ventana de personaje** | **FIEL** (recreado) | `character_window.gd` recreado desde `uiscript/uiscript/characterwindow.py`: 253×361, cara, cabecera nivel/EXP, 4 stats con +/−, HP/SP/ATT/DEF, 4 pestañas. |
+| **Ventana de tienda** | INVENTADO (rehacer) | `shop_window.gd` inventado. Original: `uiscript/shopdialog.py` + `root/uiShop.py`. REEMPLAZAR. |
+| **Ventana de sistema** | INVENTADO (rehacer) | `system_window.gd` inventado. Original: `uiscript/systemdialog.py` + `root/uiSystem.py`. REEMPLAZAR. |
+| **Base de ventanas** | **FIEL** (recreado) | `legacy_board.gd` recrea el Board 9-slice de `root/ui.py`. `legacy_window.gd` (inventado) queda solo para shop/system hasta rehacerlas. |
+| Pantalla de carga | **FIEL** (gauge) | `_build_loading_overlay` usa el gauge canónico de `root/introLoading.py` (marco de 24 frames + empty/full). Falta el fondo por clase (`uiloading/*`). |
 
 > Nota honesta: las ventanas modulares (`godot/client/online/ui/windows/*`) y
 > `legacy_window.gd` se hicieron sin mirar la source. Se mantienen como puente
