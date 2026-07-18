@@ -264,6 +264,26 @@ func _load_model_glb(model_path: String) -> int:
 	placement.scale = Vector3.ONE * 0.01
 	add_child(placement)
 	placement.add_child(scene)
+	var animation_name := _argument_value(OS.get_cmdline_user_args(), "--model-anim=")
+	if not animation_name.is_empty():
+		var player := _find_animation_player(scene)
+		if player == null:
+			push_error("Model has no AnimationPlayer for --model-anim")
+			return ERR_INVALID_DATA
+		if not player.has_animation(animation_name):
+			push_error(
+				"Model lacks animation %s; available: %s"
+				% [animation_name, ", ".join(player.get_animation_list())]
+			)
+			return ERR_INVALID_DATA
+		var seek_raw := _argument_value(OS.get_cmdline_user_args(), "--model-anim-time=")
+		var seek_time := seek_raw.to_float() if seek_raw.is_valid_float() else 0.0
+		player.play(animation_name)
+		player.seek(seek_time, true)
+		print(
+			"METIN2_MODEL_ANIM_OK name=%s time=%f animations=%s"
+			% [animation_name, seek_time, ",".join(player.get_animation_list())]
+		)
 	model_bounds = _compute_scene_bounds(scene)
 	has_model_bounds = model_bounds.size.length_squared() > 0.0
 	print(
@@ -271,6 +291,17 @@ func _load_model_glb(model_path: String) -> int:
 		[absolute_path, model_bounds]
 	)
 	return OK
+
+
+func _find_animation_player(root: Node) -> AnimationPlayer:
+	var pending: Array[Node] = [root]
+	while not pending.is_empty():
+		var node: Node = pending.pop_back()
+		if node is AnimationPlayer:
+			return node as AnimationPlayer
+		for child: Node in node.get_children():
+			pending.push_back(child)
+	return null
 
 
 func _compute_scene_bounds(root: Node) -> AABB:
