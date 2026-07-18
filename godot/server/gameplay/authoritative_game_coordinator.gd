@@ -79,6 +79,7 @@ func load_city_content(catalog) -> Dictionary:
 	var prepared_towns: Dictionary = {}
 	var prepared_npcs: Array[Dictionary] = []
 	var prepared_mobs: Array[Dictionary] = []
+	var prepared_metins: Array[Dictionary] = []
 	var used_entity_ids: Dictionary = {}
 	var adjusted_spawns := 0
 	var map_ids: Array = CityMapRules.MAPS.keys()
@@ -111,6 +112,17 @@ func load_city_content(catalog) -> Dictionary:
 				used_entity_ids[prepared.entity_id] = true
 				prepared_npcs.append(prepared)
 
+		for metin_vnum in GameplayCatalog.METIN_STONE_VNUMS:
+			for metin_rule_value in catalog.rules_for_vnum(map_id, metin_vnum):
+				var metin_result := _prepare_metin_rule(map_id, metin_vnum, metin_rule_value)
+				if not metin_result.ok:
+					return _failure(metin_result.code)
+				var prepared_metin: Dictionary = metin_result.value
+				if used_entity_ids.has(prepared_metin.entity_id):
+					return _failure("CONTENT_ENTITY_ID_COLLISION")
+				used_entity_ids[prepared_metin.entity_id] = true
+				prepared_metins.append(prepared_metin)
+
 		if int(catalog.map_city_number(map_id)) != 1:
 			continue
 		var mob_rules: Array = catalog.rules_for_vnum(map_id, GameplayCatalog.MOB_WILD_DOG)
@@ -141,11 +153,23 @@ func load_city_content(catalog) -> Dictionary:
 		return _failure("UNEXPECTED_ALPHA_NPC_COUNT")
 	if prepared_mobs.size() != 117:
 		return _failure("UNEXPECTED_ALPHA_WILD_DOG_RULE_COUNT")
-	if prepared_npcs.size() + prepared_mobs.size() > MAX_STATIC_CONTENT_ENTITIES:
+	var expected_metin_count := 0
+	for metin_vnum in GameplayCatalog.METIN_STONE_VNUMS:
+		for counted_map_value in map_ids:
+			expected_metin_count += catalog.rules_for_vnum(
+				int(counted_map_value), metin_vnum
+			).size()
+	if prepared_metins.size() != expected_metin_count:
+		return _failure("UNEXPECTED_ALPHA_METIN_STONE_COUNT")
+	if (
+		prepared_npcs.size() + prepared_mobs.size() + prepared_metins.size()
+		> MAX_STATIC_CONTENT_ENTITIES
+	):
 		return _failure("STATIC_CONTENT_LIMIT_EXCEEDED")
 
 	prepared_npcs.sort_custom(_sort_prepared_entity)
 	prepared_mobs.sort_custom(_sort_prepared_entity)
+	prepared_metins.sort_custom(_sort_prepared_entity)
 	var staged = AuthoritativeGameplay.new()
 	staged.set_position_validator(position_validator)
 	var towns_result: Dictionary = staged.set_town_spawns(prepared_towns)
@@ -175,6 +199,17 @@ func load_city_content(catalog) -> Dictionary:
 		staged.mobs[record.entity_id]["alpha_adaptation"] = (
 			ALPHA_PLACEHOLDER_GROUP_GROUP_101_AS_SINGLE_WILD_DOG
 		)
+	for record in prepared_metins:
+		var spawn_result: Dictionary = staged.spawn_mob(
+			record.entity_id,
+			record.vnum,
+			record.map_id,
+			record.position
+		)
+		if not spawn_result.ok:
+			return _failure("CONTENT_%s" % spawn_result.code)
+		staged.mobs[record.entity_id]["source_rule_id"] = record.source_rule_id
+		staged.mobs[record.entity_id]["source_position"] = record.source_position
 
 	var live_towns_result: Dictionary = gameplay_world.set_town_spawns(prepared_towns)
 	if not live_towns_result.ok:
@@ -187,6 +222,7 @@ func load_city_content(catalog) -> Dictionary:
 		"maps": prepared_towns.size(),
 		"npcs": prepared_npcs.size(),
 		"mobs": prepared_mobs.size(),
+		"metins": prepared_metins.size(),
 		"adjusted_spawns": adjusted_spawns,
 		"alpha_adaptation": ALPHA_PLACEHOLDER_GROUP_GROUP_101_AS_SINGLE_WILD_DOG,
 	}
@@ -639,6 +675,39 @@ func _prepare_wild_dog_rule(map_id: int, rule_value: Variant) -> Dictionary:
 	return _success({
 		"entity_id": id_result.value,
 		"vnum": GameplayCatalog.MOB_WILD_DOG,
+		"map_id": map_id,
+		"position": position_result.value,
+		"source_position": source_position,
+		"adjusted": position_result.value != source_position,
+		"source_rule_id": str(rule.get("id", "")),
+	})
+
+
+func _prepare_metin_rule(map_id: int, vnum: int, rule_value: Variant) -> Dictionary:
+	if typeof(rule_value) != TYPE_DICTIONARY:
+		return _failure("INVALID_METIN_CONTENT_RULE")
+	var rule: Dictionary = rule_value
+	if (
+		str(rule.get("source_file", "")) != "stone.txt"
+		or str(rule.get("raw_type", "")) != "m"
+		or str(rule.get("type", "")) != "mob"
+		or int(rule.get("vnum", 0)) != vnum
+		or int(rule.get("max_count", 0)) != 1
+	):
+		return _failure("INVALID_METIN_CONTENT_RULE")
+	var center_result := _rule_center(rule)
+	if not center_result.ok:
+		return center_result
+	var source_position: Vector2i = center_result.value
+	var position_result := _walkable_position_for_area_rule(map_id, rule, source_position)
+	if not position_result.ok:
+		return position_result
+	var id_result := _static_entity_id(MOB_ENTITY_ID_BASE, map_id, rule)
+	if not id_result.ok:
+		return id_result
+	return _success({
+		"entity_id": id_result.value,
+		"vnum": vnum,
 		"map_id": map_id,
 		"position": position_result.value,
 		"source_position": source_position,

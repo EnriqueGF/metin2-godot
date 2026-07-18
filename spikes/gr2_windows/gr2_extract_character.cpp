@@ -683,9 +683,10 @@ int main(int argc, char** argv) {
             }
         }
         if (!any_deformable) {
-            // Algunos NPC animan mallas rígidas colgadas de huesos; sigue
-            // siendo un personaje válido con esqueleto y animaciones.
-            std::cerr << "note: character has only rigid meshes bound to bones\n";
+            // Algunos personajes (piedras Metin, ciertos NPC) animan mallas
+            // rígidas colgadas de huesos; sigue siendo válido. La nota va a
+            // stdout para no disparar el manejo de errores de PowerShell.
+            std::cout << "note: character has only rigid meshes bound to bones\n";
         }
 
         std::vector<AnimationSample> animations;

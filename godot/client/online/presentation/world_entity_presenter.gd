@@ -64,6 +64,8 @@ func _maybe_attach_actor() -> void:
 	var target_character := str(CHARACTER_BY_VNUM.get(vnum, ""))
 	if target_character.is_empty():
 		target_character = GameplayCatalog.patrol_model_for(vnum)
+	if target_character.is_empty() and GameplayCatalog.is_metin_stone(vnum):
+		target_character = "metinstone"
 	if target_character.is_empty() or _actor_character == target_character:
 		return
 	if _actor != null:

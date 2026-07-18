@@ -1030,10 +1030,15 @@ func _finish() -> void:
 		_check_equal(_server.rejected_packets, 0, "production gateway rejects no valid E2E packet")
 	_cleanup_directory(_test_root)
 	if _failures.is_empty():
+		var metin_total := 0
+		for mob in _coordinator.gameplay_world.mobs.values():
+			if GameplayCatalog.is_metin_stone(int(mob.vnum)):
+				metin_total += 1
 		print(
-			"METIN2_ALPHA_ONLINE_E2E_OK checks=%d maps=6 mobs=117 npcs=%d autosaves=%s"
+			"METIN2_ALPHA_ONLINE_E2E_OK checks=%d maps=6 mobs=117 metins=%d npcs=%d autosaves=%s"
 			% [
 				_checks,
+				metin_total,
 				int(_coordinator.gameplay_world.npcs.size()),
 				metrics.get("successes", 0),
 			]

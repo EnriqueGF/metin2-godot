@@ -80,6 +80,12 @@ const WILD_DOG_DAMAGE_MAX := 24
 const WILD_DOG_SOURCE_ATTACK_RANGE := 175
 const WILD_DOG_SOURCE_AGGRESSIVE_SIGHT := 2000
 
+# Piedras Metin: objetos destructibles estáticos (vnums 8001-8007 de
+# mob_proto). No atacan ni se mueven; resisten mucho y sueltan un objeto al
+# romperse. HP y drop son adaptaciones Alpha explícitas.
+const METIN_STONE_VNUMS := [8001, 8002, 8003, 8004, 8005, 8006, 8007]
+const ALPHA_PLACEHOLDER_METIN_STONE_MAX_HP := 3000
+
 # conf/item_proto.txt vnum 27001 VALUE0.
 const RED_POTION_HEAL_HP := 300
 
@@ -235,7 +241,23 @@ static func item(vnum: int) -> Dictionary:
 
 
 static func mob(vnum: int) -> Dictionary:
-	return MOBS.get(vnum, {}).duplicate(true)
+	if MOBS.has(vnum):
+		return MOBS[vnum].duplicate(true)
+	if METIN_STONE_VNUMS.has(vnum):
+		return {
+			"vnum": vnum,
+			"display_name_es": "Piedra Metin",
+			"max_hp": ALPHA_PLACEHOLDER_METIN_STONE_MAX_HP,
+			"damage_min": 0,
+			"damage_max": 0,
+			"source_attack_range": 0,
+			"source_aggressive_sight": 0,
+			"drop_vnum": ITEM_RED_POTION_SMALL,
+			"provenance": "server/conf/mob_proto.txt:vnum=%d" % vnum,
+			"is_metin_stone": true,
+			"alpha_placeholder_fields": ["max_hp", "deterministic_drop"],
+		}
+	return {}
 
 
 static func npc(vnum: int) -> Dictionary:
@@ -256,7 +278,11 @@ static func is_supported_item(vnum: int) -> bool:
 
 
 static func is_supported_mob(vnum: int) -> bool:
-	return MOBS.has(vnum)
+	return MOBS.has(vnum) or METIN_STONE_VNUMS.has(vnum)
+
+
+static func is_metin_stone(vnum: int) -> bool:
+	return METIN_STONE_VNUMS.has(vnum)
 
 
 static func shop_price(npc_vnum: int, item_vnum: int) -> int:

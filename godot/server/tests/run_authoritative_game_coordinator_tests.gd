@@ -147,6 +147,8 @@ func _test_static_content_contract() -> void:
 		)
 
 	var adjusted := 0
+	var dog_count := 0
+	var metin_count := 0
 	for mob in coordinator.gameplay_world.mobs.values():
 		_check(
 			int(mob.entity_id) >= AuthoritativeGameCoordinator.MOB_ENTITY_ID_BASE
@@ -155,7 +157,14 @@ func _test_static_content_contract() -> void:
 		)
 		_check(not all_ids.has(mob.entity_id), "mob content IDs are unique")
 		all_ids[mob.entity_id] = true
-		_check(_collision.is_walkable_global(mob.map_id, mob.position), "every dog spawn is walkable")
+		_check(
+			_collision.is_walkable_global(mob.map_id, mob.position),
+			"every mob spawn is walkable"
+		)
+		if GameplayCatalog.is_metin_stone(int(mob.vnum)):
+			metin_count += 1
+			continue
+		dog_count += 1
 		_check_equal(
 			mob.alpha_adaptation,
 			AuthoritativeGameCoordinator.ALPHA_PLACEHOLDER_GROUP_GROUP_101_AS_SINGLE_WILD_DOG,
@@ -164,8 +173,19 @@ func _test_static_content_contract() -> void:
 		if mob.position != mob.source_position:
 			adjusted += 1
 	_check_equal(adjusted, 2, "exactly two materialized dogs use deterministic nearby cells")
+	_check_equal(dog_count, 117, "the 117 dog rules stay live")
+	var expected_metins := 0
+	for metin_vnum in GameplayCatalog.METIN_STONE_VNUMS:
+		for map_id in CityMapRules.MAPS:
+			expected_metins += _catalog.rules_for_vnum(map_id, metin_vnum).size()
+	_check_equal(metin_count, expected_metins, "every Metin stone rule spawns a destructible stone")
+	_check_equal(loaded.value.metins, expected_metins, "content load reports the Metin stones")
 	_check(coordinator.load_city_content(_catalog).ok, "content loading is idempotent")
-	_check_equal(coordinator.gameplay_world.mobs.size(), 117, "idempotent load creates no duplicate mobs")
+	_check_equal(
+		coordinator.gameplay_world.mobs.size(),
+		117 + expected_metins,
+		"idempotent load creates no duplicate mobs or stones",
+	)
 
 
 func _test_travel_snapshot_move_and_private_views() -> void:

@@ -1,0 +1,38 @@
+{
+  "animations": [
+    {
+      "id": "general_wait",
+      "resource": "ymir work/monster/metinstone/metinstone_loop.gr2",
+      "source_physical": "Monster/ymir work/monster/metinstone/metinstone_loop.gr2",
+      "source_sha256": "5b02ae88429e42ee14340844602178f64680fe707e30aaebf65e5a8245322efa"
+    },
+    {
+      "id": "general_dead",
+      "resource": "ymir work/monster/metinstone/metinstone_blow.gr2",
+      "source_physical": "Monster/ymir work/monster/metinstone/metinstone_blow.gr2",
+      "source_sha256": "82cb4ff7b3ab93d7b672bd51497ceb30c4a489af6623f386dac218b7bf0370a6"
+    },
+    {
+      "id": "general_attack",
+      "resource": "ymir work/monster/metinstone/metinstone_attack.gr2",
+      "source_physical": "Monster/ymir work/monster/metinstone/metinstone_attack.gr2",
+      "source_sha256": "5b02ae88429e42ee14340844602178f64680fe707e30aaebf65e5a8245322efa"
+    },
+    {
+      "id": "general_spawn",
+      "resource": "ymir work/monster/metinstone/metinstone_drop.gr2",
+      "source_physical": "Monster/ymir work/monster/metinstone/metinstone_drop.gr2",
+      "source_sha256": "5f3e96c044286fe5e2f0411d3370e5e56b6d29eb7ea9a7a4eb6c1fa51ed17da8"
+    }
+  ],
+  "character_id": "metinstone",
+  "model": {
+    "id": "metinstone",
+    "resource": "ymir work/monster/metinstone/metinstone_01.gr2",
+    "source_physical": "Monster/ymir work/monster/metinstone/metinstone_01.gr2",
+    "source_sha256": "1a0edad30c0985c95f78b5c2487485a3a2dc8f3b611806eae47aada083d0631f"
+  },
+  "sample_rate_hz": 30,
+  "schema": "metin2.character_gr2_batch",
+  "schema_version": 1
+}
