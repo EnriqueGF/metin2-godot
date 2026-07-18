@@ -266,6 +266,23 @@ comprimiendo los snapshots bajo el MTU. Ejecutados también, el mismo día, la
 prueba manual reproducible de dos clientes reales concurrentes con capturas
 (`generated/screenshots/two-clients-a.png` / `two-clients-b.png`).
 
+## Verificación contra el cliente original
+
+El juego 0.4.1 original se ejecuta localmente para comparar (servidor docker +
+cliente Proton). `scripts/capture_client_goldens.sh {start|shot NOMBRE|stop}`
+arranca el stack y captura la ventana; la navegación de menús es manual porque
+el input sintético no llega a Proton bajo Wayland (ver
+`source-assets/visual-goldens/reference/`, ignorado por Git).
+
+Evidencia registrada (2026-07-18): el fondo de la pantalla de intro del cliente
+Godot coincide con el cliente original con MAE 2,4/255 sobre la región de arte
+superior (`compare_visual_golden.py compare`), y la comparación lado a lado
+(`generated/reports/screenshots/intro-parity-side-by-side.png`) confirma título,
+arte, marcos y logos idénticos; el board de login y el teclado virtual dorado
+reproducen el layout canónico de `loginwindow.py`. Las referencias de las seis
+ciudades quedan pendientes de captura manual (el cliente original necesita
+navegación con ratón físico que esta sesión no puede sintetizar).
+
 ## Estado visual actual
 
 - El jugador local, el remoto y las pantallas select/create usan el Guerrero
