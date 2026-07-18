@@ -21,8 +21,10 @@ python3 tools/audit_sources.py \
 python3 tools/audit_city_asset_dependencies.py \
   --config config/source-layout.example.json \
   --output reports/city-asset-dependencies.json
+python3 tools/prepare_legacy_ui_assets.py
 python3 tools/convert_city_terrain.py --output-root "${CONTENT_ROOT}"
 python3 tools/convert_city_objects.py --output-root "${CONTENT_ROOT}"
+python3 tools/build_city_runtime_asset_index.py --objects-root "${CONTENT_ROOT}"
 python3 tools/convert_city_attributes.py --output-root "${CONTENT_ROOT}"
 python3 tools/convert_city_server_content.py --output-root "${CONTENT_ROOT}"
 
@@ -32,6 +34,9 @@ python3 tools/convert_city_server_content.py --output-root "${CONTENT_ROOT}"
 "${GODOT_BIN}" --headless --path godot \
   --script res://tools/validate_city_content_catalog.gd -- \
   --content-root="${CONTENT_ROOT}"
+"${GODOT_BIN}" --headless --path godot \
+  --script res://tools/validate_city_runtime_assets.gd -- \
+  "${CONTENT_ROOT}" --build-visuals
 
 for map_name in "${MAP_NAMES[@]}"; do
   "${GODOT_BIN}" --headless --path godot \

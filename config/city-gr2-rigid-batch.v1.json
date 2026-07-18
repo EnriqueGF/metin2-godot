@@ -1,0 +1,77 @@
+{
+  "assets": [
+    {
+      "expected_placements": 205,
+      "id": "ob-7-03-01",
+      "resource": "ymir work/zone/b/obj/ob-7-03-01.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/ob-7-03-01.gr2",
+      "source_sha256": "a84a595604c3ade9e9e834ff5fe888f0764d52a7ad4ad648af6a25b037fa0a7e"
+    },
+    {
+      "expected_placements": 125,
+      "id": "general_obj_fence03",
+      "resource": "ymir work/zone/b/obj/general_obj_fence03.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_fence03.gr2",
+      "source_sha256": "d93cf9f7e500ee01ccc7b8e40678e301e916eb4a3348a22c905a7ca2c2c2de44"
+    },
+    {
+      "expected_placements": 119,
+      "id": "ob-b1-005-woodbarrel",
+      "resource": "ymir work/zone/b/obj/ob-b1-005-woodbarrel.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/ob-b1-005-woodbarrel.gr2",
+      "source_sha256": "10d37cf8e3a4b6bb9ba66ee2487b4703ed2a339c5b1a003ea90603ae7744a4a5"
+    },
+    {
+      "expected_placements": 111,
+      "id": "general_obj_fence01",
+      "resource": "ymir work/zone/b/obj/general_obj_fence01.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_fence01.gr2",
+      "source_sha256": "d6da13d6ee7b26bec3c2f69b12ae4d8dfa308437f8e6abe3c541c46d9e292d8c"
+    },
+    {
+      "expected_placements": 97,
+      "id": "ob-b1-001-box02",
+      "resource": "ymir work/zone/b/obj/ob-b1-001-box02.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/ob-b1-001-box02.gr2",
+      "source_sha256": "92c36a06e69668e33e4a9ad5807eeee00657e4a7a0b3649192af471b09e9e467"
+    },
+    {
+      "expected_placements": 92,
+      "id": "b1-middledam-02",
+      "resource": "ymir work/zone/b/building/b1-middledam-02.gr2",
+      "source_physical": "Zone/ymir work/zone/b/building/b1-middledam-02.gr2",
+      "source_sha256": "5443237f932a75d20a7d69097ed4a5b60a471823ca562cea9a1b2b33f0f9bc2c"
+    },
+    {
+      "expected_placements": 91,
+      "id": "general_obj_fence02",
+      "resource": "ymir work/zone/b/obj/general_obj_fence02.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_fence02.gr2",
+      "source_sha256": "aa344c873dad92575fd8a5aa0b0e2bfa26aac9b10fc7898383eb9303b8df6b55"
+    },
+    {
+      "expected_placements": 77,
+      "id": "general_obj_stone11",
+      "resource": "ymir work/zone/b/obj/general_obj_stone11.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_stone11.gr2",
+      "source_sha256": "c699fafeba9c2cb3a166ef7c628576efdd80052ce7f7b41a42ac1250e9290fc7"
+    },
+    {
+      "expected_placements": 62,
+      "id": "ob-b1-001-box01",
+      "resource": "ymir work/zone/b/obj/ob-b1-001-box01.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/ob-b1-001-box01.gr2",
+      "source_sha256": "84580e4cb953f76b120a22cb2e752db11773d3d6a1c14a5b0814204e70832e14"
+    },
+    {
+      "expected_placements": 60,
+      "id": "general_obj_stone08",
+      "resource": "ymir work/zone/b/obj/general_obj_stone08.gr2",
+      "source_physical": "Zone/ymir work/zone/b/obj/general_obj_stone08.gr2",
+      "source_sha256": "b6d515fd98942eb0b6a10715e32944f4a3e3ec6ec54df8dbbab8dbf35c2a86e1"
+    }
+  ],
+  "expected_additional_placements": 1039,
+  "schema": "metin2.city_gr2_rigid_batch",
+  "schema_version": 1
+}

@@ -25,8 +25,14 @@ func _initialize() -> void:
 		fail("object manifest validation failed with error %d" % error, 65)
 		return
 	print(
-		"METIN2_OBJECT_MANIFEST_OK map=%s instances=%d visuals=%s"
-		% [map_name, loader.placeholder_count, build_visuals]
+		"METIN2_OBJECT_MANIFEST_OK map=%s instances=%d real=%d placeholders=%d visuals=%s"
+		% [
+			map_name,
+			loader.total_instance_count,
+			loader.real_visual_count,
+			loader.placeholder_count,
+			build_visuals,
+		]
 	)
 	quit(0)
 

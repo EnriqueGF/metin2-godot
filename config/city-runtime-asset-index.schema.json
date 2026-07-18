@@ -1,0 +1,307 @@
+{
+  "$id": "metin2.city-runtime-asset-index.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "const": "../../config/city-runtime-asset-index.schema.json"
+    },
+    "assets": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "crcs": {
+            "items": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "glb_path": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "glb_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z0-9][a-z0-9_-]*$",
+            "type": "string"
+          },
+          "metadata_path": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "metadata_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "model": {
+            "additionalProperties": false,
+            "properties": {
+              "initial_placement": {
+                "$ref": "#/$defs/initial_placement"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "initial_placement",
+              "name"
+            ],
+            "type": "object"
+          },
+          "placements": {
+            "additionalProperties": false,
+            "properties": {
+              "by_map": {
+                "additionalProperties": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              "total": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "by_map",
+              "total"
+            ],
+            "type": "object"
+          },
+          "resource": {
+            "minLength": 1,
+            "pattern": "^[^\\\\]+$",
+            "type": "string"
+          },
+          "triangles": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "crcs",
+          "glb_path",
+          "glb_sha256",
+          "id",
+          "metadata_path",
+          "metadata_sha256",
+          "model",
+          "placements",
+          "resource",
+          "triangles"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "coordinate_policy": {
+      "additionalProperties": false,
+      "properties": {
+        "area_rotation": {
+          "const": "source_roll_as_godot_yaw_provisional"
+        },
+        "composition": {
+          "const": "area * raw_to_godot * model_initial_placement * glb_local"
+        },
+        "granny_transform_flags": {
+          "const": {
+            "orientation": 2,
+            "position": 1,
+            "scale_shear": 4
+          }
+        },
+        "id": {
+          "const": "raw_granny_rigid_v1"
+        },
+        "raw_to_godot": {
+          "const": "(x,y,z) -> (x,z,-y)"
+        },
+        "scale_shear": {
+          "const": "identity_only"
+        },
+        "source_units_per_meter": {
+          "const": 100
+        }
+      },
+      "required": [
+        "area_rotation",
+        "composition",
+        "granny_transform_flags",
+        "id",
+        "raw_to_godot",
+        "scale_shear",
+        "source_units_per_meter"
+      ],
+      "type": "object"
+    },
+    "schema": {
+      "const": "metin2.city_runtime_asset_index"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "source_manifests": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "instances": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "map_name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "path": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instances",
+          "map_name",
+          "path",
+          "sha256"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "summary": {
+      "additionalProperties": false,
+      "properties": {
+        "assets": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "mapped_crcs": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "mapped_placements": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "mapped_placements_by_map": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        "maps": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "object_instances": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "placeholder_placements": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "assets",
+        "mapped_crcs",
+        "mapped_placements",
+        "mapped_placements_by_map",
+        "maps",
+        "object_instances",
+        "placeholder_placements"
+      ],
+      "type": "object"
+    },
+    "tool": {
+      "const": "build_city_runtime_asset_index.py"
+    }
+  },
+  "required": [
+    "$schema",
+    "assets",
+    "coordinate_policy",
+    "schema",
+    "schema_version",
+    "source_manifests",
+    "summary",
+    "tool"
+  ],
+  "title": "Metin2 City runtime asset index v1",
+  "type": "object",
+  "$defs": {
+    "initial_placement": {
+      "additionalProperties": false,
+      "properties": {
+        "flags": {
+          "maximum": 7,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "orientation": {
+          "$ref": "#/$defs/quaternion"
+        },
+        "position": {
+          "$ref": "#/$defs/vector3"
+        },
+        "scale_shear": {
+          "const": [
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              1
+            ]
+          ]
+        }
+      },
+      "required": [
+        "flags",
+        "orientation",
+        "position",
+        "scale_shear"
+      ],
+      "type": "object"
+    },
+    "quaternion": {
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 4,
+      "minItems": 4,
+      "type": "array"
+    },
+    "vector3": {
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array"
+    }
+  }
+}

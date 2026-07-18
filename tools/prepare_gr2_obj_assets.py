@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -20,6 +21,38 @@ from audit_sources import (
 
 
 MAP_LINE = re.compile(r"^(?P<prefix>\s*map_(?:Kd|d)\s+)(?P<path>.+?)\s*$", re.IGNORECASE)
+VT_LINE = re.compile(
+    r"^(?P<prefix>\s*vt\s+)(?P<u>[-+0-9.eE]+)\s+(?P<v>[-+0-9.eE]+)(?P<rest>(?:\s+[-+0-9.eE]+)*)\s*$"
+)
+
+
+def flip_vt_vertical(obj_text: str) -> tuple[str, int]:
+    """Convierte las coordenadas V del OBJ de origen-superior (GR2/DirectX) a origen-inferior.
+
+    El extractor GR2 vuelca las UV crudas del cliente (v=0 arriba), pero la
+    convención OBJ es v=0 abajo. Sin esta inversión, cada consumidor estándar
+    (Assimp incluido) reinvierte V al exportar a glTF y el resultado muestrea
+    la zona equivocada del atlas.
+    """
+    lines = obj_text.splitlines()
+    flipped = 0
+    for index, line in enumerate(lines):
+        match = VT_LINE.match(line)
+        if match is None:
+            if line.lstrip().startswith("vt "):
+                raise RuntimeError(f"OBJ vt line is not parseable: {line!r}")
+            continue
+        v_value = float(match.group("v"))
+        if not math.isfinite(v_value):
+            raise RuntimeError(f"OBJ vt line has a non-finite V: {line!r}")
+        lines[index] = (
+            f"{match.group('prefix')}{match.group('u')} {repr(1.0 - v_value)}"
+            f"{match.group('rest')}"
+        )
+        flipped += 1
+    if flipped == 0:
+        raise RuntimeError("OBJ contains no vt lines; refusing to publish untextured output")
+    return "\n".join(lines) + "\n", flipped
 
 
 def sha256_file(path: Path) -> str:
@@ -139,6 +172,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     )
     if replacements != 1:
         raise RuntimeError("OBJ must contain exactly one usable mtllib declaration")
+    portable_obj, flipped_vt_count = flip_vt_vertical(portable_obj)
 
     output_obj = output_dir / "model.obj"
     output_mtl = output_dir / "model.mtl"
@@ -162,6 +196,8 @@ def main(argv: Iterable[str] | None = None) -> int:
             "obj_sha256": sha256_file(output_obj),
             "mtl": "model.mtl",
             "mtl_sha256": sha256_file(output_mtl),
+            "uv_convention": "obj_bottom_left_origin",
+            "uv_v_flipped_count": flipped_vt_count,
         },
         "textures": texture_manifest,
     }

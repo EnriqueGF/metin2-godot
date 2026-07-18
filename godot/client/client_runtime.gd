@@ -1,6 +1,7 @@
 extends Node
 
 const TerrainMapLoader = preload("res://client/terrain/terrain_map_loader.gd")
+const CityContentLoader = preload("res://client/online/world/city_content_loader.gd")
 const ClientControlsSandbox = preload("res://client/controls/client_controls_sandbox.gd")
 const EnetGameClient = preload("res://client/network/enet_game_client.gd")
 const EnetOnlineTransportAdapter = preload(
@@ -27,21 +28,25 @@ func start() -> int:
 	print("METIN2_RUNTIME role=client")
 	var arguments := OS.get_cmdline_user_args()
 	var terrain_map := _argument_value(arguments, "--terrain-map=")
+	var city_map := _argument_value(arguments, "--city-map=")
 	var model_glb := _argument_value(arguments, "--model-glb=")
 	var controls_sandbox := arguments.has("--client-controls-sandbox")
 	var online_client := arguments.has("--online-client")
 	var viewer_mode_count := int(not terrain_map.is_empty()) + int(not model_glb.is_empty())
+	viewer_mode_count += int(not city_map.is_empty())
 	viewer_mode_count += int(controls_sandbox) + int(online_client)
 	if viewer_mode_count > 1:
 		push_error(
 			(
-				"--terrain-map, --model-glb, --client-controls-sandbox and "
+				"--terrain-map, --city-map, --model-glb, --client-controls-sandbox and "
 				+ "--online-client are mutually exclusive"
 			)
 		)
 		return ERR_INVALID_PARAMETER
 	if online_client:
 		return _start_online(arguments)
+	if not city_map.is_empty():
+		return _start_city_viewer(arguments, city_map)
 	if controls_sandbox:
 		var sandbox := ClientControlsSandbox.new()
 		add_child(sandbox)
@@ -125,6 +130,77 @@ func _start_online(arguments: PackedStringArray) -> int:
 		% [host, int(port_result.value), content_root]
 	)
 	return OK
+
+
+func _start_city_viewer(arguments: PackedStringArray, city_map: String) -> int:
+	if not city_map.is_valid_int():
+		push_error("--city-map expects a numeric map id (1, 3, 21, 23, 41, 43)")
+		return ERR_INVALID_PARAMETER
+	var map_id := city_map.to_int()
+	var content_root := _argument_value(arguments, "--content-root=")
+	if content_root.is_empty():
+		content_root = ProjectSettings.globalize_path("res://../generated/maps").simplify_path()
+
+	var city := CityContentLoader.new()
+	city.name = "CityViewer"
+	add_child(city)
+	var error: int = city.load_city(content_root, map_id, true, true)
+	if error != OK:
+		push_error("City viewer failed to load map %d: %d" % [map_id, error])
+		return error
+
+	var center_height := 0.0
+	if city.height_sampler != null:
+		var center_source := CitySourceTransform.map_center_source(map_id)
+		var sampled: Variant = city.height_sampler.call(
+			"sample_source_global", Vector2i(int(center_source.x), int(center_source.y))
+		)
+		if typeof(sampled) == TYPE_FLOAT and is_finite(float(sampled)):
+			center_height = float(sampled)
+	var view_position := _vector3_argument(
+		arguments, "--view-pos=", Vector3(0.0, center_height + 120.0, 160.0)
+	)
+	var view_target := _vector3_argument(
+		arguments, "--view-target=", Vector3(0.0, center_height, 0.0)
+	)
+	_add_viewer_environment()
+	var camera := _find_first_camera()
+	if camera != null:
+		camera.position = view_position
+		camera.look_at(view_target, Vector3.UP)
+	print(
+		"METIN2_CITY_VIEWER_OK map_id=%d real=%d placeholders=%d"
+		% [map_id, int(city.objects.real_visual_count), int(city.objects.placeholder_count)]
+	)
+	return OK
+
+
+func _find_first_camera() -> Camera3D:
+	for child: Node in get_children():
+		if child is Camera3D:
+			return child as Camera3D
+	return null
+
+
+static func _vector3_argument(
+	arguments: PackedStringArray,
+	prefix: String,
+	default_value: Vector3,
+) -> Vector3:
+	var raw := _argument_value(arguments, prefix)
+	if raw.is_empty():
+		return default_value
+	var parts := raw.split(",", false)
+	if parts.size() != 3:
+		return default_value
+	for part in parts:
+		if not part.strip_edges().is_valid_float():
+			return default_value
+	return Vector3(
+		parts[0].strip_edges().to_float(),
+		parts[1].strip_edges().to_float(),
+		parts[2].strip_edges().to_float()
+	)
 
 
 func _add_online_environment() -> void:
