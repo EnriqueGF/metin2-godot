@@ -243,27 +243,28 @@ godot --headless --editor --path godot --quit
 git diff --check
 ```
 
-## Gates aún pendientes
+## Gates E2E y soak: evidencia aceptada
 
-Existen runners para el recorrido online completo y el soak, pero no se
-declaran aprobados en este documento hasta conservar y revisar su evidencia en
-la raíz:
+Ambos gates se ejecutaron con el worktree actual (2026-07-18) y pasaron:
 
 ```bash
-godot --headless --path godot \
-  --script res://integration/tests/run_alpha_online_e2e.gd -- \
-  --content-root="$PWD/generated/maps"
+./scripts/test_alpha_all.sh
+# ... METIN2_ALPHA_ONLINE_E2E_OK checks=308 maps=6 mobs=117 npcs=9
+# METIN2_ALPHA_ALL_TESTS_OK
 
-godot --headless --path godot \
-  --script res://integration/tests/run_alpha_soak.gd -- \
-  --content-root="$PWD/generated/maps" \
-  --soak-seconds=1800
+SOAK_SECONDS=1800 ./scripts/run_alpha_soak.sh
+# METIN2_ALPHA_SOAK_OK seconds=1800.000 moves=18000 chats=2400
+#   chat_events=4756 movement_snapshots=35956 gameplay_snapshots=35965
+#   reconnects=29 autosaves=62 max_inbox=3 max_movement_gap_ms=994
+#   max_gameplay_gap_ms=897
 ```
 
-Para aceptar la Alpha deben probar, como mínimo, dos clientes reales, combate,
-drop/inventario/equipo, NPC/tienda/quest, los seis mapas, persistencia,
-reconexión/rebind sin clon, autosave y 30 minutos sin corrupción ni crecimiento
-no acotado.
+El E2E cubre dos clientes, combate, drop/inventario/equipo, NPC/tienda/quest,
+los seis mapas, persistencia y reconexión/rebind sin clon; el soak mantiene 30
+minutos reales de carga con autosave y colas acotadas, ya con el sobre `M2GZ`
+comprimiendo los snapshots bajo el MTU. Ejecutados también, el mismo día, la
+prueba manual reproducible de dos clientes reales concurrentes con capturas
+(`generated/screenshots/two-clients-a.png` / `two-clients-b.png`).
 
 ## Estado visual actual
 
