@@ -221,7 +221,8 @@ func _send_packet(
 	peer.transfer_mode = transfer_mode
 	peer.transfer_channel = channel
 	peer.set_target_peer(target_peer_id)
-	if peer.put_packet(encoding.value) == OK:
+	var wire := SessionProtocolV1.compress_wire_payload(encoding.value)
+	if peer.put_packet(wire) == OK:
 		sent_packets += 1
 	else:
 		rejected_packets += 1

@@ -24,6 +24,16 @@ const COMMAND_ERROR := "command_error"
 
 const MAX_CLIENT_PACKET_BYTES := 2_048
 const MAX_SERVER_PACKET_BYTES := MovementProtocolV1.MAX_SNAPSHOT_PACKET_BYTES
+
+# Sobre comprimido de transporte: los snapshots JSON superan el MTU (1.392 B),
+# así que por encima del umbral se envían como "M2GZ" + tamaño original u32 LE
+# + gzip. La descompresión valida el tamaño declarado antes de inflar.
+const WIRE_GZIP_HEADER_BYTES := 8
+const WIRE_COMPRESS_THRESHOLD_BYTES := 1_200
+
+
+static func _wire_magic() -> PackedByteArray:
+	return PackedByteArray([0x4D, 0x32, 0x47, 0x5A])
 const MAX_REQUEST_ID := MovementProtocolV1.MAX_SEQUENCE
 const MAX_USERNAME_BYTES := 32
 const MIN_USERNAME_BYTES := 3
@@ -220,12 +230,41 @@ static func validate_server_packet(packet: Variant) -> Dictionary:
 
 
 static func decode_server_packet(payload: PackedByteArray) -> Dictionary:
+	if (
+		payload.size() >= WIRE_GZIP_HEADER_BYTES
+		and payload.slice(0, 4) == _wire_magic()
+	):
+		var declared := payload.decode_u32(4)
+		if declared <= 0 or declared > MAX_SERVER_PACKET_BYTES:
+			return _failure(CODE_PACKET_TOO_LARGE)
+		var inflated := payload.slice(WIRE_GZIP_HEADER_BYTES).decompress(
+			declared, FileAccess.COMPRESSION_GZIP
+		)
+		if inflated.size() != declared:
+			return _failure(CODE_MALFORMED_PACKET)
+		payload = inflated
 	if payload.size() > MAX_SERVER_PACKET_BYTES:
 		return _failure(CODE_PACKET_TOO_LARGE)
 	var parsed := _parse_json_dictionary(payload)
 	if not parsed.ok:
 		return parsed
 	return validate_server_packet(parsed.value)
+
+
+static func compress_wire_payload(payload: PackedByteArray) -> PackedByteArray:
+	if payload.size() <= WIRE_COMPRESS_THRESHOLD_BYTES:
+		return payload
+	var compressed := payload.compress(FileAccess.COMPRESSION_GZIP)
+	if (
+		compressed.is_empty()
+		or compressed.size() + WIRE_GZIP_HEADER_BYTES >= payload.size()
+	):
+		return payload
+	var wire := _wire_magic()
+	wire.resize(WIRE_GZIP_HEADER_BYTES)
+	wire.encode_u32(4, payload.size())
+	wire.append_array(compressed)
+	return wire
 
 
 static func encode_client_packet(packet: Dictionary) -> Dictionary:
