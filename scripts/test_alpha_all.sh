@@ -21,6 +21,7 @@ cd -- "${PROJECT_ROOT}"
   --script res://server/tests/run_enet_gameplay_gateway_tests.gd
 "${GODOT_BIN}" --headless --path godot \
   --script res://client/online/tests/run_online_client_tests.gd
+./scripts/test_real_ui_flow.sh
 ./scripts/test_alpha_runtime_boot.sh
 ./scripts/test_alpha_online_e2e.sh
 
