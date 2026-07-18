@@ -4,6 +4,7 @@ extends CanvasLayer
 const OnlineClientState = preload("res://client/online/online_client_state.gd")
 const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
 const CityMapRules = preload("res://shared/domain/city_map_rules.gd")
+const SessionProtocolV1 = preload("res://shared/protocol/session_protocol_v1.gd")
 
 signal login_requested(username: String, password: String)
 signal refresh_characters_requested
@@ -27,6 +28,8 @@ var _password: LineEdit
 var _character_name: LineEdit
 var _kingdom_options: OptionButton
 var _character_options: OptionButton
+var _create_button: Button
+var _character_feedback_label: Label
 var _hp_label: Label
 var _map_label: Label
 var _gold_label: Label
@@ -49,6 +52,10 @@ var _travel_button: Button
 var _error_label: Label
 var _travel_destination_map_id := 0
 var _selected_npc_entity_id := 0
+var _create_pending := false
+var _last_character_count := -1
+var _create_feedback_override := ""
+var _create_feedback_is_error := false
 
 
 func _ready() -> void:
@@ -64,8 +71,15 @@ func render(state: RefCounted) -> void:
 	_error_label.text = "" if state.last_error.is_empty() else "Servidor: %s" % state.last_error
 	if state.phase == OnlineClientState.Phase.CHARACTER_LIST:
 		_render_characters(state.characters)
+		_render_character_create_state(state.characters, state.last_error)
 	elif state.phase == OnlineClientState.Phase.WORLD:
 		_render_world(state)
+	else:
+		_create_pending = false
+		_last_character_count = -1
+		_create_feedback_override = ""
+		_create_feedback_is_error = false
+		_update_character_create_form()
 
 
 func _build_ui() -> void:
@@ -117,19 +131,27 @@ func _build_ui() -> void:
 	character_box.add_child(HSeparator.new())
 	_character_name = LineEdit.new()
 	_character_name.placeholder_text = "Nombre del nuevo Warrior"
+	_character_name.text_changed.connect(_on_character_name_changed)
 	character_box.add_child(_character_name)
 	_kingdom_options = OptionButton.new()
 	for kingdom in [1, 2, 3]:
 		_kingdom_options.add_item("Reino %d" % kingdom, kingdom)
+	_kingdom_options.select(0)
+	_kingdom_options.item_selected.connect(_on_kingdom_selected)
 	character_box.add_child(_kingdom_options)
-	var create_button := Button.new()
-	create_button.text = "Crear Warrior en reino seleccionado"
-	create_button.pressed.connect(_on_create_pressed)
-	character_box.add_child(create_button)
+	_create_button = Button.new()
+	_create_button.text = "Crear Warrior en reino seleccionado"
+	_create_button.pressed.connect(_on_create_pressed)
+	character_box.add_child(_create_button)
+	_character_feedback_label = Label.new()
+	_character_feedback_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_character_feedback_label.custom_minimum_size = Vector2(530.0, 42.0)
+	character_box.add_child(_character_feedback_label)
 	var refresh_button := Button.new()
 	refresh_button.text = "Actualizar lista"
 	refresh_button.pressed.connect(func() -> void: refresh_characters_requested.emit())
 	character_box.add_child(refresh_button)
+	_update_character_create_form()
 
 	_world_panel = Control.new()
 	_world_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -267,6 +289,79 @@ func _render_characters(characters: Array) -> void:
 	if _character_options.item_count == 0:
 		_character_options.add_item("Sin personajes: crea un Warrior")
 		_character_options.set_item_disabled(0, true)
+
+
+func _render_character_create_state(characters: Array, last_error: String) -> void:
+	var character_count := characters.size()
+	if _last_character_count < 0:
+		_last_character_count = character_count
+	elif _create_pending:
+		if character_count > _last_character_count:
+			_create_pending = false
+			_character_name.clear()
+			_set_character_create_feedback(
+				"Personaje creado y añadido al roster.",
+				false,
+			)
+		elif not last_error.is_empty():
+			_create_pending = false
+			_set_character_create_feedback(
+				"No se pudo crear: %s" % last_error,
+				true,
+			)
+	_last_character_count = character_count
+	_update_character_create_form()
+
+
+func _update_character_create_form() -> void:
+	if _create_button == null or _character_feedback_label == null:
+		return
+	var display_name := _character_name.text.strip_edges()
+	var valid_name := SessionProtocolV1.is_valid_display_name(display_name)
+	var kingdom_selected := _kingdom_options.selected >= 0
+	var roster_full := (
+		_last_character_count >= SessionProtocolV1.MAX_CHARACTERS_PER_ACCOUNT
+	)
+	_create_button.disabled = (
+		_create_pending or roster_full or not valid_name or not kingdom_selected
+	)
+	_character_name.editable = not _create_pending and not roster_full
+	_kingdom_options.disabled = _create_pending or roster_full
+	if not _create_feedback_override.is_empty():
+		_character_feedback_label.text = _create_feedback_override
+		_character_feedback_label.modulate = (
+			Color(1.0, 0.42, 0.35)
+			if _create_feedback_is_error
+			else Color(0.55, 1.0, 0.55)
+		)
+	elif _create_pending:
+		_character_feedback_label.text = "Creando… esperando confirmación del servidor."
+		_character_feedback_label.modulate = Color(0.72, 0.86, 1.0)
+	elif roster_full:
+		_character_feedback_label.text = "La cuenta ya tiene el máximo de 4 personajes."
+		_character_feedback_label.modulate = Color(0.84, 0.84, 0.72)
+	elif display_name.is_empty():
+		_character_feedback_label.text = (
+			"Escribe un nombre de 2–24 caracteres ASCII "
+			+ "(letras, números o _)."
+		)
+		_character_feedback_label.modulate = Color(0.84, 0.84, 0.72)
+	elif not valid_name:
+		_character_feedback_label.text = (
+			"Nombre inválido: usa 2–24 caracteres ASCII, "
+			+ "solo letras, números o _."
+		)
+		_character_feedback_label.modulate = Color(1.0, 0.42, 0.35)
+	elif kingdom_selected:
+		_character_feedback_label.text = "Listo para crear en Reino %d." % (
+			_kingdom_options.get_item_id(_kingdom_options.selected)
+		)
+		_character_feedback_label.modulate = Color(0.55, 1.0, 0.55)
+
+
+func _set_character_create_feedback(message: String, is_error: bool) -> void:
+	_create_feedback_override = message
+	_create_feedback_is_error = is_error
 
 
 func _render_world(state: RefCounted) -> void:
@@ -479,11 +574,46 @@ func _on_login_pressed() -> void:
 
 func _on_create_pressed() -> void:
 	var display_name := _character_name.text.strip_edges()
-	if not display_name.is_empty() and _kingdom_options.selected >= 0:
-		create_warrior_requested.emit(
-			display_name,
-			_kingdom_options.get_item_id(_kingdom_options.selected),
+	if _create_pending:
+		return
+	if _last_character_count >= SessionProtocolV1.MAX_CHARACTERS_PER_ACCOUNT:
+		_set_character_create_feedback(
+			"No se puede crear: la cuenta ya tiene 4 personajes.",
+			true,
 		)
+		_update_character_create_form()
+		return
+	if not SessionProtocolV1.is_valid_display_name(display_name):
+		_set_character_create_feedback(
+			"Nombre inválido: usa 2–24 caracteres ASCII, "
+			+ "solo letras, números o _.",
+			true,
+		)
+		_update_character_create_form()
+		return
+	if _kingdom_options.selected < 0:
+		_set_character_create_feedback("Selecciona un reino antes de crear.", true)
+		_update_character_create_form()
+		return
+	_create_feedback_override = ""
+	_create_pending = true
+	_update_character_create_form()
+	create_warrior_requested.emit(
+		display_name,
+		_kingdom_options.get_item_id(_kingdom_options.selected),
+	)
+
+
+func _on_character_name_changed(_new_text: String) -> void:
+	if not _create_pending:
+		_create_feedback_override = ""
+	_update_character_create_form()
+
+
+func _on_kingdom_selected(_index: int) -> void:
+	if not _create_pending:
+		_create_feedback_override = ""
+	_update_character_create_form()
 
 
 func _on_select_pressed() -> void:
