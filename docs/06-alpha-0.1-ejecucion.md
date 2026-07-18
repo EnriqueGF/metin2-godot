@@ -271,24 +271,34 @@ prueba manual reproducible de dos clientes reales concurrentes con capturas
 - El jugador local, el remoto y las pantallas select/create usan el Guerrero
   canónico skinned (75 huesos) con animaciones muestreadas de los GR2
   originales: intro wait/selected/not_selected, wait, walk, run, attack,
-  damage, dead y pick_up.
+  damage, dead y pick_up. El perro salvaje (117 mobs), la tendera y el
+  guardián usan igualmente sus modelos canónicos animados, con locomoción
+  walk/run y muerte.
 - Terreno con splat canónico (tile.raw + textureset + shadowmap horneado),
-  agua real por sector, niebla/cielo/luz del `.msenv` de cada mapa.
-- 2.627 de 5.707 placements de objetos usan geometría GR2 convertida (94
-  assets, dos lotes); el resto son placeholders explícitos.
-- Los 2.092 árboles SPT usan un sustituto registrado tronco+copa hasta que
-  exista pipeline SpeedTree.
+  agua real por sector, niebla/luz del `.msenv` y cénit del gradiente
+  canónico del SkyBox por mapa.
+- 5.635 de 5.707 placements (98,7%) usan geometría canónica convertida: 237
+  assets GR2 en tres lotes y las 31 especies SpeedTree reales (2.092
+  árboles con corteza, frondas y hojas del composite de zona).
+- Los 49 efectos MSE se representan con sustitutos de partículas por clase
+  (fuegos, puertas de viaje azules, hojas al viento), registrados como
+  placeholders con su recurso .mse.
+- Audio canónico: tema de campo en las seis ciudades (musicinfo.py), música
+  de login/selección registrada, clicks de UI, pasos, espada y sonidos del
+  perro, validados por hash.
+- Login español con teclado virtual canónico (51 teclas barajadas por sesión,
+  shift y símbolos).
 
 ## Placeholders y deuda conocida
 
-- Mobs, NPC y drops usan presentación geométrica etiquetada; el pipeline de
-  personajes ya existe (Warrior) y falta aplicarlo a sus GR2.
-- Los 49 efectos MSE siguen como placeholders explícitos.
-- Vegetación SPT: sustituto visible tronco+copa; sin geometría SpeedTree real.
-- 3.080 placements de objetos siguen como placeholders (54%); ampliar lotes
-  GR2 por ciudad.
-- El gradiente exacto del SkyBox `.msenv` y el teclado virtual español de la
-  intro quedan pendientes.
+- Drops usan presentación geométrica etiquetada.
+- Paridad exacta de partículas MSE pendiente (los sustitutos conservan el
+  significado, no el aspecto exacto).
+- Hojas SpeedTree estáticas: sin viento ni billboard; un árbol
+  (b1_pagodatree_rt2) procede de una única extracción porque SpeedTree lo
+  aleatoriza entre ejecuciones.
+- 23 placements del único GR2 que el propio Granny rechaza como corrupto
+  (`sign.gr2`) siguen como placeholder.
 - Los goldens visuales (`config/visual-goldens.v1.json`) están listos pero las
   referencias deben capturarse del cliente original en local
   (`source-assets/visual-goldens/reference/`); el gate falla cerrado sin ellas.
