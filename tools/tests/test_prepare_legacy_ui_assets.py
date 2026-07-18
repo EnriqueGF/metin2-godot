@@ -331,14 +331,16 @@ class AssetPreparationTests(unittest.TestCase):
             "empire_flag_b",
             "empire_flag_c",
             "parameter_slot_00",
+            "parameter_slot_01",
             "parameter_slot_03",
             "parameter_slot_05",
         }
         required.update(
             f"button_{size}_{state}"
-            for size in ("large", "xlarge", "middle", "small")
+            for size in ("large", "xlarge", "middle", "small", "xsmall")
             for state in ("01", "02", "03")
         )
+        required.update(f"close_button_{state}" for state in ("01", "02", "03"))
         required.update(
             {
                 "taskbar_base",
@@ -380,8 +382,56 @@ class AssetPreparationTests(unittest.TestCase):
             for group in ("scale_up", "scale_down", "close", "atlas")
             for state in ("default", "over", "down")
         )
+        # Ventana de inventario.
+        required.update({"inventory_equipment_base", "inventory_money_icon"})
+        required.update(
+            f"inventory_tab_{size}_{state}"
+            for size in ("large", "small")
+            for state in ("01", "02", "03")
+        )
+        # Fondo board 9-slice (base + 4 esquinas + 4 bordes).
+        required.add("board_base")
+        required.update(
+            f"board_corner_{corner}"
+            for corner in ("lefttop", "righttop", "leftbottom", "rightbottom")
+        )
+        required.update(
+            f"board_line_{side}" for side in ("top", "bottom", "left", "right")
+        )
+        # Ventana de personaje.
+        required.update({"character_box_face", "character_skill_board"})
+        required.update(
+            f"character_face_{clazz}"
+            for clazz in ("warrior", "assassin", "sura", "shaman")
+        )
+        required.update(f"character_skill_tab_{state}" for state in ("01", "02", "03"))
+        required.update(
+            f"character_btn_plus_{state}" for state in ("up", "over", "down")
+        )
+        required.update(
+            f"character_btn_minus_{state}" for state in ("up", "over", "down")
+        )
+        required.update(
+            f"character_label_{label}"
+            for label in ("level", "cur_exp", "last_exp", "std", "ext", "uppt")
+        )
+        required.update(f"character_tab_{index}" for index in ("1", "2", "3", "4"))
+        # Pantalla de carga.
+        required.update(f"loading_frame_{frame:02d}" for frame in range(24))
+        required.update({"loading_gauge_empty", "loading_gauge_full"})
+        # Cinturón de acceso rápido (overlay del parche w21).
+        required.add("belt_bg")
+        required.update(
+            f"belt_expand_{state}"
+            for state in ("normal", "over", "down", "disabled")
+        )
+        required.update(
+            f"belt_minimize_{state}"
+            for state in ("normal", "over", "down", "disabled")
+        )
+        required.update(f"belt_slot_{state}" for state in ("normal", "disabled"))
         self.assertEqual(ids, required)
-        self.assertEqual(len(assets.CANONICAL_ASSETS), 98)
+        self.assertEqual(len(assets.CANONICAL_ASSETS), 184)
 
 
 class SourceLayoutTests(unittest.TestCase):

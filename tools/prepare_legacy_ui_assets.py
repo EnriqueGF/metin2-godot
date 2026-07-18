@@ -115,7 +115,17 @@ CANONICAL_ASSETS: tuple[CatalogSpec, ...] = (
             f"etc/ymir work/ui/public/{size}_button_{state}.sub",
             f"buttons/{size}_{state}.png",
         )
-        for size in ("large", "xlarge", "middle", "small")
+        for size in ("large", "xlarge", "middle", "small", "xsmall")
+        for state in ("01", "02", "03")
+    ),
+    # public/close_button_0X.sub → Public.dds. Botón "X" de cierre de ventana
+    # (15×15) reutilizado por todos los board del HUD.
+    *tuple(
+        AssetSpec(
+            f"close_button_{state}",
+            f"etc/ymir work/ui/public/close_button_{state}.sub",
+            f"buttons/close_{state}.png",
+        )
         for state in ("01", "02", "03")
     ),
     *tuple(
@@ -124,7 +134,7 @@ CANONICAL_ASSETS: tuple[CatalogSpec, ...] = (
             f"etc/ymir work/ui/public/parameter_slot_{slot}.sub",
             f"select/parameter_slot_{slot}.png",
         )
-        for slot in ("00", "03", "05")
+        for slot in ("00", "01", "03", "05")
     ),
     DirectAssetSpec(
         "taskbar_base",
@@ -230,6 +240,199 @@ CANONICAL_ASSETS: tuple[CatalogSpec, ...] = (
         )
         for key_id in ("at", "backspace", "enter", "shift", "space", "normal")
         for state_id, suffix in (("01", ""), ("02", "_over"), ("03", "_dn"))
+    ),
+    # ------------------------------------------------------------------
+    # Ventana de inventario. Todos los recortes salen de game/windows/*.sub
+    # (version 1.0 → etc/ymir work/ui/Windows.dds).
+    # ------------------------------------------------------------------
+    AssetSpec(
+        # equipment_base.sub → Windows.dds (0,152,156,340) = 156×188.
+        "inventory_equipment_base",
+        "etc/ymir work/ui/game/windows/equipment_base.sub",
+        "game/inventory/equipment_base.png",
+    ),
+    AssetSpec(
+        # money_icon.sub → Windows.dds (313,135,329,151) = 16×16.
+        "inventory_money_icon",
+        "etc/ymir work/ui/game/windows/money_icon.sub",
+        "game/inventory/money_icon.png",
+    ),
+    *tuple(
+        AssetSpec(
+            # tab_button_large_0X.sub → Windows.dds (78×19). Pestañas superiores
+            # del inventario (equipo / bolsa / dragón, etc.).
+            f"inventory_tab_large_{state}",
+            f"etc/ymir work/ui/game/windows/tab_button_large_{state}.sub",
+            f"game/inventory/tab_large_{state}.png",
+        )
+        for state in ("01", "02", "03")
+    ),
+    *tuple(
+        AssetSpec(
+            # tab_button_small_0X.sub → Windows.dds (32×19). Pestañas pequeñas de
+            # sub-paginas de la bolsa.
+            f"inventory_tab_small_{state}",
+            f"etc/ymir work/ui/game/windows/tab_button_small_{state}.sub",
+            f"game/inventory/tab_small_{state}.png",
+        )
+        for state in ("01", "02", "03")
+    ),
+    # ------------------------------------------------------------------
+    # Fondo "board" de ventana (176×565 para el inventario) que el cliente
+    # compone en runtime como un 9-slice desde ui/pattern/board_*.tga. No hay
+    # un .sub con el rect final: se publican las 9 piezas canónicas (base +
+    # 4 esquinas + 4 bordes) para reconstruirlo 1:1 en Godot.
+    # ------------------------------------------------------------------
+    DirectAssetSpec(
+        "board_base",
+        "etc/ymir work/ui/pattern/board_base.tga",
+        "game/board/base.png",
+    ),
+    *tuple(
+        DirectAssetSpec(
+            f"board_corner_{corner}",
+            f"etc/ymir work/ui/pattern/board_corner_{corner}.tga",
+            f"game/board/corner_{corner}.png",
+        )
+        for corner in ("lefttop", "righttop", "leftbottom", "rightbottom")
+    ),
+    *tuple(
+        DirectAssetSpec(
+            f"board_line_{side}",
+            f"etc/ymir work/ui/pattern/board_line_{side}.tga",
+            f"game/board/line_{side}.png",
+        )
+        for side in ("top", "bottom", "left", "right")
+    ),
+    # ------------------------------------------------------------------
+    # Ventana de personaje. Recortes de game/windows/*.sub (v1.0 → Windows.dds)
+    # salvo las etiquetas/pestañas localizadas, que son v2.0 y salen del
+    # windows.dds de locale_es (junto al propio .sub).
+    # ------------------------------------------------------------------
+    AssetSpec(
+        # box_face.sub → Windows.dds (227,0,280,53) = 53×53. Marco del retrato.
+        "character_box_face",
+        "etc/ymir work/ui/game/windows/box_face.sub",
+        "game/character/box_face.png",
+    ),
+    *tuple(
+        AssetSpec(
+            # face_<clase>.sub → Windows.dds (43×43). Retrato por clase.
+            f"character_face_{clazz}",
+            f"etc/ymir work/ui/game/windows/face_{clazz}.sub",
+            f"game/character/face_{clazz}.png",
+        )
+        for clazz in ("warrior", "assassin", "sura", "shaman")
+    ),
+    AssetSpec(
+        # skill_board.sub → Windows.dds (0,0,227,152) = 227×152. Panel de skills.
+        "character_skill_board",
+        "etc/ymir work/ui/game/windows/skill_board.sub",
+        "game/character/skill_board.png",
+    ),
+    *tuple(
+        AssetSpec(
+            # skill_tab_button_0X.sub → Windows.dds (43×16). Pestañas de skills.
+            f"character_skill_tab_{state}",
+            f"etc/ymir work/ui/game/windows/skill_tab_button_{state}.sub",
+            f"game/character/skill_tab_{state}.png",
+        )
+        for state in ("01", "02", "03")
+    ),
+    *tuple(
+        AssetSpec(
+            # btn_plus_<estado>.sub → Windows.dds (13×13). Subir un punto de stat.
+            f"character_btn_plus_{state}",
+            f"etc/ymir work/ui/game/windows/btn_plus_{state}.sub",
+            f"game/character/btn_plus_{state}.png",
+        )
+        for state in ("up", "over", "down")
+    ),
+    *tuple(
+        AssetSpec(
+            # btn_minus_<estado>.sub → Windows.dds (13×13). Bajar un punto de stat.
+            f"character_btn_minus_{state}",
+            f"etc/ymir work/ui/game/windows/btn_minus_{state}.sub",
+            f"game/character/btn_minus_{state}.png",
+        )
+        for state in ("up", "over", "down")
+    ),
+    *tuple(
+        AssetSpec(
+            # locale_es .../windows/label_<x>.sub (v2.0) → windows.dds localizado.
+            # Etiquetas de texto pre-renderizadas de la ventana de personaje.
+            f"character_label_{label}",
+            f"locale_es/locale/es/ui/windows/label_{label}.sub",
+            f"game/character/label_{label}.png",
+        )
+        for label in ("level", "cur_exp", "last_exp", "std", "ext", "uppt")
+    ),
+    *tuple(
+        AssetSpec(
+            # locale_es .../windows/tab_N.sub (v2.0) → windows.dds localizado.
+            # Pestañas del TabControl de personaje (253×37 cada estado).
+            f"character_tab_{index}",
+            f"locale_es/locale/es/ui/windows/tab_{index}.sub",
+            f"game/character/tab_{index}.png",
+        )
+        for index in ("1", "2", "3", "4")
+    ),
+    # ------------------------------------------------------------------
+    # Pantalla de carga. intro/loading/*.sub (v1.0 → IntroLoading.dds).
+    # ------------------------------------------------------------------
+    *tuple(
+        AssetSpec(
+            # NN.sub → IntroLoading.dds (70×74). 24 fotogramas del gauge animado.
+            f"loading_frame_{frame:02d}",
+            f"etc/ymir work/ui/intro/loading/{frame:02d}.sub",
+            f"intro/loading/frame_{frame:02d}.png",
+        )
+        for frame in range(24)
+    ),
+    AssetSpec(
+        # gauge_empty.sub → IntroLoading.dds (0,0,336,30) = 336×30.
+        "loading_gauge_empty",
+        "etc/ymir work/ui/intro/loading/gauge_empty.sub",
+        "intro/loading/gauge_empty.png",
+    ),
+    AssetSpec(
+        # gauge_full.sub → IntroLoading.dds (0,30,336,60) = 336×30.
+        "loading_gauge_full",
+        "etc/ymir work/ui/intro/loading/gauge_full.sub",
+        "intro/loading/gauge_full.png",
+    ),
+    # ------------------------------------------------------------------
+    # Cinturón de acceso rápido. Texturas completas .tga del overlay del parche
+    # w21 (metin2_patch_w21_etc); no hay .sub, se publican como directas.
+    # ------------------------------------------------------------------
+    DirectAssetSpec(
+        "belt_bg",
+        "metin2_patch_w21_etc/ymir work/ui/game/belt_inventory/bg.tga",
+        "game/belt/bg.png",
+    ),
+    *tuple(
+        DirectAssetSpec(
+            f"belt_expand_{state}",
+            f"metin2_patch_w21_etc/ymir work/ui/game/belt_inventory/btn_expand_{state}.tga",
+            f"game/belt/expand_{state}.png",
+        )
+        for state in ("normal", "over", "down", "disabled")
+    ),
+    *tuple(
+        DirectAssetSpec(
+            f"belt_minimize_{state}",
+            f"metin2_patch_w21_etc/ymir work/ui/game/belt_inventory/btn_minimize_{state}.tga",
+            f"game/belt/minimize_{state}.png",
+        )
+        for state in ("normal", "over", "down", "disabled")
+    ),
+    *tuple(
+        DirectAssetSpec(
+            f"belt_slot_{state}",
+            f"metin2_patch_w21_etc/ymir work/ui/game/belt_inventory/slot_{state}.tga",
+            f"game/belt/slot_{state}.png",
+        )
+        for state in ("normal", "disabled")
     ),
 )
 

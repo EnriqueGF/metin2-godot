@@ -48,6 +48,20 @@ const TASKBAR_BUTTON_GROUPS := [
 ]
 const MINIMAP_BUTTON_GROUPS := ["scale_up", "scale_down", "close", "atlas"]
 
+# Assets adicionales que el tool publica para recomponer 1:1 las ventanas
+# heredadas (inventario, personaje, pantalla de carga, cinturón). Se cargan
+# igual que el resto del manifest, pero NO se exigen en `_required_asset_ids()`:
+# son opcionales para no romper el arranque si un pack opcional (p. ej. el
+# overlay del parche w21 del cinturón) no está presente. Se registran aquí como
+# fuente única de verdad de sus ids para los consumidores del HUD.
+const OPTIONAL_INVENTORY_CORE := ["inventory_equipment_base", "inventory_money_icon"]
+const OPTIONAL_CHARACTER_CORE := ["character_box_face", "character_skill_board"]
+const OPTIONAL_CHARACTER_FACES := ["warrior", "assassin", "sura", "shaman"]
+const OPTIONAL_CHARACTER_LABELS := ["level", "cur_exp", "last_exp", "std", "ext", "uppt"]
+const OPTIONAL_BOARD_CORNERS := ["lefttop", "righttop", "leftbottom", "rightbottom"]
+const OPTIONAL_BOARD_LINES := ["top", "bottom", "left", "right"]
+const OPTIONAL_BELT_TOGGLE_STATES := ["normal", "over", "down", "disabled"]
+
 
 static func default_root() -> String:
 	return ProjectSettings.globalize_path("res://../generated/ui").simplify_path()
@@ -135,6 +149,55 @@ static func _required_asset_ids() -> Array[String]:
 		for state: String in ["01", "02", "03"]:
 			required.append("vkey_%s_%s" % [key, state])
 	return required
+
+
+# Ids opcionales (cargados si están, ignorados si el pack falta). No participan
+# en la comprobación de arranque; existen para documentar/consultar el conjunto
+# ampliado de texturas de ventanas heredadas.
+static func optional_asset_ids() -> Array[String]:
+	var optional: Array[String] = []
+	# Botones comunes añadidos (public/*.sub).
+	for state: String in ["01", "02", "03"]:
+		optional.append("button_xsmall_%s" % state)
+		optional.append("close_button_%s" % state)
+	optional.append("parameter_slot_01")
+	# Ventana de inventario.
+	optional.append_array(OPTIONAL_INVENTORY_CORE)
+	for size: String in ["large", "small"]:
+		for state: String in ["01", "02", "03"]:
+			optional.append("inventory_tab_%s_%s" % [size, state])
+	# Fondo board 9-slice (base + 4 esquinas + 4 bordes).
+	optional.append("board_base")
+	for corner: String in OPTIONAL_BOARD_CORNERS:
+		optional.append("board_corner_%s" % corner)
+	for side: String in OPTIONAL_BOARD_LINES:
+		optional.append("board_line_%s" % side)
+	# Ventana de personaje.
+	optional.append_array(OPTIONAL_CHARACTER_CORE)
+	for clazz: String in OPTIONAL_CHARACTER_FACES:
+		optional.append("character_face_%s" % clazz)
+	for state: String in ["01", "02", "03"]:
+		optional.append("character_skill_tab_%s" % state)
+	for state: String in ["up", "over", "down"]:
+		optional.append("character_btn_plus_%s" % state)
+		optional.append("character_btn_minus_%s" % state)
+	for label: String in OPTIONAL_CHARACTER_LABELS:
+		optional.append("character_label_%s" % label)
+	for index: String in ["1", "2", "3", "4"]:
+		optional.append("character_tab_%s" % index)
+	# Pantalla de carga (24 fotogramas + gauges vacío/lleno).
+	for frame: int in 24:
+		optional.append("loading_frame_%02d" % frame)
+	optional.append("loading_gauge_empty")
+	optional.append("loading_gauge_full")
+	# Cinturón de acceso rápido (overlay del parche w21).
+	optional.append("belt_bg")
+	for state: String in OPTIONAL_BELT_TOGGLE_STATES:
+		optional.append("belt_expand_%s" % state)
+		optional.append("belt_minimize_%s" % state)
+	for state: String in ["normal", "disabled"]:
+		optional.append("belt_slot_%s" % state)
+	return optional
 
 
 static func _is_safe_relative_png(value: String) -> bool:
