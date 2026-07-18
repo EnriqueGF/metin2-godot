@@ -80,8 +80,12 @@ func apply_world_snapshot(snapshot: Dictionary) -> Dictionary:
 	var local_ack := int(local_record.ack_sequence)
 	if not local_avatar.apply_authoritative_snapshot(local_position, local_ack):
 		return {"ok": false, "code": "LOCAL_SNAPSHOT_REJECTED"}
-	local_avatar.rotation.y = CitySourceTransform.rotation_tenths_to_godot_yaw(
-		int(local_record.rotation_tenths)
+	# El servidor solo dicta la orientación cuando el avatar no se mueve en
+	# local; durante el movimiento manda la predicción suave del presentador.
+	local_avatar.set_authoritative_yaw(
+		CitySourceTransform.rotation_tenths_to_godot_yaw(
+			int(local_record.rotation_tenths)
+		)
 	)
 
 	var visible_remote_entities: Dictionary = {}

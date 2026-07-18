@@ -1,6 +1,7 @@
 extends Node3D
 
-## Cámara de presentación local: MMB para orbitar y rueda para zoom.
+## Cámara de presentación local estilo Metin2: arrastrar con el botón derecho
+## (o el central) para orbitar y rueda para acercar/alejar.
 
 @export var distance := 7.5
 @export var minimum_distance := 2.5
@@ -45,7 +46,9 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
-		if motion.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+		# Botón derecho (como en Metin2) o central para orbitar.
+		var orbit_mask := MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE
+		if motion.button_mask & orbit_mask:
 			orbit_by_pixels(motion.relative)
 	elif event is InputEventMouseButton:
 		var button := event as InputEventMouseButton

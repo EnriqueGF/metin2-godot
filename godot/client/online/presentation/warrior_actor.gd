@@ -119,13 +119,18 @@ func _ready() -> void:
 	play_motion("general_wait")
 
 
+## Tiempo de fundido entre movimientos para que idle/andar/correr/atacar
+## no salten de golpe (segundos).
+const MOTION_BLEND_SECONDS := 0.18
+
+
 func play_motion(motion: String) -> bool:
 	if _player == null or not _player.has_animation(motion):
 		return false
 	if _current_motion == motion and _player.is_playing():
 		return true
 	_current_motion = motion
-	_player.play(motion)
+	_player.play(motion, MOTION_BLEND_SECONDS)
 	return true
 
 

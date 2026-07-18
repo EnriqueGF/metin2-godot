@@ -17,6 +17,7 @@ signal authoritative_snapshot_applied(
 @export var target_acceptance_radius := 0.12
 @export var hard_snap_distance := 4.0
 @export var reconciliation_rate := 9.0
+@export var rotation_smoothing := 12.0
 
 var last_authoritative_position := Vector3.ZERO
 var last_acknowledged_sequence := 0
@@ -27,6 +28,8 @@ var _preview_target := Vector3.ZERO
 var _correction_remaining := Vector3.ZERO
 var _selection_ring: MeshInstance3D
 var _actor: Node3D
+var _target_yaw := 0.0
+var _has_target_yaw := false
 
 
 func _ready() -> void:
@@ -108,7 +111,32 @@ func _physics_process(delta: float) -> void:
 			_move_to_preview_target(safe_delta)
 		_:
 			velocity = Vector3.ZERO
+	_update_facing(safe_delta)
 	_update_motion_animation()
+
+
+# El servidor manda la orientación cuando el avatar está quieto; durante el
+# movimiento manda la predicción local. Una sola autoridad evita el conflicto
+# que hacía dar tirones a la rotación.
+func set_authoritative_yaw(yaw_radians: float) -> void:
+	if not is_finite(yaw_radians):
+		return
+	if _active_kind == MovementIntent.Kind.STOP:
+		_aim_yaw(yaw_radians)
+
+
+func _aim_yaw(yaw_radians: float) -> void:
+	_target_yaw = yaw_radians
+	if not _has_target_yaw:
+		_has_target_yaw = true
+		rotation.y = yaw_radians
+
+
+func _update_facing(delta: float) -> void:
+	if not _has_target_yaw:
+		return
+	var weight := 1.0 - exp(-rotation_smoothing * maxf(delta, 0.0))
+	rotation.y = lerp_angle(rotation.y, _target_yaw, weight)
 
 
 func _update_motion_animation() -> void:
@@ -161,7 +189,10 @@ func _move_to_preview_target(delta: float) -> void:
 func _face_velocity() -> void:
 	var planar_velocity := Vector3(velocity.x, 0.0, velocity.z)
 	if planar_velocity.length_squared() > 0.0001:
-		look_at(global_position + planar_velocity, Vector3.UP)
+		# Godot mira a -Z; el modelo tiene su frente en -Z tras el ajuste de
+		# base de Granny. atan2(-x, -z) reproduce el antiguo look_at pero como
+		# yaw objetivo que _update_facing interpola de forma suave.
+		_aim_yaw(atan2(-velocity.x, -velocity.z))
 
 
 func _build_explicit_placeholder() -> void:

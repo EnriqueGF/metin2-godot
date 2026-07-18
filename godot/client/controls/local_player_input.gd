@@ -33,10 +33,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	var button := event as InputEventMouseButton
 	if not button.pressed:
 		return
+	# Izquierdo: seleccionar entidad o mover al suelo. El botón derecho queda
+	# reservado a la cámara (orbitar), como en Metin2.
 	if button.button_index == MOUSE_BUTTON_LEFT:
 		_select_or_move(button.position)
-	elif button.button_index == MOUSE_BUTTON_RIGHT:
-		_move_to_raycast_hit(button.position)
 
 
 func configure(
@@ -73,14 +73,6 @@ func _select_or_move(screen_position: Vector2) -> void:
 	var hit: Dictionary = selection_raycast.call("select_from_screen", screen_position)
 	if hit.is_empty() or hit.get("selectable") != null:
 		return
-	if hit.has("position"):
-		request_click_move(hit["position"] as Vector3)
-
-
-func _move_to_raycast_hit(screen_position: Vector2) -> void:
-	if selection_raycast == null:
-		return
-	var hit: Dictionary = selection_raycast.call("raycast", screen_position)
 	if hit.has("position"):
 		request_click_move(hit["position"] as Vector3)
 
