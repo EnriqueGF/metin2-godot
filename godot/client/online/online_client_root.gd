@@ -7,6 +7,9 @@ const OnlineAlphaHud = preload("res://client/online/ui/online_hud.gd")
 const OnlineAvatarRegistry = preload(
 	"res://client/online/presentation/avatar_registry.gd"
 )
+const OnlineWorldEntityRegistry = preload(
+	"res://client/online/presentation/world_entity_registry.gd"
+)
 const CityContentLoader = preload(
 	"res://client/online/world/city_content_loader.gd"
 )
@@ -31,6 +34,7 @@ var last_content_load_error := OK
 var world_root: Node3D
 var city_loader: Node3D
 var avatar_registry: Node3D
+var entity_registry: Node3D
 var hud: CanvasLayer
 var _camera_rig: Node3D
 var _selection: Node
@@ -56,6 +60,12 @@ func _ready() -> void:
 	_build_once()
 	if transport != null:
 		_connect_transport()
+	set_process(true)
+
+
+func _process(_delta: float) -> void:
+	if transport != null and transport.has_method("pump"):
+		transport.call("pump")
 
 
 func set_transport(new_transport: RefCounted) -> void:
@@ -73,10 +83,11 @@ func request_character_list() -> int:
 	return _submit(OnlineCommands.LIST_CHARACTERS, {})
 
 
-func request_create_warrior(display_name: String) -> int:
+func request_create_warrior(display_name: String, kingdom: int = 1) -> int:
 	return _submit(OnlineCommands.CREATE_CHARACTER, {
 		"display_name": display_name,
 		"class_id": "warrior",
+		"kingdom": kingdom,
 	})
 
 
@@ -88,6 +99,20 @@ func request_chat(message: String) -> int:
 	return _submit(OnlineCommands.SEND_CHAT, {"message": message})
 
 
+func request_select_target(target_entity_id: int) -> int:
+	return _submit(OnlineCommands.SELECT_TARGET, {
+		"target_entity_id": target_entity_id,
+	})
+
+
+func request_attack() -> int:
+	return _submit(OnlineCommands.ATTACK, {})
+
+
+func request_pickup_drop(drop_entity_id: int) -> int:
+	return _submit(OnlineCommands.PICKUP_DROP, {"drop_entity_id": drop_entity_id})
+
+
 func request_use_item(slot: int) -> int:
 	return _submit(OnlineCommands.USE_ITEM, {"slot": slot})
 
@@ -96,12 +121,24 @@ func request_equip_item(slot: int) -> int:
 	return _submit(OnlineCommands.EQUIP_ITEM, {"slot": slot})
 
 
-func request_shop_buy(item_id: int) -> int:
-	return _submit(OnlineCommands.BUY_ITEM, {"item_id": item_id})
+func request_unequip_item(equipment_slot: String) -> int:
+	return _submit(OnlineCommands.UNEQUIP_ITEM, {
+		"equipment_slot": equipment_slot,
+	})
 
 
-func request_accept_quest(quest_id: String) -> int:
-	return _submit(OnlineCommands.ACCEPT_QUEST, {"quest_id": quest_id})
+func request_shop_buy(npc_entity_id: int, item_vnum: int, count: int = 1) -> int:
+	return _submit(OnlineCommands.BUY_ITEM, {
+		"npc_entity_id": npc_entity_id,
+		"item_vnum": item_vnum,
+		"count": count,
+	})
+
+
+func request_accept_quest(npc_entity_id: int) -> int:
+	return _submit(OnlineCommands.ACCEPT_QUEST, {
+		"npc_entity_id": npc_entity_id,
+	})
 
 
 func request_travel(destination_map_id: int) -> int:
@@ -138,6 +175,12 @@ func _build_once() -> void:
 	avatar_registry.map_changed.connect(_on_avatar_map_changed)
 	avatar_registry.local_avatar_available.connect(_on_local_avatar_available)
 	world_root.add_child(avatar_registry)
+	entity_registry = OnlineWorldEntityRegistry.new()
+	entity_registry.name = "GameplayEntityRegistry"
+	entity_registry.call("set_height_resolver", Callable(self, "_resolve_presentation_height"))
+	entity_registry.map_changed.connect(_on_gameplay_map_changed)
+	entity_registry.entity_removed.connect(_on_gameplay_entity_removed)
+	world_root.add_child(entity_registry)
 	hud = OnlineAlphaHud.new()
 	hud.name = "OnlineHud"
 	add_child(hud)
@@ -154,19 +197,28 @@ func _connect_hud() -> void:
 	hud.chat_requested.connect(request_chat)
 	hud.use_item_requested.connect(request_use_item)
 	hud.equip_item_requested.connect(request_equip_item)
+	hud.unequip_item_requested.connect(request_unequip_item)
 	hud.shop_buy_requested.connect(request_shop_buy)
 	hud.quest_accept_requested.connect(request_accept_quest)
 	hud.travel_requested.connect(request_travel)
+	hud.attack_requested.connect(request_attack)
+	hud.pickup_requested.connect(_on_hud_pickup_requested)
 
 
 func _connect_transport() -> void:
 	var response_callable := Callable(self, "_on_transport_response")
 	var snapshot_callable := Callable(self, "_on_transport_snapshot")
+	var gameplay_snapshot_callable := Callable(self, "_on_transport_gameplay_snapshot")
+	var chat_event_callable := Callable(self, "_on_transport_chat_event")
 	var disconnect_callable := Callable(self, "_on_transport_disconnected")
 	if not transport.response_received.is_connected(response_callable):
 		transport.response_received.connect(response_callable)
 	if not transport.snapshot_received.is_connected(snapshot_callable):
 		transport.snapshot_received.connect(snapshot_callable)
+	if not transport.gameplay_snapshot_received.is_connected(gameplay_snapshot_callable):
+		transport.gameplay_snapshot_received.connect(gameplay_snapshot_callable)
+	if not transport.chat_event_received.is_connected(chat_event_callable):
+		transport.chat_event_received.connect(chat_event_callable)
 	if not transport.disconnected.is_connected(disconnect_callable):
 		transport.disconnected.connect(disconnect_callable)
 
@@ -176,11 +228,17 @@ func _disconnect_transport() -> void:
 		return
 	var response_callable := Callable(self, "_on_transport_response")
 	var snapshot_callable := Callable(self, "_on_transport_snapshot")
+	var gameplay_snapshot_callable := Callable(self, "_on_transport_gameplay_snapshot")
+	var chat_event_callable := Callable(self, "_on_transport_chat_event")
 	var disconnect_callable := Callable(self, "_on_transport_disconnected")
 	if transport.response_received.is_connected(response_callable):
 		transport.response_received.disconnect(response_callable)
 	if transport.snapshot_received.is_connected(snapshot_callable):
 		transport.snapshot_received.disconnect(snapshot_callable)
+	if transport.gameplay_snapshot_received.is_connected(gameplay_snapshot_callable):
+		transport.gameplay_snapshot_received.disconnect(gameplay_snapshot_callable)
+	if transport.chat_event_received.is_connected(chat_event_callable):
+		transport.chat_event_received.disconnect(chat_event_callable)
 	if transport.disconnected.is_connected(disconnect_callable):
 		transport.disconnected.disconnect(disconnect_callable)
 
@@ -207,19 +265,43 @@ func _on_transport_response(
 		return
 	if command == OnlineCommands.SELECT_CHARACTER:
 		avatar_registry.call("configure_local_character", state.selected_character_id)
+		_reset_input_sequence()
 
 
 func _on_transport_snapshot(snapshot: Dictionary) -> void:
 	var result: Dictionary = avatar_registry.call("apply_world_snapshot", snapshot)
 	if not result.ok:
 		snapshot_rejected.emit(str(result.code))
+	# El mapa de world_snapshot solo gobierna presentación/reconciliación de
+	# avatares. El estado privado (incluido map_id) viene de select/snapshot
+	# gameplay y nunca se mezcla entre canales.
+
+
+func _on_transport_gameplay_snapshot(snapshot: Dictionary) -> void:
+	if not state.apply_gameplay_snapshot(snapshot):
+		snapshot_rejected.emit(state.last_error)
 		return
-	state.apply_authoritative_map(int(result.map_id))
+	var result: Dictionary = entity_registry.call("apply_gameplay_snapshot", snapshot)
+	if not result.ok:
+		snapshot_rejected.emit(str(result.code))
+		return
+	if transport != null and transport.has_method("synchronize_gameplay_sequence"):
+		transport.call(
+			"synchronize_gameplay_sequence",
+			state.selected_character_id,
+			state.next_gameplay_sequence,
+		)
+
+
+func _on_transport_chat_event(event: Dictionary) -> void:
+	if not state.apply_chat_event(event):
+		response_rejected.emit(OnlineCommands.SEND_CHAT, state.last_error)
 
 
 func _on_transport_disconnected(reason: String) -> void:
 	state.reset(reason)
 	avatar_registry.call("clear_avatars")
+	entity_registry.call("reset")
 	_remove_controls()
 
 
@@ -228,7 +310,19 @@ func _on_state_changed(_reason: String) -> void:
 
 
 func _on_avatar_map_changed(_previous_map_id: int, map_id: int) -> void:
-	if auto_load_city_content and not content_root.is_empty():
+	_load_city_for_presentation(map_id)
+
+
+func _on_gameplay_map_changed(_previous_map_id: int, map_id: int) -> void:
+	_load_city_for_presentation(map_id)
+
+
+func _load_city_for_presentation(map_id: int) -> void:
+	if (
+		auto_load_city_content
+		and not content_root.is_empty()
+		and city_loader.active_map_id != map_id
+	):
 		last_content_load_error = city_loader.call(
 			"load_city",
 			content_root,
@@ -259,6 +353,7 @@ func _on_local_avatar_available(avatar: CharacterBody3D) -> void:
 	_selection.camera = _camera_rig.call("get_camera")
 	_selection.excluded_objects.append(avatar)
 	world_root.add_child(_selection)
+	_selection.selection_changed.connect(_on_selection_changed)
 	_local_input = LocalPlayerInput.new()
 	_local_input.name = "OnlineLocalInput"
 	world_root.add_child(_local_input)
@@ -269,6 +364,7 @@ func _on_local_avatar_available(avatar: CharacterBody3D) -> void:
 		_selection,
 	)
 	_local_input.movement_intent_generated.connect(_on_movement_intent)
+	_reset_input_sequence()
 
 
 func _on_movement_intent(intent: RefCounted) -> void:
@@ -284,6 +380,53 @@ func _on_movement_intent(intent: RefCounted) -> void:
 		response_rejected.emit(OnlineCommands.MOVE_INTENT, encoded.code)
 		return
 	_submit(OnlineCommands.MOVE_INTENT, encoded.packet)
+
+
+func _on_selection_changed(_previous: Node3D, current: Node3D) -> void:
+	var record: Dictionary = entity_registry.call("selection_record", current)
+	if record.is_empty():
+		state.clear_presentation_selection()
+		return
+	state.select_presentation_entity(record)
+	match str(record.get("kind", "")):
+		"mob":
+			if bool(record.get("alive", false)):
+				request_select_target(int(record.entity_id))
+		"drop":
+			request_pickup_drop(int(record.entity_id))
+
+
+func _on_hud_pickup_requested() -> void:
+	if str(state.selected_entity.get("kind", "")) == "drop":
+		request_pickup_drop(int(state.selected_entity.entity_id))
+
+
+func _on_gameplay_entity_removed(kind: String, entity_id: int) -> void:
+	if (
+		str(state.selected_entity.get("kind", "")) == kind
+		and int(state.selected_entity.get("entity_id", 0)) == entity_id
+	):
+		state.clear_presentation_selection()
+		if _selection != null:
+			_selection.call("clear_selection")
+
+
+func _reset_input_sequence() -> void:
+	if _local_input == null or state.next_input_sequence <= 0:
+		return
+	_local_input.intent_state.call("reset_sequence", state.next_input_sequence)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if (
+		state.phase == OnlineClientState.Phase.WORLD
+		and event is InputEventKey
+		and event.pressed
+		and not event.echo
+		and event.physical_keycode == KEY_SPACE
+	):
+		request_attack()
+		get_viewport().set_input_as_handled()
 
 
 func _remove_controls() -> void:

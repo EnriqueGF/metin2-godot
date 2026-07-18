@@ -3,6 +3,9 @@ extends Node3D
 
 const CitySourceTransform = preload("res://client/online/world/source_transform.gd")
 const CityHeightSampler = preload("res://client/online/world/city_height_sampler.gd")
+const PresentationTerrainCollider = preload(
+	"res://client/online/world/presentation_terrain_collider.gd"
+)
 const TerrainMapLoader = preload("res://client/terrain/terrain_map_loader.gd")
 const WorldObjectLoader = preload("res://client/world/world_object_loader.gd")
 
@@ -14,6 +17,7 @@ var content_root := ""
 var terrain: Node3D
 var objects: Node3D
 var height_sampler: RefCounted
+var terrain_collision: StaticBody3D
 
 
 func load_city(
@@ -43,6 +47,16 @@ func load_city(
 		clear_city()
 		city_load_failed.emit(map_id, sampler_error)
 		return sampler_error
+	terrain_collision = PresentationTerrainCollider.new()
+	terrain_collision.name = "PresentationTerrainCollision"
+	add_child(terrain_collision)
+	var collision_error: int = terrain_collision.call(
+		"build_from_sampler", height_sampler
+	)
+	if collision_error != OK:
+		clear_city()
+		city_load_failed.emit(map_id, collision_error)
+		return collision_error
 
 	objects = WorldObjectLoader.new()
 	objects.name = "Objects_%s" % map_name
@@ -68,4 +82,5 @@ func clear_city() -> void:
 	terrain = null
 	objects = null
 	height_sampler = null
+	terrain_collision = null
 	active_map_id = 0

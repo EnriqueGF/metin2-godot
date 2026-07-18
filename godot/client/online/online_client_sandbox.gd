@@ -20,8 +20,8 @@ func _ready() -> void:
 	add_child(client)
 	_build_mock_notice()
 	print(
-		"METIN2_ONLINE_SANDBOX_READY transport=mock_not_gameplay " +
-		"credentials=test/test assets=converted_or_explicit_placeholder"
+		"METIN2_ONLINE_SANDBOX_READY transport=explicit_mock " +
+		"credentials=alpha_test/alpha-pass-01 assets=converted_or_explicit_placeholder"
 	)
 
 
@@ -50,7 +50,7 @@ func _build_mock_notice() -> void:
 	notice.position = Vector2(18.0, 694.0)
 	notice.text = (
 		"SANDBOX DE INTEGRACIÓN · transporte mock explícito; " +
-		"no acredita servidor, combate ni persistencia"
+		"el ejecutable normal usa ENet; este doble no acredita servidor/persistencia"
 	)
 	notice.modulate = Color(1.0, 0.76, 0.30)
 	layer.add_child(notice)

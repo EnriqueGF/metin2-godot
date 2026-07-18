@@ -1,0 +1,168 @@
+class_name OnlineWorldEntityPresenter
+extends Node3D
+
+var entity_kind := ""
+var entity_id := 0
+var vnum := 0
+var record: Dictionary = {}
+
+var _mesh: MeshInstance3D
+var _label: Label3D
+var _body: StaticBody3D
+var _material: StandardMaterial3D
+var _base_color := Color.WHITE
+var _selected := false
+
+
+func configure(new_record: Dictionary) -> bool:
+	var new_kind := str(new_record.get("kind", ""))
+	var new_entity_id := int(new_record.get("entity_id", 0))
+	if new_kind not in ["mob", "npc", "drop"] or new_entity_id <= 0:
+		return false
+	if _mesh == null:
+		_build_placeholder(new_kind)
+	elif new_kind != entity_kind:
+		return false
+	entity_kind = new_kind
+	entity_id = new_entity_id
+	vnum = int(new_record.get("vnum", 0))
+	record = new_record.duplicate(true)
+	name = "%s_%d" % [entity_kind.capitalize(), entity_id]
+	add_to_group(&"client_selectable")
+	set_meta("kind", entity_kind)
+	set_meta("entity_id", entity_id)
+	set_meta("vnum", vnum)
+	_update_label_and_color()
+	return true
+
+
+func apply_authoritative_record(new_record: Dictionary, position: Vector3) -> bool:
+	if (
+		int(new_record.get("entity_id", 0)) != entity_id
+		or str(new_record.get("kind", "")) != entity_kind
+		or not position.is_finite()
+	):
+		return false
+	record = new_record.duplicate(true)
+	global_position = position
+	set_meta("vnum", int(record.get("vnum", 0)))
+	_update_label_and_color()
+	return true
+
+
+func set_client_selected(value: bool) -> void:
+	_selected = value
+	_apply_color()
+	_label.outline_modulate = Color(1.0, 0.85, 0.15) if value else Color.BLACK
+	_label.outline_size = 10 if value else 5
+
+
+func selection_record() -> Dictionary:
+	return record.duplicate(true)
+
+
+func _build_placeholder(kind: String) -> void:
+	_mesh = MeshInstance3D.new()
+	_mesh.name = "PlaceholderMesh"
+	_material = StandardMaterial3D.new()
+	_material.roughness = 0.82
+	_mesh.material_override = _material
+	add_child(_mesh)
+
+	_body = StaticBody3D.new()
+	_body.name = "SelectionBody"
+	add_child(_body)
+	var collision := CollisionShape3D.new()
+	collision.name = "SelectionShape"
+	_body.add_child(collision)
+
+	_label = Label3D.new()
+	_label.name = "EntityLabel"
+	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_label.no_depth_test = true
+	_label.font_size = 34
+	_label.outline_size = 5
+	_label.modulate = Color.WHITE
+	add_child(_label)
+
+	match kind:
+		"mob":
+			var capsule_mesh := CapsuleMesh.new()
+			capsule_mesh.radius = 0.55
+			capsule_mesh.height = 1.8
+			_mesh.mesh = capsule_mesh
+			_mesh.position.y = 0.9
+			var capsule_shape := CapsuleShape3D.new()
+			capsule_shape.radius = 0.62
+			capsule_shape.height = 1.9
+			collision.shape = capsule_shape
+			collision.position.y = 0.95
+			_label.position.y = 2.15
+			_base_color = Color(0.76, 0.19, 0.13)
+		"npc":
+			var cylinder_mesh := CylinderMesh.new()
+			cylinder_mesh.top_radius = 0.48
+			cylinder_mesh.bottom_radius = 0.62
+			cylinder_mesh.height = 1.9
+			_mesh.mesh = cylinder_mesh
+			_mesh.position.y = 0.95
+			var cylinder_shape := CylinderShape3D.new()
+			cylinder_shape.radius = 0.66
+			cylinder_shape.height = 2.0
+			collision.shape = cylinder_shape
+			collision.position.y = 1.0
+			_label.position.y = 2.25
+			_base_color = Color(0.15, 0.48, 0.86)
+		"drop":
+			var sphere_mesh := SphereMesh.new()
+			sphere_mesh.radius = 0.3
+			sphere_mesh.height = 0.6
+			_mesh.mesh = sphere_mesh
+			_mesh.position.y = 0.32
+			var sphere_shape := SphereShape3D.new()
+			sphere_shape.radius = 0.38
+			collision.shape = sphere_shape
+			collision.position.y = 0.38
+			_label.position.y = 0.95
+			_base_color = Color(1.0, 0.72, 0.08)
+	_apply_color()
+
+
+func _update_label_and_color() -> void:
+	var display_name := str(record.get("name", "vnum %d" % vnum))
+	match entity_kind:
+		"mob":
+			_label.text = "%s · HP %d/%d" % [
+				display_name,
+				int(record.get("hp", 0)),
+				int(record.get("max_hp", 0)),
+			]
+			_base_color = (
+				Color(0.76, 0.19, 0.13)
+				if bool(record.get("alive", false))
+				else Color(0.32, 0.32, 0.32)
+			)
+			_body.collision_layer = 1 if bool(record.get("alive", false)) else 0
+		"npc":
+			_label.text = "%s · %s" % [display_name, str(record.get("role", "npc"))]
+			_base_color = (
+				Color(0.16, 0.66, 0.38)
+				if str(record.get("role", "")) == "shop"
+				else Color(0.15, 0.48, 0.86)
+			)
+		"drop":
+			_label.text = "%s x%d%s" % [
+				display_name,
+				int(record.get("count", 1)),
+				"" if bool(record.get("pickup_allowed", false)) else " · reservado",
+			]
+	_apply_color()
+
+
+func _apply_color() -> void:
+	if _material == null:
+		return
+	_material.albedo_color = _base_color.lightened(0.3) if _selected else _base_color
+	_material.emission_enabled = _selected
+	_material.emission = Color(1.0, 0.72, 0.12) if _selected else Color.BLACK
+	_material.emission_energy_multiplier = 0.55 if _selected else 0.0
