@@ -49,6 +49,7 @@ var _selection: Node
 var _local_input: Node
 var _audio_manager: OnlineAudioManager
 var _is_built := false
+var _world_entered := false
 
 
 func configure(
@@ -218,6 +219,7 @@ func _build_once() -> void:
 	_audio_manager.name = "OnlineAudio"
 	add_child(_audio_manager)
 	content_load_finished.connect(_on_audio_content_load_finished)
+	content_load_finished.connect(_on_content_load_finished_ui)
 	command_submitted.connect(_on_audio_command_submitted)
 	entity_registry.entity_removed.connect(_on_audio_entity_removed)
 	hud = OnlineAlphaHud.new()
@@ -346,7 +348,24 @@ func _on_transport_disconnected(reason: String) -> void:
 
 func _on_state_changed(_reason: String) -> void:
 	hud.call("render", state)
+	_update_loading_overlay()
 	_advance_auto_flow()
+
+
+func _update_loading_overlay() -> void:
+	# Muestra la pantalla de carga al entrar al mundo (la ciudad se carga de
+	# forma síncrona al llegar el primer snapshot) y la esconde al salir.
+	var in_world: bool = state.phase == OnlineClientState.Phase.WORLD
+	if in_world and not _world_entered:
+		_world_entered = true
+		hud.call("show_loading", "")
+	elif not in_world and _world_entered:
+		_world_entered = false
+		hud.call("hide_loading")
+
+
+func _on_content_load_finished_ui(_map_id: int, _error: int) -> void:
+	hud.call("hide_loading")
 
 
 func _advance_auto_flow() -> void:
@@ -415,6 +434,9 @@ func _resolve_presentation_height(map_id: int, source_position: Vector2i) -> flo
 
 
 func _on_local_avatar_available(avatar: CharacterBody3D) -> void:
+	# Red de seguridad: si el mundo ya estaba cargado (reconexión al mismo
+	# mapa) no llega content_load_finished, así que ocultamos aquí también.
+	hud.call("hide_loading")
 	_remove_controls()
 	_camera_rig = ThirdPersonCamera.new()
 	_camera_rig.name = "OnlineThirdPersonCamera"

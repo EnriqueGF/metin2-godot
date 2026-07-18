@@ -70,6 +70,11 @@ var _buy_potion_button: Button
 var _travel_label: Label
 var _travel_button: Button
 var _error_label: Label
+var _loading_overlay: Control
+var _loading_title: Label
+var _loading_detail: Label
+var _loading_bar: ProgressBar
+var _loading_elapsed := 0.0
 var _intro_warrior: Node3D
 var _vkey_focus_target: LineEdit
 var _vkey_char_buttons: Array[TextureButton] = []
@@ -153,6 +158,8 @@ func _build_ui() -> void:
 	full.add_child(_world_panel)
 	_build_world_hud()
 
+	_build_loading_overlay(full)
+
 	_error_label = Label.new()
 	_error_label.name = "AuthoritativeError"
 	_error_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -181,6 +188,97 @@ func _build_ui() -> void:
 		asset_error.modulate = Color(1.0, 0.35, 0.25)
 		asset_error.z_index = 100
 		full.add_child(asset_error)
+
+
+func _build_loading_overlay(parent: Control) -> void:
+	_loading_overlay = Control.new()
+	_loading_overlay.name = "LoadingOverlay"
+	_loading_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_loading_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_loading_overlay.z_index = 90
+	_loading_overlay.visible = false
+	parent.add_child(_loading_overlay)
+
+	var backdrop := ColorRect.new()
+	backdrop.name = "Backdrop"
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.color = Color(0.03, 0.03, 0.06, 1.0)
+	_loading_overlay.add_child(backdrop)
+
+	var box := VBoxContainer.new()
+	box.name = "LoadingBox"
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.offset_left = -260.0
+	box.offset_right = 260.0
+	box.offset_top = -60.0
+	box.offset_bottom = 60.0
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 16)
+	_loading_overlay.add_child(box)
+
+	_loading_title = Label.new()
+	_loading_title.text = "Entrando al mundo"
+	_loading_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading_title.add_theme_font_size_override("font_size", 28)
+	_loading_title.modulate = Color(0.95, 0.86, 0.55)
+	box.add_child(_loading_title)
+
+	_loading_detail = Label.new()
+	_loading_detail.text = "Cargando ciudad..."
+	_loading_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading_detail.modulate = Color(0.82, 0.84, 0.92)
+	box.add_child(_loading_detail)
+
+	_loading_bar = ProgressBar.new()
+	_loading_bar.custom_minimum_size = Vector2(440.0, 18.0)
+	_loading_bar.min_value = 0.0
+	_loading_bar.max_value = 100.0
+	_loading_bar.value = 0.0
+	_loading_bar.show_percentage = false
+	box.add_child(_loading_bar)
+
+
+func _process(delta: float) -> void:
+	# Preview del personaje girando en select/create, como en el cliente real.
+	if (
+		_intro_warrior != null
+		and _character_panel != null
+		and _character_panel.visible
+	):
+		_intro_warrior.rotation.y = wrapf(
+			_intro_warrior.rotation.y + delta * deg_to_rad(24.0), -PI, PI
+		)
+	if _loading_overlay == null or not _loading_overlay.visible:
+		return
+	# Barra indeterminada: se acerca al 90% mientras dura la carga y se completa
+	# al ocultarse. La carga de ciudad es síncrona, así que esto anima antes y
+	# después del bloqueo para que la pantalla no parezca congelada.
+	_loading_elapsed += delta
+	if _loading_bar != null:
+		_loading_bar.value = 90.0 * (1.0 - exp(-_loading_elapsed * 1.5))
+
+
+func show_loading(city_label: String) -> void:
+	if _loading_overlay == null:
+		return
+	_loading_elapsed = 0.0
+	if _loading_detail != null:
+		_loading_detail.text = (
+			"Cargando %s..." % city_label
+			if not city_label.is_empty()
+			else "Cargando ciudad..."
+		)
+	if _loading_bar != null:
+		_loading_bar.value = 0.0
+	_loading_overlay.visible = true
+
+
+func hide_loading() -> void:
+	if _loading_overlay == null:
+		return
+	if _loading_bar != null:
+		_loading_bar.value = 100.0
+	_loading_overlay.visible = false
 
 
 func _build_login_intro(parent: Control) -> void:
