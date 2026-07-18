@@ -93,6 +93,14 @@ static func create_warrior(character_id_value: int, empire_id_value: int):
 	state.position = CityMapRules.default_spawn(state.map_id)
 	state.inventory.resize(INVENTORY_CAPACITY)
 	state.inventory.fill(null)
+	# El guerrero nuevo empieza con la espada de grado inicial (vnum 10,
+	# "chogeup"/초급), como el arranque del cliente original: "una pequeña espada".
+	state.inventory[0] = {
+		"instance_id": state.next_item_instance_id,
+		"vnum": GameplayCatalog.ITEM_SWORD_PLUS_0,
+		"count": 1,
+	}
+	state.next_item_instance_id += 1
 	return state
 
 

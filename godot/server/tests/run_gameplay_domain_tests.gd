@@ -264,9 +264,13 @@ func _test_character_state_bounds() -> void:
 	_check_equal(state.inventory.size(), GameplayCharacterState.INVENTORY_CAPACITY, "inventory has fixed capacity")
 	_check_equal(state.map_id, 1, "Shinsoo Warrior starts in City1")
 	_check_equal(state.position, CityMapRules.default_spawn(1), "Warrior starts at Town.txt spawn")
+	# El guerrero arranca con la espada inicial (vnum 10) en el slot 0.
+	_check_equal(int(state.inventory[0].vnum), GameplayCatalog.ITEM_SWORD_PLUS_0, "warrior starts with the beginner sword")
 
-	_check(state.add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 16).ok, "bounded inventory accepts exactly sixteen swords")
-	_check(not state.can_add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 1), "seventeenth non-stackable item does not fit")
+	# Quedan 15 slots libres; llenarlos completa el inventario (16) y el
+	# siguiente no cabe.
+	_check(state.add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 15).ok, "bounded inventory fills the remaining fifteen slots")
+	_check(not state.can_add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 1), "a seventeenth non-stackable item does not fit")
 	_check_equal(
 		state.add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 1).code,
 		"INVENTORY_FULL",
