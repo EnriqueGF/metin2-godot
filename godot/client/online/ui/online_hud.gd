@@ -1665,6 +1665,23 @@ func _render_world(state: RefCounted) -> void:
 	if _hp_gauge != null:
 		_hp_gauge.max_value = maxf(1.0, float(state.max_hp))
 		_hp_gauge.value = clampf(float(state.hp), 0.0, float(_hp_gauge.max_value))
+	if _sp_gauge != null:
+		_sp_gauge.max_value = maxf(1.0, float(state.max_sp))
+		_sp_gauge.value = clampf(float(state.sp), 0.0, float(_sp_gauge.max_value))
+	if _st_gauge != null:
+		# El port no modela stamina todavía; el medidor se muestra lleno.
+		_st_gauge.max_value = 1.0
+		_st_gauge.value = 1.0
+	# Puntos de EXP de la taskbar (4 segmentos de 25%), según el progreso al
+	# siguiente nivel: experience / experience_for_next_level.
+	if not _exp_points.is_empty():
+		var exp_needed := maxi(1, int(state.experience_for_next_level))
+		var exp_fraction := clampf(float(state.experience) / float(exp_needed), 0.0, 1.0)
+		for point_index in range(_exp_points.size()):
+			var lit := exp_fraction > float(point_index) / float(_exp_points.size())
+			_exp_points[point_index].modulate = (
+				Color(1.0, 1.0, 1.0, 1.0) if lit else Color(1.0, 1.0, 1.0, 0.25)
+			)
 	if _minimap_radar != null:
 		_minimap_radar.call("render", state)
 	if state.is_dead:
