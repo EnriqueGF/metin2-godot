@@ -2,9 +2,11 @@ extends Node3D
 
 const CORE_SIDE := 129
 const CELLS_PER_TILE := 128
+const SPLAT_SHADER := preload("res://client/terrain/terrain_splat.gdshader")
 
 var manifest: Dictionary = {}
 var loaded_tiles := 0
+var splat_layers_active := false
 
 
 func load_map(content_root: String, map_name: String, build_mesh: bool) -> int:
@@ -42,6 +44,16 @@ func load_map(content_root: String, map_name: String, build_mesh: bool) -> int:
 	if atlas_result["error"] != OK:
 		return atlas_result["error"]
 
+	var splat_material: Material = null
+	if build_mesh:
+		var splat_result := _build_splat_material(
+			map_root, map_width_meters, map_height_meters
+		)
+		if int(splat_result.get("error", OK)) != OK:
+			return int(splat_result["error"])
+		splat_material = splat_result.get("material")
+		splat_layers_active = splat_material != null
+
 	for tile_variant in manifest["tiles"]:
 		if typeof(tile_variant) != TYPE_DICTIONARY:
 			push_error("Invalid tile entry in %s" % manifest_path)
@@ -68,21 +80,128 @@ func load_map(content_root: String, map_name: String, build_mesh: bool) -> int:
 				sample_to_meters,
 				map_width_meters,
 				map_height_meters,
+				splat_material,
 			)
 			add_child(tile_mesh)
 		loaded_tiles += 1
 
 	var seams: Dictionary = heightfield.get("seams", {})
 	print(
-		"METIN2_TERRAIN_OK map=%s tiles=%d mesh=%s seam_differences=%d"
+		"METIN2_TERRAIN_OK map=%s tiles=%d mesh=%s splat=%s seam_differences=%d"
 		% [
 			map_name,
 			loaded_tiles,
 			build_mesh,
+			splat_layers_active,
 			int(seams.get("mismatch_samples", 0)),
 		]
 	)
 	return OK
+
+
+func _build_splat_material(
+	map_root: String,
+	map_width_meters: float,
+	map_height_meters: float,
+) -> Dictionary:
+	var layers_path := map_root.path_join("terrain_layers/terrain_layers.json")
+	var layers_file := FileAccess.open(layers_path, FileAccess.READ)
+	if layers_file == null:
+		# Sustituto visible y registrado: terreno plano verde hasta que
+		# prepare_alpha_content genere las capas.
+		push_warning(
+			"METIN2_TERRAIN_LAYERS_MISSING root=%s; usando terreno plano" % map_root
+		)
+		return {"error": OK, "material": null}
+	var parsed: Variant = JSON.parse_string(layers_file.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		push_error("terrain_layers.json inválido: %s" % layers_path)
+		return {"error": ERR_PARSE_ERROR}
+	var layers: Dictionary = parsed
+	if str(layers.get("schema", "")) != "metin2.city_terrain_layers":
+		push_error("schema de terrain_layers no soportado: %s" % layers_path)
+		return {"error": ERR_INVALID_DATA}
+	var layers_root := map_root.path_join("terrain_layers")
+
+	var indices_record: Dictionary = layers.get("tile_indices", {})
+	var indices_image := _load_verified_image(
+		layers_root, indices_record, "tile_indices"
+	)
+	if indices_image == null:
+		return {"error": ERR_FILE_CORRUPT}
+	var shadow_record: Dictionary = layers.get("shadowmap", {})
+	var shadow_image := _load_verified_image(layers_root, shadow_record, "shadowmap")
+	if shadow_image == null:
+		return {"error": ERR_FILE_CORRUPT}
+
+	var textureset: Dictionary = layers.get("textureset", {})
+	var texture_records: Array = textureset.get("textures", [])
+	if texture_records.is_empty():
+		push_error("terrain_layers sin texturas: %s" % layers_path)
+		return {"error": ERR_INVALID_DATA}
+	var images: Array[Image] = []
+	var scales := PackedFloat32Array()
+	scales.resize(33)
+	scales.fill(1.0)
+	var reference_size := Vector2i.ZERO
+	for record_variant: Variant in texture_records:
+		var record: Dictionary = record_variant
+		var image := _load_verified_image(layers_root, record, "texture")
+		if image == null:
+			return {"error": ERR_FILE_CORRUPT}
+		image.convert(Image.FORMAT_RGB8)
+		if reference_size == Vector2i.ZERO:
+			reference_size = image.get_size()
+		elif image.get_size() != reference_size:
+			image.resize(
+				reference_size.x, reference_size.y, Image.INTERPOLATE_LANCZOS
+			)
+		image.generate_mipmaps()
+		images.append(image)
+		var texture_index := int(record.get("index", 0))
+		if texture_index >= 1 and texture_index < scales.size():
+			scales[texture_index] = maxf(0.05, float(record.get("u_scale", 1.0)))
+
+	var texture_array := Texture2DArray.new()
+	var array_error := texture_array.create_from_images(images)
+	if array_error != OK:
+		push_error("No se pudo crear el array de texturas de terreno: %d" % array_error)
+		return {"error": array_error}
+
+	var material := ShaderMaterial.new()
+	material.shader = SPLAT_SHADER
+	material.set_shader_parameter("albedo_textures", texture_array)
+	material.set_shader_parameter(
+		"tile_indices", ImageTexture.create_from_image(indices_image)
+	)
+	material.set_shader_parameter(
+		"shadow_map", ImageTexture.create_from_image(shadow_image)
+	)
+	material.set_shader_parameter(
+		"map_size_meters", Vector2(map_width_meters, map_height_meters)
+	)
+	material.set_shader_parameter("texture_count", texture_records.size())
+	material.set_shader_parameter("uv_scales", scales)
+	return {"error": OK, "material": material}
+
+
+func _load_verified_image(
+	layers_root: String, record: Dictionary, label: String
+) -> Image:
+	var relative := str(record.get("path", record.get("output", "")))
+	if relative.is_empty():
+		push_error("terrain_layers: entrada %s sin ruta" % label)
+		return null
+	var absolute := layers_root.path_join(relative)
+	var expected_hash := str(record.get("sha256", record.get("output_sha256", "")))
+	if expected_hash.is_empty() or FileAccess.get_sha256(absolute) != expected_hash:
+		push_error("terrain_layers: hash inválido para %s (%s)" % [label, absolute])
+		return null
+	var image := Image.new()
+	if image.load(absolute) != OK:
+		push_error("terrain_layers: imagen ilegible para %s (%s)" % [label, absolute])
+		return null
+	return image
 
 
 func _validate_manifest(data: Dictionary, expected_map_name: String) -> int:
@@ -157,6 +276,7 @@ func _build_tile_mesh(
 	sample_to_meters: float,
 	map_width_meters: float,
 	map_height_meters: float,
+	splat_material: Material = null,
 ) -> MeshInstance3D:
 	var tile_x := int(tile_name.substr(0, 3))
 	var tile_y := int(tile_name.substr(3, 3))
@@ -225,10 +345,13 @@ func _build_tile_mesh(
 	var array_mesh := ArrayMesh.new()
 	array_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.29, 0.43, 0.20)
-	material.roughness = 0.95
-	array_mesh.surface_set_material(0, material)
+	if splat_material != null:
+		array_mesh.surface_set_material(0, splat_material)
+	else:
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(0.29, 0.43, 0.20)
+		material.roughness = 0.95
+		array_mesh.surface_set_material(0, material)
 
 	var instance := MeshInstance3D.new()
 	instance.name = "Terrain_%s" % tile_name

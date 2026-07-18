@@ -2,6 +2,7 @@ extends Node
 
 const TerrainMapLoader = preload("res://client/terrain/terrain_map_loader.gd")
 const CityContentLoader = preload("res://client/online/world/city_content_loader.gd")
+const CityEnvironment = preload("res://client/online/world/city_environment.gd")
 const ClientControlsSandbox = preload("res://client/controls/client_controls_sandbox.gd")
 const EnetGameClient = preload("res://client/network/enet_game_client.gd")
 const EnetOnlineTransportAdapter = preload(
@@ -14,6 +15,8 @@ const DEFAULT_SERVER_PORT := 13_000
 
 var model_bounds := AABB()
 var has_model_bounds := false
+var _viewer_environment: Environment
+var _viewer_sunlight: DirectionalLight3D
 var online_game_client: RefCounted
 var online_transport: RefCounted
 var online_root: Node
@@ -124,6 +127,17 @@ func _start_online(arguments: PackedStringArray) -> int:
 	online_root.configure(online_transport, content_root, true, true, true)
 	add_child(online_root)
 	_add_online_environment()
+	online_root.connect(
+		"content_load_finished",
+		func(map_id: int, error: int) -> void:
+			if error != OK:
+				return
+			var canonical := CityEnvironment.load_data(
+				content_root, CitySourceTransform.map_name_for(map_id)
+			)
+			if CityEnvironment.apply(_viewer_environment, _viewer_sunlight, canonical):
+				print("METIN2_CITY_ENVIRONMENT_OK map_id=%d" % map_id)
+	)
 	_stopped = false
 	print(
 		"METIN2_ONLINE_CLIENT_READY host=%s port=%d content=%s transport_pump=online_root"
@@ -164,6 +178,11 @@ func _start_city_viewer(arguments: PackedStringArray, city_map: String) -> int:
 		arguments, "--view-target=", Vector3(0.0, center_height, 0.0)
 	)
 	_add_viewer_environment()
+	var canonical := CityEnvironment.load_data(
+		content_root, CitySourceTransform.map_name_for(map_id)
+	)
+	if CityEnvironment.apply(_viewer_environment, _viewer_sunlight, canonical):
+		print("METIN2_CITY_ENVIRONMENT_OK map_id=%d" % map_id)
 	var camera := _find_first_camera()
 	if camera != null:
 		camera.position = view_position
@@ -210,6 +229,7 @@ func _add_online_environment() -> void:
 	sunlight.light_energy = 1.25
 	sunlight.shadow_enabled = true
 	add_child(sunlight)
+	_viewer_sunlight = sunlight
 	var world_environment := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
@@ -219,6 +239,7 @@ func _add_online_environment() -> void:
 	environment.ambient_light_energy = 0.65
 	world_environment.environment = environment
 	add_child(world_environment)
+	_viewer_environment = environment
 
 
 static func _port_argument(
@@ -338,6 +359,7 @@ func _add_viewer_environment() -> void:
 	light.rotation_degrees = Vector3(-55.0, -35.0, 0.0)
 	light.shadow_enabled = true
 	add_child(light)
+	_viewer_sunlight = light
 
 	var camera := Camera3D.new()
 	camera.position = Vector3(0.0, 650.0, 650.0)
@@ -355,6 +377,7 @@ func _add_viewer_environment() -> void:
 	environment.ambient_light_energy = 0.65
 	world_environment.environment = environment
 	add_child(world_environment)
+	_viewer_environment = environment
 
 
 func _add_model_viewer_environment() -> void:
