@@ -553,7 +553,8 @@ func _on_audio_command_submitted(_request_id: int, command: String) -> void:
 	if _audio_manager == null:
 		return
 	if command == OnlineCommands.ATTACK:
-		_audio_manager.play_attack()
+		var has_weapon := typeof(state.equipment.get("weapon", null)) == TYPE_DICTIONARY
+		_audio_manager.play_attack(has_weapon)
 	elif command != OnlineCommands.MOVE_INTENT:
 		# Todos los comandos restantes nacen de acciones de UI: clic canónico.
 		_audio_manager.play_ui_click()

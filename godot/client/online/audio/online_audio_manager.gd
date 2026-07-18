@@ -160,8 +160,12 @@ func play_ui_click() -> void:
 	_ui_player.play()
 
 
-func play_attack() -> void:
+func play_attack(has_weapon: bool = true) -> void:
 	if not active:
+		return
+	# Los "swing" extraídos son de espada; no deben sonar al pegar con el puño.
+	# Hasta añadir el sonido de puño canónico, el golpe desarmado es silencioso.
+	if not has_weapon:
 		return
 	var asset_id: String = ATTACK_ASSET_IDS[_attack_rotation % ATTACK_ASSET_IDS.size()]
 	_attack_rotation += 1

@@ -143,6 +143,10 @@ func _build_ui() -> void:
 	var full := Control.new()
 	full.name = "LegacyInterface"
 	full.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Transparente al ratón: los eventos sobre zonas vacías caen a
+	# _unhandled_input (cámara/selección del mundo). Los hijos interactivos
+	# (login, botones, ventanas) siguen capturando lo suyo con su propio filtro.
+	full.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(full)
 	var font := SystemFont.new()
 	font.font_names = PackedStringArray(["Tahoma", "DejaVu Sans"])
@@ -165,6 +169,10 @@ func _build_ui() -> void:
 	_world_panel = Control.new()
 	_world_panel.name = "WorldInterface"
 	_world_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Igual que el contenedor raíz: transparente al ratón para que el clic
+	# izquierdo (mover/seleccionar) y el arrastre con botón derecho (orbitar la
+	# cámara) lleguen a _unhandled_input en vez de comérselos el panel.
+	_world_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	full.add_child(_world_panel)
 	_build_world_hud()
 
