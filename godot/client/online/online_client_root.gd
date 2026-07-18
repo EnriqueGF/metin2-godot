@@ -335,6 +335,7 @@ func _on_transport_gameplay_snapshot(snapshot: Dictionary) -> void:
 	if not result.ok:
 		snapshot_rejected.emit(str(result.code))
 		return
+	_sync_local_avatar_equipment()
 	if transport != null and transport.has_method("synchronize_gameplay_sequence"):
 		transport.call(
 			"synchronize_gameplay_sequence",
@@ -442,10 +443,22 @@ func _resolve_presentation_height(map_id: int, source_position: Vector2i) -> flo
 	return sampled if is_finite(sampled) else 0.0
 
 
+func _sync_local_avatar_equipment() -> void:
+	var local_avatar: Variant = avatar_registry.get("local_avatar")
+	if local_avatar == null or not local_avatar.has_method("set_equipped_weapon"):
+		return
+	var weapon: Variant = state.equipment.get("weapon", null)
+	var weapon_vnum := 0
+	if typeof(weapon) == TYPE_DICTIONARY and weapon.has("vnum"):
+		weapon_vnum = int(weapon.vnum)
+	local_avatar.call("set_equipped_weapon", weapon_vnum)
+
+
 func _on_local_avatar_available(avatar: CharacterBody3D) -> void:
 	# Red de seguridad: si el mundo ya estaba cargado (reconexión al mismo
 	# mapa) no llega content_load_finished, así que ocultamos aquí también.
 	hud.call("hide_loading")
+	_sync_local_avatar_equipment()
 	_remove_controls()
 	_camera_rig = ThirdPersonCamera.new()
 	_camera_rig.name = "OnlineThirdPersonCamera"

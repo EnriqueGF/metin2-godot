@@ -26,6 +26,9 @@ var _player: AnimationPlayer
 var _current_motion := ""
 var _attacking := false
 var _hair_player: AnimationPlayer
+var _skeleton: Skeleton3D
+var _weapon_attachment: Node3D
+var _equipped_weapon_vnum := 0
 
 
 static func model_path_for(target_character: String) -> String:
@@ -123,6 +126,7 @@ func _ready() -> void:
 		)
 	if not _player.animation_finished.is_connected(_on_animation_finished):
 		_player.animation_finished.connect(_on_animation_finished)
+	_skeleton = _find_skeleton(instance)
 	if character_id == DEFAULT_CHARACTER:
 		_attach_hair(placement)
 	play_motion("general_wait")
@@ -205,6 +209,85 @@ func _find_animation_player(root: Node) -> AnimationPlayer:
 		for child: Node in node.get_children():
 			pending.push_back(child)
 	return null
+
+
+func _find_skeleton(root: Node) -> Skeleton3D:
+	var pending: Array[Node] = [root]
+	while not pending.is_empty():
+		var node: Node = pending.pop_back()
+		if node is Skeleton3D:
+			return node as Skeleton3D
+		for child: Node in node.get_children():
+			pending.push_back(child)
+	return null
+
+
+# Modelos rígidos de arma por vnum (bajo generated/, extraídos del pack). El
+# arma se ancla al hueso equip_right_hand del esqueleto del cuerpo; hereda el
+# ajuste de base y escala de Granny del placement, así que el tamaño encaja.
+const WEAPON_MODELS := {
+	10: "sword-00010-batch/portable/sword_00010/model.glb",
+}
+# Ajuste local del arma respecto al hueso de la mano (InitialPlacement canónico
+# del GR2 del item, en unidades Granny). La orientación se afina visualmente.
+const WEAPON_GRIP_OFFSET := Vector3(-2.0, -2.3, 3.399)
+const WEAPON_GRIP_EULER_DEGREES := Vector3(0.0, 0.0, 0.0)
+
+
+## Muestra el arma equipada anclada a la mano derecha; vnum==0 la oculta.
+func set_weapon(vnum: int) -> void:
+	if vnum == _equipped_weapon_vnum and _weapon_attachment != null:
+		return
+	_equipped_weapon_vnum = vnum
+	if _weapon_attachment != null:
+		_weapon_attachment.queue_free()
+		_weapon_attachment = null
+	if vnum == 0 or not WEAPON_MODELS.has(vnum) or _skeleton == null:
+		return
+	if _skeleton.find_bone("equip_right_hand") < 0:
+		return
+	var scene := _load_weapon_scene(String(WEAPON_MODELS[vnum]))
+	if scene == null:
+		return
+	var attachment := BoneAttachment3D.new()
+	attachment.name = "WeaponAttachment"
+	attachment.bone_name = "equip_right_hand"
+	_skeleton.add_child(attachment)
+	var weapon_instance: Node3D = scene.instantiate()
+	weapon_instance.transform = Transform3D(
+		Basis.from_euler(
+			Vector3(
+				deg_to_rad(WEAPON_GRIP_EULER_DEGREES.x),
+				deg_to_rad(WEAPON_GRIP_EULER_DEGREES.y),
+				deg_to_rad(WEAPON_GRIP_EULER_DEGREES.z)
+			)
+		),
+		WEAPON_GRIP_OFFSET
+	)
+	attachment.add_child(weapon_instance)
+	_weapon_attachment = attachment
+
+
+static func _load_weapon_scene(relative: String) -> PackedScene:
+	var absolute := ProjectSettings.globalize_path(
+		"res://../generated/gr2-spike/%s" % relative
+	).simplify_path()
+	if not FileAccess.file_exists(absolute):
+		return null
+	var document := GLTFDocument.new()
+	var gltf_state := GLTFState.new()
+	if document.append_from_file(absolute, gltf_state) != OK:
+		return null
+	var scene := document.generate_scene(gltf_state)
+	if scene == null:
+		return null
+	_own_recursive(scene, scene)
+	var packed := PackedScene.new()
+	if packed.pack(scene) != OK:
+		scene.free()
+		return null
+	scene.free()
+	return packed
 
 
 func _build_explicit_failure() -> void:
