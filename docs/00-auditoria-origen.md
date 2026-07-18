@@ -66,7 +66,7 @@ Metin2, es decir, 2 metros, de modo que cada sector abarca 256 por 256 metros.
 
 Resultado conjunto:
 
-- 112 sectores presentes, sin huecos en las cuadrículas;
+- 108 sectores presentes (20+16 por reino), sin huecos en las cuadrículas;
 - los diez ficheros nucleares de cada sector están presentes;
 - cabeceras y tamaños de height.raw, attr.atr, tile.raw, water.wtr,
   shadowmap.raw y los DDS validados;

@@ -8,7 +8,7 @@ datos convertibles.
 Estado actual:
 
 - fuentes canónicas recuperadas y fijadas por commit;
-- City1 y City2 de Shinsoo, Chunjo y Jinno auditadas: 112 sectores, 5.707
+- City1 y City2 de Shinsoo, Chunjo y Jinno auditadas: 108 sectores, 5.707
   instancias y cero dependencias obligatorias conocidas ausentes;
 - conversor determinista de heightfields ejecutado sobre los seis mapas;
 - grafo transitivo de las 281 propiedades directas construido;

@@ -41,7 +41,7 @@ presentación, cámara y sensación de control.
 
 ### Mundo y presentación
 
-- Las 112 carpetas de sector se convierten sin fallback silencioso.
+- Las 108 carpetas de sector se convierten sin fallback silencioso.
 - Los R16 por sector conservan las alturas exactas; las 20 discrepancias
   originales de A3/B3 tienen una política de costura aprobada visualmente.
 - Texturas de terreno/splat, agua, sombras, ambiente y niebla se reconstruyen.
