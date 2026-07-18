@@ -14,6 +14,8 @@ from audit_sources import CITY_MAPS, find_child_casefold, load_config, parse_tok
 
 
 REGEN_FILES = ("npc.txt", "regen.txt", "stone.txt", "boss.txt")
+SCHEMA_NAME = "metin2.city_server_content"
+SCHEMA_VERSION = 1
 REGEN_TYPES = {
     "m": "mob",
     "g": "group",
@@ -254,7 +256,8 @@ def convert_map(spec: Any, server_root: Path, server_commit: str | None) -> dict
         map_size_meters,
     )
     return {
-        "schema_version": 1,
+        "schema": SCHEMA_NAME,
+        "schema_version": SCHEMA_VERSION,
         "tool": "convert_city_server_content.py",
         "source": {
             "server_commit": server_commit,

@@ -19,6 +19,10 @@ SPEC.loader.exec_module(content)
 
 
 class CityServerContentTests(unittest.TestCase):
+    def test_manifest_schema_is_explicit(self):
+        self.assertEqual(content.SCHEMA_NAME, "metin2.city_server_content")
+        self.assertEqual(content.SCHEMA_VERSION, 1)
+
     def test_parse_duration_matches_legacy_suffix_accumulation(self):
         self.assertEqual(content.parse_legacy_duration("1h2m3s"), 3723)
         self.assertEqual(content.parse_legacy_duration("15s"), 15)

@@ -22,7 +22,7 @@ con derechos sin resolver.
 | Colisión/atributos | 6 grids, 28.311.552 celdas, paridad core y registro global | Cumplido para colisión estática |
 | Controles/cámara | 52 checks: WASD/click, cámara, selección, predicción y adaptador wire | Cumplido localmente; falta transporte real |
 | Servidor | 53 checks: protocolo v1, tick 20 Hz, autoridad, persistencia y reconnect | Núcleo cumplido; falta auth/transporte/gameplay |
-| Contenido servidor | 4.879 reglas Town/NPC/regen/stone/boss convertidas | Cumplido estructuralmente; falta simulación runtime |
+| Contenido servidor | 4.879 reglas cargadas en catálogo estricto, Town y parejas de viaje | Cumplido como datos runtime; falta simulación |
 | Login/personaje | Cuenta de prueba, creación y selección | Pendiente |
 | Bucle jugable | Mob → combate → drop → inventario/equipo | Pendiente |
 | NPC/tienda/quest | Compra, recompensa y flags persistidos | Pendiente |
@@ -66,6 +66,9 @@ Validar los seis grids y el puente de coordenadas globales usado por el servidor
 godot --headless --path godot \
   --script res://tools/validate_collision_registry.gd -- \
   --collision-content-root="$PWD/generated/maps"
+godot --headless --path godot \
+  --script res://tools/validate_city_content_catalog.gd -- \
+  --content-root="$PWD/generated/maps"
 ```
 
 Ejecutar los contratos cliente/servidor actuales:
