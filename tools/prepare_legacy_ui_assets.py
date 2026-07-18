@@ -434,6 +434,24 @@ CANONICAL_ASSETS: tuple[CatalogSpec, ...] = (
         )
         for state in ("normal", "disabled")
     ),
+    # ------------------------------------------------------------------
+    # Iconos de item. Un .tga completo por vnum bajo icon/icon/item/<vnum>.tga
+    # (no son recortes de un sheet), así que se publican como directos igual que
+    # el cinturón. El fichero usa el vnum con relleno a 5 dígitos salvo cuando ya
+    # tiene 5 o más cifras. El inventario los busca por id `item_icon_<vnum>`.
+    #   item_icon_10    ← icon/icon/item/00010.tga (ITEM_SWORD_PLUS_0, 32×64).
+    #   item_icon_27001 ← icon/icon/item/27001.tga (ITEM_RED_POTION_SMALL, 32×32).
+    # ------------------------------------------------------------------
+    DirectAssetSpec(
+        "item_icon_10",
+        "icon/icon/item/00010.tga",
+        "game/item/icon_10.png",
+    ),
+    DirectAssetSpec(
+        "item_icon_27001",
+        "icon/icon/item/27001.tga",
+        "game/item/icon_27001.png",
+    ),
 )
 
 

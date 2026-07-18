@@ -61,6 +61,10 @@ const OPTIONAL_CHARACTER_LABELS := ["level", "cur_exp", "last_exp", "std", "ext"
 const OPTIONAL_BOARD_CORNERS := ["lefttop", "righttop", "leftbottom", "rightbottom"]
 const OPTIONAL_BOARD_LINES := ["top", "bottom", "left", "right"]
 const OPTIONAL_BELT_TOGGLE_STATES := ["normal", "over", "down", "disabled"]
+# Iconos de item (un .tga completo por vnum). El inventario los busca por id
+# `item_icon_<vnum>` con fallback a texto, así que son opcionales: si el pack de
+# iconos no está presente el arranque no debe romperse.
+const OPTIONAL_ITEM_ICON_VNUMS := ["10", "27001"]
 
 
 static func default_root() -> String:
@@ -197,6 +201,9 @@ static func optional_asset_ids() -> Array[String]:
 		optional.append("belt_minimize_%s" % state)
 	for state: String in ["normal", "disabled"]:
 		optional.append("belt_slot_%s" % state)
+	# Iconos de item por vnum (un .tga completo por vnum).
+	for vnum: String in OPTIONAL_ITEM_ICON_VNUMS:
+		optional.append("item_icon_%s" % vnum)
 	return optional
 
 

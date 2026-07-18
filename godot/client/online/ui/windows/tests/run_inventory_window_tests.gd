@@ -67,8 +67,13 @@ func _run() -> void:
 	# 2) La celda con item apilable pinta la inicial y la cantidad, con tooltip.
 	var potion_cell: Button = window._item_cells[0]
 	var potion_label := potion_cell.get_node("Content") as Label
-	_check(not potion_label.text.is_empty(), "la celda con item tiene texto")
-	_check(potion_label.text.contains("P"), "la celda muestra la inicial del nombre")
+	var potion_icon := potion_cell.get_node("Icon") as TextureRect
+	# El item se representa con su icono real si existe (item_icon_<vnum>), o con
+	# la inicial del nombre como respaldo.
+	_check(
+		potion_icon.visible or not potion_label.text.is_empty(),
+		"la celda con item muestra icono o inicial"
+	)
 	_check(potion_label.text.contains("3"), "la celda apilable muestra la cantidad")
 	_check(
 		potion_cell.tooltip_text.contains("Poción Roja (P)"),
@@ -80,7 +85,11 @@ func _run() -> void:
 	# 3) La celda con item equipable muestra su inicial y tooltip.
 	var sword_cell: Button = window._item_cells[1]
 	var sword_label := sword_cell.get_node("Content") as Label
-	_check(sword_label.text.contains("E"), "la celda equipable muestra la inicial (Espada)")
+	var sword_icon := sword_cell.get_node("Icon") as TextureRect
+	_check(
+		sword_icon.visible or sword_label.text.contains("E"),
+		"la celda equipable muestra icono o inicial (Espada)"
+	)
 	_check(
 		sword_cell.tooltip_text.contains("Espada +0"),
 		"el tooltip muestra el nombre completo del equipo"
@@ -92,8 +101,9 @@ func _run() -> void:
 	# 5) El paperdoll pinta el arma equipada.
 	var weapon_slot: Button = window._equipment_cells["weapon"]
 	_check(
-		(weapon_slot.get_node("Content") as Label).text.contains("E"),
-		"el slot de arma pinta el item equipado"
+		(weapon_slot.get_node("Icon") as TextureRect).visible
+		or not (weapon_slot.get_node("Content") as Label).text.is_empty(),
+		"el slot de arma pinta el item equipado (icono o inicial)"
 	)
 
 	# 6) Pulsar la celda usable emite use_item(0) y nada más.
@@ -143,7 +153,8 @@ func _run() -> void:
 	short_state.inventory = [{"instance_id": 9, "vnum": 27001, "count": 1}]
 	window.render(short_state)
 	_check(
-		not (window._item_cells[0].get_node("Content") as Label).text.is_empty(),
+		(window._item_cells[0].get_node("Icon") as TextureRect).visible
+		or not (window._item_cells[0].get_node("Content") as Label).text.is_empty(),
 		"render tolera inventario más corto que la página"
 	)
 	_check(

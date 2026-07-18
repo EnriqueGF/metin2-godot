@@ -430,8 +430,54 @@ class AssetPreparationTests(unittest.TestCase):
             for state in ("normal", "over", "down", "disabled")
         )
         required.update(f"belt_slot_{state}" for state in ("normal", "disabled"))
+        # Iconos de item (un .tga completo por vnum bajo icon/icon/item/).
+        required.update({"item_icon_10", "item_icon_27001"})
         self.assertEqual(ids, required)
-        self.assertEqual(len(assets.CANONICAL_ASSETS), 184)
+        self.assertEqual(len(assets.CANONICAL_ASSETS), 186)
+
+    def test_item_icons_are_registered_as_direct_full_images(self):
+        # Los iconos de item se publican como imágenes completas directas (no
+        # recortes de un sheet), igual que el cinturón, y salen de sus .tga por
+        # vnum. Se verifica el registro exacto y que materializan en el manifest
+        # con un tamaño válido al ejecutar la preparación sobre un pack de prueba.
+        expected = {
+            "item_icon_10": "icon/icon/item/00010.tga",
+            "item_icon_27001": "icon/icon/item/27001.tga",
+        }
+        by_id = {spec.asset_id: spec for spec in assets.CANONICAL_ASSETS}
+        item_specs = []
+        for asset_id, image_resource in expected.items():
+            spec = by_id.get(asset_id)
+            self.assertIsInstance(spec, assets.DirectAssetSpec)
+            self.assertEqual(spec.image_resource, image_resource)
+            item_specs.append(spec)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            pack = root / "pack"
+            sizes = {"item_icon_10": (32, 64), "item_icon_27001": (32, 32)}
+            for spec in item_specs:
+                source = pack / spec.image_resource
+                source.parent.mkdir(parents=True, exist_ok=True)
+                Image.new("RGBA", sizes[spec.asset_id], (10, 20, 30, 255)).save(
+                    source, format="TGA"
+                )
+            output = root / "generated" / "ui"
+            manifest = assets.prepare_assets(
+                pack,
+                output,
+                catalog=tuple(item_specs),
+                client_commit="a" * 40,
+                config_sha256="b" * 64,
+            )
+            records = {entry["id"]: entry for entry in manifest["assets"]}
+            for asset_id in expected:
+                self.assertIn(asset_id, records)
+                entry = records[asset_id]
+                self.assertEqual(entry["output_size"], list(sizes[asset_id]))
+                self.assertGreater(entry["output_size"][0], 0)
+                self.assertGreater(entry["output_size"][1], 0)
+                self.assertTrue((output / entry["output"]).is_file())
 
 
 class SourceLayoutTests(unittest.TestCase):
