@@ -182,6 +182,10 @@ func request_travel(destination_map_id: int) -> int:
 	return _submit(OnlineCommands.TRAVEL, {"destination_map_id": destination_map_id})
 
 
+func request_distribute_stat(stat_name: String) -> int:
+	return _submit(OnlineCommands.DISTRIBUTE_STAT, {"stat_name": stat_name})
+
+
 func load_current_city() -> int:
 	if state.active_map_id == 0 or content_root.is_empty():
 		return ERR_UNCONFIGURED
@@ -246,6 +250,7 @@ func _connect_hud() -> void:
 	hud.shop_buy_requested.connect(request_shop_buy)
 	hud.quest_accept_requested.connect(request_accept_quest)
 	hud.travel_requested.connect(request_travel)
+	hud.distribute_stat_requested.connect(request_distribute_stat)
 	hud.attack_requested.connect(request_attack)
 	hud.pickup_requested.connect(_on_hud_pickup_requested)
 

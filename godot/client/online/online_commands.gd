@@ -15,6 +15,7 @@ const UNEQUIP_ITEM := "unequip_item"
 const BUY_ITEM := "buy_item"
 const ACCEPT_QUEST := "accept_quest"
 const TRAVEL := "travel"
+const DISTRIBUTE_STAT := "distribute_stat"
 const MOVE_INTENT := "move_intent"
 
 const ALL := [
@@ -32,5 +33,6 @@ const ALL := [
 	BUY_ITEM,
 	ACCEPT_QUEST,
 	TRAVEL,
+	DISTRIBUTE_STAT,
 	MOVE_INTENT,
 ]
