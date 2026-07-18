@@ -57,6 +57,18 @@ Guerrero+pelo (`pc/warrior/warrior_novice.gr2`, `hair/hair_1_1.gr2`), espada
 inicial (`item/.../weapon/00010.gr2`), 6 cuerpos-armadura, guerrera femenina
 (`pc2/`), 3 clases, mobs de campo (wolf/wild_boar/bear/tiger).
 
+## Hecho (recreación fiel verificada)
+
+- Ventanas del mundo 1:1 sobre `LegacyBoard` (9-slice de `root/ui.py`): inventario
+  (176×565, 90 slots + paperdoll 11), personaje (253×361, 4 pestañas), tienda
+  (184×328) y sistema (200×258). Base inventada `LegacyWindow` eliminada.
+- Pantalla de carga con el gauge canónico de `introloading.py`.
+- Iconos de item reales en el inventario (`icon/icon/item/<vnum>.tga`).
+- Medidores HP/SP/EXP de la taskbar cableados.
+- Guerrero nuevo empieza con la espada inicial (vnum 10).
+- Bugs de cámara (RMB), movimiento (velocidad `run.msa` 4.4 m/s + giro 1200°/s sin
+  strafe) y sonido de ataque (puño vs espada, 1×/golpe) corregidos desde la source.
+
 ## Pendiente (recreación fiel)
 
 - Reemplazar TODAS las ventanas inventadas por la recreación de `uiscript`+`root`.
