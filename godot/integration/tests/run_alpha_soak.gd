@@ -16,6 +16,8 @@ const EnetGameServer = preload("res://server/network/enet_game_server.gd")
 const EnetGameClient = preload("res://client/network/enet_game_client.gd")
 const CityContentCatalog = preload("res://server/content/city_content_catalog.gd")
 const CollisionRegistry = preload("res://shared/world/collision_registry.gd")
+const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
+const CityMapRules = preload("res://shared/domain/city_map_rules.gd")
 
 const DEFAULT_SOAK_SECONDS := 1_800.0
 const NETWORK_TIMEOUT_FRAMES := 1_500
@@ -260,7 +262,11 @@ func _compose_server() -> bool:
 	_check(content_result.ok, "soak composes real city gameplay content")
 	if content_result.ok:
 		_check_equal(int(content_result.value.mobs), 117, "soak world starts with 117 real rules")
-		_check_equal(int(content_result.value.npcs), 9, "soak world starts with nine NPCs")
+		_check_equal(
+			int(content_result.value.npcs),
+			_expected_npc_count(),
+			"soak world starts with every canonical city NPC",
+		)
 	if not content_result.ok:
 		return false
 	_server = EnetGameServer.new(_coordinator, _accounts)
@@ -435,10 +441,31 @@ func _check_live_invariants() -> void:
 		_fail("steady-state soak world contains a character clone")
 	if _server.session_service.selected_peer_records().size() != 2:
 		_fail("steady-state session selection count differs from two")
-	if _coordinator.gameplay_world.mobs.size() != 117:
+	if _coordinator.gameplay_world.mobs.size() != 117 + _expected_metin_count():
 		_fail("static mob population changed unexpectedly during soak")
-	if _coordinator.gameplay_world.npcs.size() != 9:
+	if _coordinator.gameplay_world.npcs.size() != _expected_npc_count():
 		_fail("static NPC population changed unexpectedly during soak")
+
+
+func _expected_npc_count() -> int:
+	var total := 0
+	var vnums: Array = [
+		GameplayCatalog.NPC_GENERAL_STORE, GameplayCatalog.NPC_CITY_GUARD,
+	]
+	vnums.append_array(GameplayCatalog.CITY_SERVICE_NPC_VNUMS)
+	vnums.append_array(GameplayCatalog.CITY_PATROL_NPC_VNUMS)
+	for vnum in vnums:
+		for map_id in CityMapRules.MAPS:
+			total += _catalog.rules_for_vnum(map_id, vnum).size()
+	return total
+
+
+func _expected_metin_count() -> int:
+	var total := 0
+	for vnum in GameplayCatalog.METIN_STONE_VNUMS:
+		for map_id in CityMapRules.MAPS:
+			total += _catalog.rules_for_vnum(map_id, vnum).size()
+	return total
 
 
 func _wait_clients_connected(clients: Array) -> bool:
