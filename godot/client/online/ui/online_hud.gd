@@ -77,9 +77,12 @@ var _travel_label: Label
 var _travel_button: Button
 var _error_label: Label
 var _loading_overlay: Control
-var _loading_title: Label
-var _loading_detail: Label
-var _loading_bar: ProgressBar
+var _loading_frame_rect: TextureRect
+var _loading_gauge_full: Control
+var _loading_frames: Array[Texture2D] = []
+var _loading_gauge_full_width := 0.0
+var _loading_frame_index := 0
+var _loading_frame_timer := 0.0
 var _loading_elapsed := 0.0
 var _intro_warrior: Node3D
 var _vkey_focus_target: LineEdit
@@ -223,37 +226,55 @@ func _build_loading_overlay(parent: Control) -> void:
 	backdrop.color = Color(0.03, 0.03, 0.06, 1.0)
 	_loading_overlay.add_child(backdrop)
 
-	var box := VBoxContainer.new()
-	box.name = "LoadingBox"
-	box.set_anchors_preset(Control.PRESET_CENTER)
-	box.offset_left = -260.0
-	box.offset_right = 260.0
-	box.offset_top = -60.0
-	box.offset_bottom = 60.0
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 16)
-	_loading_overlay.add_child(box)
+	# Gauge canónico de introloading.py: GageBoard en (SCREEN_W/2-200,
+	# SCREEN_H*500/600) = (440,600) a 1280×720, con el marco animado de 24
+	# frames (loading_frame_00..23) y el gauge empty/full en (70,25).
+	_loading_frames.clear()
+	for frame_index in range(24):
+		var frame := _texture("loading_frame_%02d" % frame_index)
+		if frame != null:
+			_loading_frames.append(frame)
 
-	_loading_title = Label.new()
-	_loading_title.text = "Entrando al mundo"
-	_loading_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_loading_title.add_theme_font_size_override("font_size", 28)
-	_loading_title.modulate = Color(0.95, 0.86, 0.55)
-	box.add_child(_loading_title)
+	var gage_board := Control.new()
+	gage_board.name = "GageBoard"
+	gage_board.position = Vector2(440.0, 600.0)
+	gage_board.size = Vector2(400.0, 80.0)
+	gage_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_loading_overlay.add_child(gage_board)
 
-	_loading_detail = Label.new()
-	_loading_detail.text = "Cargando ciudad..."
-	_loading_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_loading_detail.modulate = Color(0.82, 0.84, 0.92)
-	box.add_child(_loading_detail)
+	if not _loading_frames.is_empty():
+		_loading_frame_rect = TextureRect.new()
+		_loading_frame_rect.name = "BackGage"
+		_loading_frame_rect.texture = _loading_frames[0]
+		_loading_frame_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		gage_board.add_child(_loading_frame_rect)
 
-	_loading_bar = ProgressBar.new()
-	_loading_bar.custom_minimum_size = Vector2(440.0, 18.0)
-	_loading_bar.min_value = 0.0
-	_loading_bar.max_value = 100.0
-	_loading_bar.value = 0.0
-	_loading_bar.show_percentage = false
-	box.add_child(_loading_bar)
+	var gauge_empty := _texture("loading_gauge_empty")
+	if gauge_empty != null:
+		var empty_rect := TextureRect.new()
+		empty_rect.name = "EmptyGauge"
+		empty_rect.texture = gauge_empty
+		empty_rect.position = Vector2(70.0, 25.0)
+		empty_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		gage_board.add_child(empty_rect)
+		_loading_gauge_full_width = gauge_empty.get_size().x
+
+	var gauge_full := _texture("loading_gauge_full")
+	if gauge_full != null:
+		# La barra llena se recorta al porcentaje via clip_contents del contenedor.
+		_loading_gauge_full = Control.new()
+		_loading_gauge_full.name = "FullGaugeClip"
+		_loading_gauge_full.position = Vector2(70.0, 25.0)
+		_loading_gauge_full.size = Vector2(0.0, gauge_full.get_size().y)
+		_loading_gauge_full.clip_contents = true
+		_loading_gauge_full.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		gage_board.add_child(_loading_gauge_full)
+		var full_rect := TextureRect.new()
+		full_rect.texture = gauge_full
+		full_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_loading_gauge_full.add_child(full_rect)
+		if _loading_gauge_full_width <= 0.0:
+			_loading_gauge_full_width = gauge_full.get_size().x
 
 
 func _process(delta: float) -> void:
@@ -268,34 +289,36 @@ func _process(delta: float) -> void:
 		)
 	if _loading_overlay == null or not _loading_overlay.visible:
 		return
-	# Barra indeterminada: se acerca al 90% mientras dura la carga y se completa
-	# al ocultarse. La carga de ciudad es síncrona, así que esto anima antes y
-	# después del bloqueo para que la pantalla no parezca congelada.
+	# El gauge llena hacia el 90% mientras dura la carga (síncrona) y se completa
+	# al ocultarse; el marco de 24 frames anima en bucle como en introloading.py.
 	_loading_elapsed += delta
-	if _loading_bar != null:
-		_loading_bar.value = 90.0 * (1.0 - exp(-_loading_elapsed * 1.5))
+	var percent := 0.9 * (1.0 - exp(-_loading_elapsed * 1.5))
+	if _loading_gauge_full != null:
+		_loading_gauge_full.size.x = _loading_gauge_full_width * percent
+	if not _loading_frames.is_empty() and _loading_frame_rect != null:
+		_loading_frame_timer += delta
+		if _loading_frame_timer >= 0.05:
+			_loading_frame_timer = 0.0
+			_loading_frame_index = (_loading_frame_index + 1) % _loading_frames.size()
+			_loading_frame_rect.texture = _loading_frames[_loading_frame_index]
 
 
-func show_loading(city_label: String) -> void:
+func show_loading(_city_label: String) -> void:
 	if _loading_overlay == null:
 		return
 	_loading_elapsed = 0.0
-	if _loading_detail != null:
-		_loading_detail.text = (
-			"Cargando %s..." % city_label
-			if not city_label.is_empty()
-			else "Cargando ciudad..."
-		)
-	if _loading_bar != null:
-		_loading_bar.value = 0.0
+	_loading_frame_index = 0
+	_loading_frame_timer = 0.0
+	if _loading_gauge_full != null:
+		_loading_gauge_full.size.x = 0.0
 	_loading_overlay.visible = true
 
 
 func hide_loading() -> void:
 	if _loading_overlay == null:
 		return
-	if _loading_bar != null:
-		_loading_bar.value = 100.0
+	if _loading_gauge_full != null:
+		_loading_gauge_full.size.x = _loading_gauge_full_width
 	_loading_overlay.visible = false
 
 
