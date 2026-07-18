@@ -182,7 +182,23 @@ func process_command(command: Variant) -> Dictionary:
 			return _quest_interact(state, normalized)
 		GameplayProtocolV1.TRAVEL:
 			return _travel(state, normalized)
+		GameplayProtocolV1.DISTRIBUTE_STAT:
+			return _distribute_stat(state, normalized)
 	return _failure("UNSUPPORTED_TYPE", normalized.sequence)
+
+
+func _distribute_stat(state, command: Dictionary) -> Dictionary:
+	if state.is_dead:
+		return _failure("CHARACTER_IS_DEAD", command.sequence)
+	var result: Dictionary = state.distribute_stat(str(command.stat_name))
+	if not result.ok:
+		return _failure(result.code, command.sequence)
+	_record_event("stat_distributed", {
+		"character_id": state.character_id,
+		"stat": str(command.stat_name),
+		"remaining_points": state.stat_points,
+	})
+	return _success({"sequence": command.sequence}, command.sequence)
 
 
 func advance_ticks(count: int = 1) -> void:
@@ -567,6 +583,16 @@ func _kill_mob(mob: Dictionary, killer_character_id: int) -> int:
 		"drop_entity_id": drop_id,
 	})
 	var killer = players.get(killer_character_id)
+	if killer != null:
+		var exp_reward := int(GameplayCatalog.mob(int(mob.vnum)).get("exp_reward", 0))
+		if exp_reward > 0:
+			var progress: Dictionary = killer.grant_experience(exp_reward)
+			_record_event("experience_gained", {
+				"character_id": killer_character_id,
+				"amount": exp_reward,
+				"levels_gained": int(progress.get("levels_gained", 0)),
+				"new_level": killer.level,
+			})
 	if (
 		killer != null
 		and int(mob.vnum) == GameplayCatalog.MOB_WILD_DOG
@@ -627,6 +653,7 @@ func _process_player_respawns() -> void:
 			continue
 		state.is_dead = false
 		state.hp = state.max_hp
+		state.sp = state.max_sp
 		var spawn: Vector2i = town_spawns.get(state.map_id, CityMapRules.default_spawn(state.map_id))
 		if not position_validator.call(state.map_id, spawn):
 			continue

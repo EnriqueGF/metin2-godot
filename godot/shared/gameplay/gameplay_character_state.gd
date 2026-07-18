@@ -6,7 +6,7 @@ const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
 ## Versioned, persistence-ready gameplay state. This is intentionally nested
 ## independently from PlayerState until the persistence adapter is integrated.
 
-const SCHEMA_VERSION := 1
+const SCHEMA_VERSION := 2
 const INVENTORY_CAPACITY := 16
 const MAX_INTEGER := 2_147_483_647
 const PERSISTED_FIELDS := [
@@ -18,10 +18,16 @@ const PERSISTED_FIELDS := [
 	"position_x",
 	"position_y",
 	"level",
+	"experience",
 	"strength",
 	"vitality",
+	"dexterity",
+	"intelligence",
+	"stat_points",
 	"max_hp",
 	"hp",
+	"max_sp",
+	"sp",
 	"gold",
 	"is_dead",
 	"respawn_at_tick",
@@ -49,10 +55,16 @@ var empire_id: int = GameplayCatalog.EMPIRE_SHINSOO
 var map_id: int = 1
 var position: Vector2i = Vector2i.ZERO
 var level: int = 1
+var experience: int = 0
 var strength: int = GameplayCatalog.WARRIOR_STRENGTH
 var vitality: int = GameplayCatalog.WARRIOR_VITALITY
-var max_hp: int = GameplayCatalog.warrior_max_hp()
+var dexterity: int = GameplayCatalog.WARRIOR_DEXTERITY
+var intelligence: int = GameplayCatalog.WARRIOR_INTELLIGENCE
+var stat_points: int = 0
+var max_hp: int = GameplayCatalog.max_hp_for(1, GameplayCatalog.WARRIOR_VITALITY)
 var hp: int = max_hp
+var max_sp: int = GameplayCatalog.max_sp_for(1, GameplayCatalog.WARRIOR_INTELLIGENCE)
+var sp: int = max_sp
 var gold: int = GameplayCatalog.ALPHA_PLACEHOLDER_STARTING_GOLD
 var is_dead: bool = false
 var respawn_at_tick: int = 0
@@ -112,15 +124,28 @@ static func from_persisted_dict(data: Variant) -> Dictionary:
 		return _failure("POSITION_OUTSIDE_MAP")
 	if not _integer_in_range(data.level, 1, 120):
 		return _failure("INVALID_LEVEL")
+	if not _integer_in_range(data.experience, 0, MAX_INTEGER):
+		return _failure("INVALID_EXPERIENCE")
 	if not _integer_in_range(data.strength, 1, 999):
 		return _failure("INVALID_STATS")
 	if not _integer_in_range(data.vitality, 1, 999):
 		return _failure("INVALID_STATS")
+	if not _integer_in_range(data.dexterity, 1, 999):
+		return _failure("INVALID_STATS")
+	if not _integer_in_range(data.intelligence, 1, 999):
+		return _failure("INVALID_STATS")
+	if not _integer_in_range(data.stat_points, 0, MAX_INTEGER):
+		return _failure("INVALID_STAT_POINTS")
 	if not _integer_in_range(data.max_hp, 1, 10_000_000):
 		return _failure("INVALID_HP")
 	var normalized_max_hp := int(data.max_hp)
 	if not _integer_in_range(data.hp, 0, normalized_max_hp):
 		return _failure("INVALID_HP")
+	if not _integer_in_range(data.max_sp, 0, 10_000_000):
+		return _failure("INVALID_SP")
+	var normalized_max_sp := int(data.max_sp)
+	if not _integer_in_range(data.sp, 0, normalized_max_sp):
+		return _failure("INVALID_SP")
 	if not _integer_in_range(data.gold, 0, MAX_INTEGER):
 		return _failure("INVALID_GOLD")
 	if typeof(data.is_dead) != TYPE_BOOL:
@@ -178,10 +203,16 @@ static func from_persisted_dict(data: Variant) -> Dictionary:
 	state.map_id = normalized_map
 	state.position = normalized_position
 	state.level = int(data.level)
+	state.experience = int(data.experience)
 	state.strength = int(data.strength)
 	state.vitality = int(data.vitality)
+	state.dexterity = int(data.dexterity)
+	state.intelligence = int(data.intelligence)
+	state.stat_points = int(data.stat_points)
 	state.max_hp = normalized_max_hp
 	state.hp = normalized_hp
+	state.max_sp = normalized_max_sp
+	state.sp = int(data.sp)
 	state.gold = int(data.gold)
 	state.is_dead = normalized_is_dead
 	state.respawn_at_tick = normalized_respawn_tick
@@ -204,10 +235,16 @@ func to_persisted_dict() -> Dictionary:
 		"position_x": position.x,
 		"position_y": position.y,
 		"level": level,
+		"experience": experience,
 		"strength": strength,
 		"vitality": vitality,
+		"dexterity": dexterity,
+		"intelligence": intelligence,
+		"stat_points": stat_points,
 		"max_hp": max_hp,
 		"hp": hp,
+		"max_sp": max_sp,
+		"sp": sp,
 		"gold": gold,
 		"is_dead": is_dead,
 		"respawn_at_tick": respawn_at_tick,
@@ -231,10 +268,17 @@ func to_client_dict() -> Dictionary:
 		"position_x": position.x,
 		"position_y": position.y,
 		"level": level,
+		"experience": experience,
+		"experience_for_next_level": GameplayCatalog.exp_for_level(level),
 		"strength": strength,
 		"vitality": vitality,
+		"dexterity": dexterity,
+		"intelligence": intelligence,
+		"stat_points": stat_points,
 		"max_hp": max_hp,
 		"hp": hp,
+		"max_sp": max_sp,
+		"sp": sp,
 		"gold": gold,
 		"is_dead": is_dead,
 		"respawn_at_tick": respawn_at_tick,
@@ -273,7 +317,82 @@ func normalize_in_place() -> Dictionary:
 	inventory = normalized.inventory
 	equipment = normalized.equipment
 	quest_flags = normalized.quest_flags
+	experience = normalized.experience
+	dexterity = normalized.dexterity
+	intelligence = normalized.intelligence
+	stat_points = normalized.stat_points
+	max_sp = normalized.max_sp
+	sp = normalized.sp
 	return _success(self)
+
+
+func grant_experience(amount: int) -> Dictionary:
+	# Concede EXP y aplica todas las subidas de nivel que correspondan. Cada
+	# nivel da STAT_POINTS_PER_LEVEL puntos repartibles (hasta el cap) y sube
+	# HP/SP máximos; la barra sobrante se conserva. Fuente: char.cpp PointChange.
+	if amount <= 0 or is_dead:
+		return {"levels_gained": 0, "stat_points_gained": 0}
+	var levels_gained := 0
+	var stat_points_gained := 0
+	experience += amount
+	while level < GameplayCatalog.MAX_PLAYER_LEVEL:
+		var needed := GameplayCatalog.exp_for_level(level)
+		if needed <= 0 or experience < needed:
+			break
+		experience -= needed
+		level += 1
+		levels_gained += 1
+		if level < GameplayCatalog.STAT_POINT_LEVEL_CAP:
+			stat_points += GameplayCatalog.STAT_POINTS_PER_LEVEL
+			stat_points_gained += GameplayCatalog.STAT_POINTS_PER_LEVEL
+	if level >= GameplayCatalog.MAX_PLAYER_LEVEL:
+		# En el nivel máximo la barra deja de acumular.
+		experience = 0
+	if levels_gained > 0:
+		_recompute_derived_max()
+		# El original rellena HP/SP al subir de nivel.
+		hp = max_hp
+		sp = max_sp
+	return {"levels_gained": levels_gained, "stat_points_gained": stat_points_gained}
+
+
+func distribute_stat(stat_name: String) -> Dictionary:
+	# Gasta un punto repartible en un stat primario, respetando el tope MAX_STAT.
+	if stat_points <= 0:
+		return _failure("NO_STAT_POINTS")
+	match stat_name:
+		"strength":
+			if strength >= GameplayCatalog.MAX_STAT:
+				return _failure("STAT_AT_CAP")
+			strength += 1
+		"vitality":
+			if vitality >= GameplayCatalog.MAX_STAT:
+				return _failure("STAT_AT_CAP")
+			vitality += 1
+		"dexterity":
+			if dexterity >= GameplayCatalog.MAX_STAT:
+				return _failure("STAT_AT_CAP")
+			dexterity += 1
+		"intelligence":
+			if intelligence >= GameplayCatalog.MAX_STAT:
+				return _failure("STAT_AT_CAP")
+			intelligence += 1
+		_:
+			return _failure("INVALID_STAT")
+	stat_points -= 1
+	_recompute_derived_max()
+	return _success({"stat": stat_name})
+
+
+func _recompute_derived_max() -> void:
+	# Recalcula HP/SP máximos desde vitalidad/inteligencia y nivel, conservando
+	# la fracción de HP/SP actual bajo el nuevo máximo.
+	var new_max_hp := GameplayCatalog.max_hp_for(level, vitality)
+	var new_max_sp := GameplayCatalog.max_sp_for(level, intelligence)
+	max_hp = new_max_hp
+	max_sp = new_max_sp
+	hp = mini(hp, max_hp)
+	sp = mini(sp, max_sp)
 
 
 func can_add_item(vnum: int, count: int) -> bool:

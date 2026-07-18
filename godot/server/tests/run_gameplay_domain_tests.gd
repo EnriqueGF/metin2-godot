@@ -27,7 +27,76 @@ func _run_all() -> void:
 	_test_character_state_bounds()
 	_test_attack_range_and_all_kingdom_travel()
 	_test_metin_stone_is_destructible()
+	_test_experience_and_level_progression()
 	_test_full_authoritative_traversal()
+
+
+func _test_experience_and_level_progression() -> void:
+	var hero = GameplayCharacterState.create_warrior(801, GameplayCatalog.EMPIRE_SHINSOO)
+	_check_equal(hero.level, 1, "new warrior starts at level 1")
+	_check_equal(hero.experience, 0, "new warrior starts with no experience")
+	_check_equal(hero.stat_points, 0, "new warrior starts with no unspent stat points")
+	var base_max_hp: int = hero.max_hp
+
+	# Un pelín menos de lo necesario para nivel 2 no sube de nivel.
+	var need_l1: int = GameplayCatalog.exp_for_level(1)
+	var partial: Dictionary = hero.grant_experience(need_l1 - 1)
+	_check_equal(int(partial.levels_gained), 0, "sub-threshold experience does not level up")
+	_check_equal(hero.experience, need_l1 - 1, "sub-threshold experience accumulates")
+
+	# El resto cruza a nivel 2: +3 puntos, HP máximo recalculado, HP relleno.
+	var ding: Dictionary = hero.grant_experience(1)
+	_check_equal(int(ding.levels_gained), 1, "crossing the threshold gains exactly one level")
+	_check_equal(hero.level, 2, "level advances to 2")
+	_check_equal(
+		hero.stat_points,
+		GameplayCatalog.STAT_POINTS_PER_LEVEL,
+		"a level grants three distributable stat points"
+	)
+	_check(hero.max_hp > base_max_hp, "level up raises max HP")
+	_check_equal(hero.hp, hero.max_hp, "level up refills HP")
+
+	# Repartir un punto en vitalidad sube el stat y el HP máximo.
+	var hp_before: int = hero.max_hp
+	var vit_before: int = hero.vitality
+	var spend: Dictionary = hero.distribute_stat("vitality")
+	_check(spend.ok, "spending a stat point on vitality succeeds")
+	_check_equal(hero.vitality, vit_before + 1, "vitality increases by one")
+	_check_equal(
+		hero.stat_points,
+		GameplayCatalog.STAT_POINTS_PER_LEVEL - 1,
+		"spending consumes one stat point"
+	)
+	_check_equal(hero.max_hp, hp_before + GameplayCatalog.HP_PER_HT, "vitality raises max HP by 40")
+
+	# Sin puntos disponibles, gastar de más se rechaza.
+	hero.stat_points = 0
+	var denied: Dictionary = hero.distribute_stat("strength")
+	_check(not denied.ok, "spending with no points is rejected")
+	_check_equal(denied.code, "NO_STAT_POINTS", "the rejection is explicit")
+
+	# Un golpe letal a un mob concede su EXP al asesino.
+	var world := AuthoritativeGameplay.new()
+	var slayer = GameplayCharacterState.create_warrior(802, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world.add_character(slayer).ok, "exp-test warrior joins")
+	var dog_position: Vector2i = slayer.position + Vector2i(100, 0)
+	_check(world.spawn_mob(100_000_701, GameplayCatalog.MOB_WILD_DOG, 1, dog_position).ok, "exp-test dog spawns")
+	_check(world.process_command(_command(
+		GameplayProtocolV1.SELECT_TARGET, slayer.character_id, 1, {"target_entity_id": 100_000_701}
+	)).ok, "exp-test dog is selectable")
+	var sequence := 2
+	var safety := 0
+	while world.mobs[100_000_701].alive and safety < 40:
+		world.advance_ticks(GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS)
+		world.process_command(_command(GameplayProtocolV1.ATTACK, slayer.character_id, sequence))
+		sequence += 1
+		safety += 1
+	_check(not world.mobs[100_000_701].alive, "exp-test dog dies")
+	_check_equal(
+		slayer.experience,
+		GameplayCatalog.ALPHA_PLACEHOLDER_WILD_DOG_EXP,
+		"killing the dog awards its experience"
+	)
 
 
 func _test_metin_stone_is_destructible() -> void:

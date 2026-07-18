@@ -80,6 +80,87 @@ const WILD_DOG_DAMAGE_MAX := 24
 const WILD_DOG_SOURCE_ATTACK_RANGE := 175
 const WILD_DOG_SOURCE_AGGRESSIVE_SIGHT := 2000
 
+# Progresión canónica (constants.cpp). EXP_TABLE[n] = EXP para pasar de nivel n
+# a n+1; EXP_LOSS_PERCENTS[n] = % de la barra que se pierde al morir fuera de
+# ciudad. Fórmulas de puntos: MaxHP = base + HT*40, MaxSP = base + IQ*20.
+const MAX_PLAYER_LEVEL := 99
+const STAT_POINTS_PER_LEVEL := 3
+const STAT_POINT_LEVEL_CAP := 91
+const MAX_STAT := 90
+const HP_PER_HT := 40
+const SP_PER_IQ := 20
+# HP/SP por nivel: el original tira Random(36..44)/Random(18..22); el Alpha usa
+# el promedio determinista para reproducibilidad.
+const ALPHA_PLACEHOLDER_HP_PER_LEVEL := 40
+const ALPHA_PLACEHOLDER_SP_PER_LEVEL := 20
+const WARRIOR_DEXTERITY := 3
+const WARRIOR_INTELLIGENCE := 3
+const WARRIOR_BASE_MAX_SP := 200
+# EXP otorgada por entidad (mob_proto es binario; valores Alpha por nivel de
+# amenaza, marcados como placeholder hasta extraer el proto exacto).
+const ALPHA_PLACEHOLDER_WILD_DOG_EXP := 40
+const ALPHA_PLACEHOLDER_METIN_STONE_EXP := 600
+
+static var EXP_TABLE := PackedInt64Array([
+	0, 300, 800, 1500, 2500, 4300, 7200, 11000, 17000, 24000,
+	33000, 43000, 58000, 76000, 100000, 130000, 169000, 219000, 283000, 365000,
+	472000, 610000, 705000, 813000, 937000, 1077000, 1237000, 1418000, 1624000, 1857000,
+	2122000, 2421000, 2761000, 3145000, 3580000, 4073000, 4632000, 5194000, 5717000, 6264000,
+	6837000, 7600000, 8274000, 8990000, 9753000, 10560000, 11410000, 12320000, 13270000, 14280000,
+	15340000, 16870000, 18960000, 19980000, 21420000, 22930000, 24530000, 26200000, 27960000, 29800000,
+	32780000, 36060000, 39670000, 43640000, 48000000, 52800000, 58080000, 63890000, 70280000, 77310000,
+	85040000, 93540000, 102900000, 113200000, 124500000, 137000000, 150700000, 165700000, 236990000, 260650000,
+	286780000, 315380000, 346970000, 381680000, 419770000, 461760000, 508040000, 558740000, 614640000, 676130000,
+	743730000, 1041222000, 1145344200, 1259878620, 1385866482, 1524453130, 1676898443, 1844588288, 2029047116, 2050000000,
+	2150000000, 2210000000, 2250000000, 2280000000, 2310000000, 2330000000, 2350000000, 2370000000, 2390000000, 2400000000,
+	2410000000, 2420000000, 2430000000, 2440000000, 2450000000, 2460000000, 2470000000, 2480000000, 2490000000, 2500000000,
+	2500000000,
+])
+static var EXP_LOSS_PERCENTS := PackedInt32Array([
+	0, 5, 5, 5, 5, 5, 5, 5, 5, 5,
+	4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+	4, 4, 4, 4, 4, 4, 4, 3, 3, 3,
+	3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
+	3, 3, 3, 3, 2, 2, 2, 2, 2, 2,
+	2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+	2, 2, 1, 1, 1, 1, 1, 1, 1, 1,
+	1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+	1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+	1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+	1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+	1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+	1,
+])
+
+
+static func exp_for_level(character_level: int) -> int:
+	if character_level < 1 or character_level >= EXP_TABLE.size():
+		return 0
+	return int(EXP_TABLE[character_level])
+
+
+static func exp_loss_percent(character_level: int) -> int:
+	if character_level < 1 or character_level >= EXP_LOSS_PERCENTS.size():
+		return 0
+	return int(EXP_LOSS_PERCENTS[character_level])
+
+
+static func max_hp_for(character_level: int, vit: int) -> int:
+	# base 600 + vitalidad*40 + HP acumulada por nivel (determinista Alpha).
+	return (
+		WARRIOR_BASE_MAX_HP
+		+ vit * HP_PER_HT
+		+ maxi(0, character_level - 1) * ALPHA_PLACEHOLDER_HP_PER_LEVEL
+	)
+
+
+static func max_sp_for(character_level: int, intelligence: int) -> int:
+	return (
+		WARRIOR_BASE_MAX_SP
+		+ intelligence * SP_PER_IQ
+		+ maxi(0, character_level - 1) * ALPHA_PLACEHOLDER_SP_PER_LEVEL
+	)
+
 # Piedras Metin: objetos destructibles estáticos (vnums 8001-8007 de
 # mob_proto). No atacan ni se mueven; resisten mucho y sueltan un objeto al
 # romperse. HP y drop son adaptaciones Alpha explícitas.
@@ -155,6 +236,7 @@ const MOBS := {
 		"source_attack_range": WILD_DOG_SOURCE_ATTACK_RANGE,
 		"source_aggressive_sight": WILD_DOG_SOURCE_AGGRESSIVE_SIGHT,
 		"drop_vnum": ITEM_RED_POTION_SMALL,
+		"exp_reward": ALPHA_PLACEHOLDER_WILD_DOG_EXP,
 		"provenance": "server/conf/mob_proto.txt:vnum=101",
 		"alpha_placeholder_fields": [
 			"deterministic_drop",
@@ -253,6 +335,7 @@ static func mob(vnum: int) -> Dictionary:
 			"source_attack_range": 0,
 			"source_aggressive_sight": 0,
 			"drop_vnum": ITEM_RED_POTION_SMALL,
+			"exp_reward": ALPHA_PLACEHOLDER_METIN_STONE_EXP,
 			"provenance": "server/conf/mob_proto.txt:vnum=%d" % vnum,
 			"is_metin_stone": true,
 			"alpha_placeholder_fields": ["max_hp", "deterministic_drop"],

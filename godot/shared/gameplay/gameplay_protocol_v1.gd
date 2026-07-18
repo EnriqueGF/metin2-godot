@@ -24,6 +24,7 @@ const UNEQUIP_ITEM := "unequip_item"
 const SHOP_BUY := "shop_buy"
 const QUEST_INTERACT := "quest_interact"
 const TRAVEL := "travel"
+const DISTRIBUTE_STAT := "distribute_stat"
 const GAMEPLAY_COMMAND_RESPONSE := "gameplay_command_response"
 const GAMEPLAY_SNAPSHOT := "gameplay_snapshot"
 
@@ -48,6 +49,7 @@ const FIELDS_BY_TYPE := {
 	SHOP_BUY: COMMON_FIELDS + ["npc_entity_id", "item_vnum", "count"],
 	QUEST_INTERACT: COMMON_FIELDS + ["npc_entity_id"],
 	TRAVEL: COMMON_FIELDS + ["destination_map_id"],
+	DISTRIBUTE_STAT: COMMON_FIELDS + ["stat_name"],
 }
 const COMMAND_RESPONSE_FIELDS := [
 	"protocol_version", "type", "request_id", "command_type", "character_id", "sequence",
@@ -59,7 +61,9 @@ const SNAPSHOT_FIELDS := [
 ]
 const LOCAL_STATE_FIELDS := [
 	"character_id", "class_id", "empire_id", "map_id", "position_x", "position_y",
-	"level", "strength", "vitality", "max_hp", "hp", "gold", "is_dead",
+	"level", "experience", "experience_for_next_level", "strength", "vitality",
+	"dexterity", "intelligence", "stat_points", "max_hp", "hp", "max_sp", "sp",
+	"gold", "is_dead",
 	"respawn_at_tick", "last_gameplay_sequence", "next_gameplay_sequence",
 	"next_attack_tick", "inventory", "equipment", "quest_flags",
 ]
@@ -174,6 +178,13 @@ static func validate_command(command: Variant) -> Dictionary:
 			if not map_result.ok or map_result.value not in CITY_MAP_IDS:
 				return _failure(CODE_INVALID_FIELDS)
 			normalized["destination_map_id"] = map_result.value
+		DISTRIBUTE_STAT:
+			if (
+				typeof(command.stat_name) != TYPE_STRING
+				or command.stat_name not in ["strength", "vitality", "dexterity", "intelligence"]
+			):
+				return _failure(CODE_INVALID_FIELDS)
+			normalized["stat_name"] = command.stat_name
 		ATTACK:
 			pass
 	return _success(normalized)
@@ -305,8 +316,11 @@ static func validate_local_state(value: Variant) -> Dictionary:
 	var integers := {
 		"character_id": [1, MAX_INTEGER], "empire_id": [1, 3], "map_id": [1, MAX_INTEGER],
 		"position_x": [-MAX_INTEGER, MAX_INTEGER], "position_y": [-MAX_INTEGER, MAX_INTEGER],
-		"level": [1, 120], "strength": [1, 999], "vitality": [1, 999],
-		"max_hp": [1, 10_000_000], "gold": [0, MAX_INTEGER],
+		"level": [1, 120], "experience": [0, MAX_INTEGER],
+		"experience_for_next_level": [0, MAX_INTEGER],
+		"strength": [1, 999], "vitality": [1, 999],
+		"dexterity": [1, 999], "intelligence": [1, 999], "stat_points": [0, MAX_INTEGER],
+		"max_hp": [1, 10_000_000], "max_sp": [0, 10_000_000], "gold": [0, MAX_INTEGER],
 		"respawn_at_tick": [0, MAX_INTEGER], "last_gameplay_sequence": [0, MAX_INTEGER],
 		"next_gameplay_sequence": [0, MAX_INTEGER], "next_attack_tick": [0, MAX_INTEGER],
 	}
@@ -338,6 +352,10 @@ static func validate_local_state(value: Variant) -> Dictionary:
 	var hp_result := _bounded_integer(value.hp, 0, normalized.max_hp)
 	if not hp_result.ok or typeof(value.is_dead) != TYPE_BOOL:
 		return _failure(CODE_INVALID_FIELDS)
+	var sp_result := _bounded_integer(value.sp, 0, normalized.max_sp)
+	if not sp_result.ok:
+		return _failure(CODE_INVALID_FIELDS)
+	normalized["sp"] = sp_result.value
 	if value.is_dead != (hp_result.value == 0):
 		return _failure(CODE_INVALID_FIELDS)
 	if value.is_dead != (normalized.respawn_at_tick > 0):

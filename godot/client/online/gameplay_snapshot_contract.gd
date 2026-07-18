@@ -14,7 +14,9 @@ const SNAPSHOT_FIELDS := [
 ]
 const LOCAL_STATE_FIELDS := [
 	"character_id", "class_id", "empire_id", "map_id", "position_x",
-	"position_y", "level", "strength", "vitality", "max_hp", "hp",
+	"position_y", "level", "experience", "experience_for_next_level",
+	"strength", "vitality", "dexterity", "intelligence", "stat_points",
+	"max_hp", "hp", "max_sp", "sp",
 	"gold", "is_dead", "respawn_at_tick", "last_gameplay_sequence",
 	"next_gameplay_sequence", "next_attack_tick", "inventory", "equipment",
 	"quest_flags",
@@ -95,12 +97,14 @@ static func normalize_local_state(value: Variant, expected_map_id: int = 0) -> D
 	if typeof(value) != TYPE_DICTIONARY or not _has_exact_fields(value, LOCAL_STATE_FIELDS):
 		return _failure("INVALID_LOCAL_GAMEPLAY_STATE_FIELDS")
 	for positive_field: String in [
-		"character_id", "map_id", "level", "strength", "vitality", "max_hp",
+		"character_id", "map_id", "level", "strength", "vitality",
+		"dexterity", "intelligence", "max_hp",
 	]:
 		if not _integer_in_range(value[positive_field], 1, MAX_INTEGER):
 			return _failure("INVALID_LOCAL_GAMEPLAY_STATE")
 	for non_negative_field: String in [
-		"hp", "gold", "respawn_at_tick", "last_gameplay_sequence",
+		"hp", "experience", "experience_for_next_level", "stat_points",
+		"max_sp", "sp", "gold", "respawn_at_tick", "last_gameplay_sequence",
 		"next_gameplay_sequence", "next_attack_tick",
 	]:
 		if not _integer_in_range(value[non_negative_field], 0, MAX_INTEGER):
@@ -127,6 +131,8 @@ static func normalize_local_state(value: Variant, expected_map_id: int = 0) -> D
 	var max_hp := int(value.max_hp)
 	if hp > max_hp or typeof(value.is_dead) != TYPE_BOOL or bool(value.is_dead) != (hp == 0):
 		return _failure("INVALID_LOCAL_GAMEPLAY_HP")
+	if int(value.sp) > int(value.max_sp):
+		return _failure("INVALID_LOCAL_GAMEPLAY_SP")
 	var respawn_tick := int(value.respawn_at_tick)
 	if bool(value.is_dead) != (respawn_tick > 0):
 		return _failure("INVALID_LOCAL_GAMEPLAY_RESPAWN")
@@ -165,10 +171,17 @@ static func normalize_local_state(value: Variant, expected_map_id: int = 0) -> D
 		"position_x": position.x,
 		"position_y": position.y,
 		"level": int(value.level),
+		"experience": int(value.experience),
+		"experience_for_next_level": int(value.experience_for_next_level),
 		"strength": int(value.strength),
 		"vitality": int(value.vitality),
+		"dexterity": int(value.dexterity),
+		"intelligence": int(value.intelligence),
+		"stat_points": int(value.stat_points),
 		"max_hp": max_hp,
 		"hp": hp,
+		"max_sp": int(value.max_sp),
+		"sp": int(value.sp),
 		"gold": int(value.gold),
 		"is_dead": bool(value.is_dead),
 		"respawn_at_tick": respawn_tick,
