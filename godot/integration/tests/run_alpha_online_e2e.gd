@@ -250,6 +250,7 @@ func _compose_fresh_server(preferred_port: int = 0) -> bool:
 			GameplayCatalog.NPC_GENERAL_STORE, GameplayCatalog.NPC_CITY_GUARD,
 		]
 		scenario_npc_vnums.append_array(GameplayCatalog.CITY_SERVICE_NPC_VNUMS)
+		scenario_npc_vnums.append_array(GameplayCatalog.CITY_PATROL_NPC_VNUMS)
 		for npc_vnum in scenario_npc_vnums:
 			for map_id in CityMapRules.MAPS:
 				expected_npcs += _catalog.rules_for_vnum(map_id, npc_vnum).size()

@@ -1,0 +1,50 @@
+{
+  "animations": [
+    {
+      "id": "general_wait",
+      "resource": "ymir work/npc/gangyo_patrol_spear/00.gr2",
+      "source_physical": "NPC/ymir work/npc/gangyo_patrol_spear/00.gr2",
+      "source_sha256": "67843e08105d6e4a875e977df67bae52fc6236cc2af3dae1ab742293eb6a6f28"
+    },
+    {
+      "id": "general_walk",
+      "resource": "ymir work/npc/gangyo_patrol_spear/02.gr2",
+      "source_physical": "NPC/ymir work/npc/gangyo_patrol_spear/02.gr2",
+      "source_sha256": "36e271ebfecc30e6f2fe0deb6da48e3f8fdedd892d54ad4e87b14fc9efc96d73"
+    },
+    {
+      "id": "general_run",
+      "resource": "ymir work/npc/gangyo_patrol_spear/03.gr2",
+      "source_physical": "NPC/ymir work/npc/gangyo_patrol_spear/03.gr2",
+      "source_sha256": "a114f8cfd7c028a30fd06984207fc67c28cdb7619cde83608ebbc0573e94704f"
+    },
+    {
+      "id": "general_attack",
+      "resource": "ymir work/npc/gangyo_patrol_spear/20.gr2",
+      "source_physical": "NPC/ymir work/npc/gangyo_patrol_spear/20.gr2",
+      "source_sha256": "4896b764abda3370cb4430b3d7912c34a9f65e7233d524edd3ae40e41e45432e"
+    },
+    {
+      "id": "general_damage",
+      "resource": "ymir work/npc/gangyo_patrol_spear/30.gr2",
+      "source_physical": "NPC/ymir work/npc/gangyo_patrol_spear/30.gr2",
+      "source_sha256": "8fc5e88754b87a63360e2d649727527afc37672626da3ff4aa501999039f99f8"
+    },
+    {
+      "id": "general_dead",
+      "resource": "ymir work/npc/gangyo_patrol_spear/31.gr2",
+      "source_physical": "NPC/ymir work/npc/gangyo_patrol_spear/31.gr2",
+      "source_sha256": "b7871f47bb217eae738184a1470a8deaa7cfd2630ca22c331a861234109c92e2"
+    }
+  ],
+  "character_id": "gangyo_patrol_spear",
+  "model": {
+    "id": "gangyo_patrol_spear",
+    "resource": "ymir work/npc/gangyo_patrol_spear/gangyo_patrol_spear.gr2",
+    "source_physical": "NPC/ymir work/npc/gangyo_patrol_spear/gangyo_patrol_spear.gr2",
+    "source_sha256": "12b2a41b3045940d08e719f92f403370ce3e790f8c17a32061524af9cd722e2b"
+  },
+  "sample_rate_hz": 30,
+  "schema": "metin2.character_gr2_batch",
+  "schema_version": 1
+}

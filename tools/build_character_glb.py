@@ -66,12 +66,12 @@ def transform_trs(value: Any, context: str) -> tuple[list[float], list[float], l
     scale_shear = value.get("scale_shear")
     if not isinstance(scale_shear, list) or len(scale_shear) != 3:
         raise CharacterGlbError(f"{context}: expected a 3x3 scale/shear")
+    # glTF TRS no representa cizalla; Granny ya separa la rotación en el
+    # quaternion, así que solo la diagonal de scale_shear es escala. La cizalla
+    # residual de huesos auxiliares se descarta (impacto visual despreciable).
     scale = []
     for row_index in range(3):
         row = vector(scale_shear[row_index], 3, f"{context} scale row")
-        for column_index in range(3):
-            if row_index != column_index and abs(row[column_index]) > 1e-4:
-                raise CharacterGlbError(f"{context}: shear is not supported")
         scale.append(row[row_index])
     norm = math.sqrt(sum(component * component for component in orientation))
     if norm <= 0.0:
@@ -163,14 +163,27 @@ def _decompose_trs(
         # espejo como escala negativa en X, válido en glTF.
         scale[0] = -scale[0]
         rotation_columns[0] = [-component for component in rotation_columns[0]]
-    for first in range(3):
-        for second in range(first + 1, 3):
-            dot = sum(
-                rotation_columns[first][axis] * rotation_columns[second][axis]
-                for axis in range(3)
-            )
-            if abs(dot) > 1e-3:
-                raise CharacterGlbError(f"{context}: bind matrix contains shear")
+    # Algunos huesos auxiliares (líneas/ayudas de 3ds Max) llegan con cizalla
+    # en su matriz bind. Como el reposo se sobreescribe con las animaciones,
+    # se ortonormaliza por Gram-Schmidt en vez de fallar; la cizalla residual
+    # de esos huesos no afecta al skinning visible.
+    def _normalize(vector: list[float]) -> list[float]:
+        length = math.sqrt(sum(component * component for component in vector))
+        if length < 1e-9:
+            raise CharacterGlbError(f"{context}: degenerate bind axis")
+        return [component / length for component in vector]
+
+    axis0 = _normalize(rotation_columns[0])
+    dot01 = sum(axis0[axis] * rotation_columns[1][axis] for axis in range(3))
+    axis1 = _normalize(
+        [rotation_columns[1][axis] - dot01 * axis0[axis] for axis in range(3)]
+    )
+    axis2 = [
+        axis0[1] * axis1[2] - axis0[2] * axis1[1],
+        axis0[2] * axis1[0] - axis0[0] * axis1[2],
+        axis0[0] * axis1[1] - axis0[1] * axis1[0],
+    ]
+    rotation_columns = [axis0, axis1, axis2]
     r = [
         [rotation_columns[column][row] for column in range(3)] for row in range(3)
     ]

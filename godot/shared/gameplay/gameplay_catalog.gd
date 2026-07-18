@@ -41,6 +41,25 @@ const CITY_SERVICE_NPC_VNUMS := [
 	NPC_AUNTIE,
 ]
 
+# Patrullas de guardia con lanza por reino (una tanda por City1). Rangos
+# canónicos de mob_proto: Shinsoo 20300-20307, Chunjo 20320-20327,
+# Jinno 20340-20347.
+const CITY_PATROL_NPC_VNUMS := [
+	20300, 20301, 20302, 20303, 20304, 20305, 20306, 20307,
+	20320, 20321, 20322, 20323, 20324, 20325, 20326, 20327,
+	20340, 20341, 20342, 20343, 20344, 20345, 20346, 20347,
+]
+
+
+static func patrol_model_for(vnum: int) -> String:
+	if vnum >= 20300 and vnum <= 20307:
+		return "sinsu_patrol_spear"
+	if vnum >= 20320 and vnum <= 20327:
+		return "gangyo_patrol_spear"
+	if vnum >= 20340 and vnum <= 20347:
+		return "jinno_patrol_spear"
+	return ""
+
 const ITEM_SWORD_PLUS_0 := 10
 const ITEM_RED_POTION_SMALL := 27001
 
@@ -220,7 +239,16 @@ static func mob(vnum: int) -> Dictionary:
 
 
 static func npc(vnum: int) -> Dictionary:
-	return NPCS.get(vnum, {}).duplicate(true)
+	if NPCS.has(vnum):
+		return NPCS[vnum].duplicate(true)
+	if CITY_PATROL_NPC_VNUMS.has(vnum):
+		return {
+			"vnum": vnum,
+			"display_name_es": "Patrulla de la Ciudad",
+			"role": "service",
+			"provenance": "server/conf/mob_proto.txt:vnum=%d" % vnum,
+		}
+	return {}
 
 
 static func is_supported_item(vnum: int) -> bool:

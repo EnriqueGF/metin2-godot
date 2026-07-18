@@ -2,6 +2,7 @@ class_name OnlineWorldEntityPresenter
 extends Node3D
 
 const WarriorActor = preload("res://client/online/presentation/warrior_actor.gd")
+const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
 
 # Personajes canónicos ya extraídos por vnum; el resto conserva el
 # placeholder geométrico explícito.
@@ -61,6 +62,8 @@ func configure(new_record: Dictionary) -> bool:
 
 func _maybe_attach_actor() -> void:
 	var target_character := str(CHARACTER_BY_VNUM.get(vnum, ""))
+	if target_character.is_empty():
+		target_character = GameplayCatalog.patrol_model_for(vnum)
 	if target_character.is_empty() or _actor_character == target_character:
 		return
 	if _actor != null:

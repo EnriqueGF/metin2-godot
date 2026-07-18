@@ -98,6 +98,7 @@ func load_city_content(catalog) -> Dictionary:
 			GameplayCatalog.NPC_GENERAL_STORE, GameplayCatalog.NPC_CITY_GUARD,
 		]
 		scenario_npc_vnums.append_array(GameplayCatalog.CITY_SERVICE_NPC_VNUMS)
+		scenario_npc_vnums.append_array(GameplayCatalog.CITY_PATROL_NPC_VNUMS)
 		for npc_vnum in scenario_npc_vnums:
 			var npc_rules: Array = catalog.rules_for_vnum(map_id, npc_vnum)
 			for rule_value in npc_rules:
@@ -130,6 +131,7 @@ func load_city_content(catalog) -> Dictionary:
 		GameplayCatalog.NPC_GENERAL_STORE, GameplayCatalog.NPC_CITY_GUARD,
 	]
 	counted_npc_vnums.append_array(GameplayCatalog.CITY_SERVICE_NPC_VNUMS)
+	counted_npc_vnums.append_array(GameplayCatalog.CITY_PATROL_NPC_VNUMS)
 	for counted_vnum in counted_npc_vnums:
 		for counted_map_value in map_ids:
 			expected_npc_count += catalog.rules_for_vnum(
