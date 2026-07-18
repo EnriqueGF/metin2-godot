@@ -69,7 +69,19 @@ class AssetSpec:
     output: str
 
 
-CANONICAL_ASSETS: tuple[AssetSpec, ...] = (
+@dataclass(frozen=True)
+class DirectAssetSpec:
+    """Imagen canónica completa que no está descrita por un ``.sub``."""
+
+    asset_id: str
+    image_resource: str
+    output: str
+
+
+CatalogSpec = AssetSpec | DirectAssetSpec
+
+
+CANONICAL_ASSETS: tuple[CatalogSpec, ...] = (
     AssetSpec("login_background", "locale_es/locale/es/ui/login.sub", "background/login.png"),
     AssetSpec("select_background", "locale_es/locale/es/ui/select.sub", "background/select.png"),
     AssetSpec(
@@ -113,6 +125,102 @@ CANONICAL_ASSETS: tuple[AssetSpec, ...] = (
             f"select/parameter_slot_{slot}.png",
         )
         for slot in ("00", "03", "05")
+    ),
+    DirectAssetSpec(
+        "taskbar_base",
+        "etc/ymir work/ui/pattern/taskbar_base.tga",
+        "world/taskbar/base.png",
+    ),
+    AssetSpec(
+        "taskbar_gauge",
+        "etc/ymir work/ui/game/taskbar/gauge.sub",
+        "world/taskbar/gauge.png",
+    ),
+    AssetSpec(
+        "taskbar_exp_gauge",
+        "etc/ymir work/ui/game/taskbar/exp_gauge.sub",
+        "world/taskbar/exp_gauge.png",
+    ),
+    AssetSpec(
+        "taskbar_exp_point",
+        "etc/ymir work/ui/game/taskbar/exp_gauge_point.sub",
+        "world/taskbar/exp_point.png",
+    ),
+    AssetSpec(
+        "taskbar_slot_base",
+        "etc/ymir work/ui/public/slot_base.sub",
+        "world/taskbar/slot_base.png",
+    ),
+    *tuple(
+        AssetSpec(
+            f"taskbar_key_{key}",
+            f"etc/ymir work/ui/game/taskbar/{key}.sub",
+            f"world/taskbar/key_{key}.png",
+        )
+        for key in ("1", "2", "3", "4", "f1", "f2", "f3", "f4")
+    ),
+    *tuple(
+        AssetSpec(
+            f"taskbar_{asset_id}_{state}",
+            f"etc/ymir work/ui/game/taskbar/{resource}_{state}.sub",
+            f"world/taskbar/{asset_id}_{state}.png",
+        )
+        for asset_id, resource in (
+            ("mouse", "mouse_button_move"),
+            ("character", "character_button"),
+            ("inventory", "inventory_button"),
+            ("community", "community_button"),
+            ("system", "system_button"),
+            ("chat", "chat_button"),
+            ("quick_up", "quickslot_upbutton"),
+            ("quick_down", "quickslot_downbutton"),
+            ("send_chat", "send_chat_button"),
+        )
+        for state in ("01", "02", "03")
+    ),
+    AssetSpec(
+        "taskbar_quick_board",
+        "etc/ymir work/ui/game/taskbar/quickslot_button_board.sub",
+        "world/taskbar/quick_board.png",
+    ),
+    DirectAssetSpec(
+        "taskbar_hp_fill",
+        "etc/ymir work/ui/pattern/hpgauge/01.tga",
+        "world/taskbar/hp_fill.png",
+    ),
+    DirectAssetSpec(
+        "taskbar_sp_fill",
+        "etc/ymir work/ui/pattern/spgauge/01.tga",
+        "world/taskbar/sp_fill.png",
+    ),
+    DirectAssetSpec(
+        "taskbar_st_fill",
+        "etc/ymir work/ui/pattern/stgauge/01.tga",
+        "world/taskbar/st_fill.png",
+    ),
+    AssetSpec(
+        "minimap_frame",
+        "etc/ymir work/ui/minimap/minimap.sub",
+        "world/minimap/frame.png",
+    ),
+    AssetSpec(
+        "minimap_open",
+        "etc/ymir work/ui/minimap/minimap_open_default.sub",
+        "world/minimap/open.png",
+    ),
+    *tuple(
+        AssetSpec(
+            f"minimap_{asset_id}_{state}",
+            f"etc/ymir work/ui/minimap/{resource}_{state}.sub",
+            f"world/minimap/{asset_id}_{state}.png",
+        )
+        for asset_id, resource in (
+            ("scale_up", "minimap_scaleup"),
+            ("scale_down", "minimap_scaledown"),
+            ("close", "minimap_close"),
+            ("atlas", "atlas_open"),
+        )
+        for state in ("default", "over", "down")
     ),
 )
 
@@ -261,7 +369,7 @@ def _resource_name(pack_root: Path, path: Path) -> str:
         raise AssetPreparationError(f"Recurso fuera de bin/pack: {path}") from exc
 
 
-def _validate_catalog(catalog: Sequence[AssetSpec]) -> None:
+def _validate_catalog(catalog: Sequence[CatalogSpec]) -> None:
     if not catalog:
         raise AssetPreparationError("El catálogo UI está vacío")
     ids: set[str] = set()
@@ -270,7 +378,16 @@ def _validate_catalog(catalog: Sequence[AssetSpec]) -> None:
         if not re.fullmatch(r"[a-z0-9_]+", spec.asset_id) or spec.asset_id in ids:
             raise AssetPreparationError(f"ID de asset inválido o duplicado: {spec.asset_id!r}")
         ids.add(spec.asset_id)
-        _safe_relative_path(spec.sub_resource, "Descriptor del catálogo")
+        if isinstance(spec, AssetSpec):
+            _safe_relative_path(spec.sub_resource, "Descriptor del catálogo")
+        elif isinstance(spec, DirectAssetSpec):
+            image = _safe_relative_path(spec.image_resource, "Imagen del catálogo")
+            if image.suffix.casefold() not in {".bmp", ".dds", ".jpeg", ".jpg", ".png", ".tga"}:
+                raise AssetPreparationError(
+                    f"Formato directo no permitido: {spec.image_resource}"
+                )
+        else:  # pragma: no cover - defensa para consumidores externos.
+            raise AssetPreparationError(f"Tipo de asset no soportado: {type(spec)!r}")
         output = _safe_relative_path(spec.output, "Salida del catálogo")
         if output.suffix.casefold() != ".png":
             raise AssetPreparationError(f"La salida debe ser PNG: {spec.output}")
@@ -280,7 +397,10 @@ def _validate_catalog(catalog: Sequence[AssetSpec]) -> None:
         outputs.add(folded)
 
 
-def _inspect_source_image(path: Path, descriptor: SubImage) -> tuple[str, tuple[int, int]]:
+def _inspect_source_image(
+    path: Path,
+    descriptor: SubImage | None = None,
+) -> tuple[str, tuple[int, int]]:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
@@ -299,7 +419,9 @@ def _inspect_source_image(path: Path, descriptor: SubImage) -> tuple[str, tuple[
         or size[1] > MAX_IMAGE_SIDE
     ):
         raise AssetPreparationError(f"Dimensiones de imagen fuera de rango {size}: {path}")
-    if descriptor.right > size[0] or descriptor.bottom > size[1]:
+    if descriptor is not None and (
+        descriptor.right > size[0] or descriptor.bottom > size[1]
+    ):
         raise AssetPreparationError(
             f"Recorte {descriptor.crop_box} excede imagen {size}: {path}"
         )
@@ -326,9 +448,46 @@ def _write_cropped_png(source: Path, descriptor: SubImage, destination: Path) ->
         raise AssetPreparationError(f"No se pudo convertir imagen fuente: {source}") from exc
 
 
-def _preflight_assets(pack_root: Path, catalog: Sequence[AssetSpec]) -> list[dict[str, Any]]:
+def _write_full_png(source: Path, destination: Path) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(source) as image:
+                image.load()
+                converted = image.convert("RGBA")
+                clean = Image.frombytes("RGBA", converted.size, converted.tobytes())
+                clean.save(destination, format="PNG", optimize=False, compress_level=9)
+    except (
+        OSError,
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+    ) as exc:
+        raise AssetPreparationError(f"No se pudo convertir imagen fuente: {source}") from exc
+
+
+def _preflight_assets(
+    pack_root: Path,
+    catalog: Sequence[CatalogSpec],
+) -> list[dict[str, Any]]:
     prepared: list[dict[str, Any]] = []
     for spec in catalog:
+        if isinstance(spec, DirectAssetSpec):
+            image_path = resolve_case_insensitive(pack_root, spec.image_resource)
+            if not image_path.is_file():
+                raise AssetPreparationError(f"Imagen fuente no es un archivo: {image_path}")
+            image_format, source_size = _inspect_source_image(image_path)
+            prepared.append(
+                {
+                    "spec": spec,
+                    "kind": "direct",
+                    "image_path": image_path,
+                    "image_format": image_format,
+                    "source_size": source_size,
+                }
+            )
+            continue
         sub_path = resolve_case_insensitive(pack_root, spec.sub_resource)
         if not sub_path.is_file():
             raise AssetPreparationError(f"Descriptor no es un archivo: {sub_path}")
@@ -340,6 +499,7 @@ def _preflight_assets(pack_root: Path, catalog: Sequence[AssetSpec]) -> list[dic
         prepared.append(
             {
                 "spec": spec,
+                "kind": "sub",
                 "descriptor": descriptor,
                 "sub_path": sub_path,
                 "image_path": image_path,
@@ -389,11 +549,6 @@ def _validate_existing_output(output_root: Path, expected_outputs: set[str]) -> 
         declared[safe_output] = digest
         folded_outputs.add(folded_output)
 
-    if set(declared) != expected_outputs:
-        raise AssetPreparationError(
-            f"El catálogo de la salida existente no coincide: {output_root}"
-        )
-
     actual_files: set[str] = set()
     for path in output_root.rglob("*"):
         if path.is_symlink():
@@ -428,7 +583,7 @@ def prepare_assets(
     pack_root: Path,
     output_root: Path,
     *,
-    catalog: Sequence[AssetSpec] = CANONICAL_ASSETS,
+    catalog: Sequence[CatalogSpec] = CANONICAL_ASSETS,
     client_commit: str,
     config_sha256: str,
 ) -> dict[str, Any]:
@@ -454,12 +609,12 @@ def prepare_assets(
     try:
         manifest_assets: list[dict[str, Any]] = []
         for item in prepared:
-            spec: AssetSpec = item["spec"]
-            descriptor: SubImage = item["descriptor"]
+            spec: CatalogSpec = item["spec"]
             destination = staging / spec.output
-            _write_cropped_png(item["image_path"], descriptor, destination)
-            manifest_assets.append(
-                {
+            if item["kind"] == "sub":
+                descriptor: SubImage = item["descriptor"]
+                _write_cropped_png(item["image_path"], descriptor, destination)
+                record = {
                     "id": spec.asset_id,
                     "sub_resource": _resource_name(pack_root, item["sub_path"]),
                     "sub_sha256": sha256_file(item["sub_path"]),
@@ -480,9 +635,21 @@ def prepare_assets(
                     "output": spec.output,
                     "output_mode": "RGBA",
                     "output_size": list(descriptor.size),
-                    "output_sha256": sha256_file(destination),
                 }
-            )
+            else:
+                _write_full_png(item["image_path"], destination)
+                record = {
+                    "id": spec.asset_id,
+                    "direct_resource": _resource_name(pack_root, item["image_path"]),
+                    "image_format": item["image_format"],
+                    "image_sha256": sha256_file(item["image_path"]),
+                    "source_size": list(item["source_size"]),
+                    "output": spec.output,
+                    "output_mode": "RGBA",
+                    "output_size": list(item["source_size"]),
+                }
+            record["output_sha256"] = sha256_file(destination)
+            manifest_assets.append(record)
         manifest: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
             "tool": TOOL_NAME,

@@ -29,6 +29,24 @@ const REQUIRED_ASSETS := [
 	"parameter_slot_03",
 	"parameter_slot_05",
 ]
+const REQUIRED_WORLD_CORE := [
+	"taskbar_base",
+	"taskbar_gauge",
+	"taskbar_exp_gauge",
+	"taskbar_exp_point",
+	"taskbar_slot_base",
+	"taskbar_quick_board",
+	"taskbar_hp_fill",
+	"taskbar_sp_fill",
+	"taskbar_st_fill",
+	"minimap_frame",
+	"minimap_open",
+]
+const TASKBAR_BUTTON_GROUPS := [
+	"mouse", "character", "inventory", "community", "system", "chat",
+	"quick_up", "quick_down", "send_chat",
+]
+const MINIMAP_BUTTON_GROUPS := ["scale_up", "scale_down", "close", "atlas"]
 
 
 static func default_root() -> String:
@@ -89,7 +107,7 @@ static func load_catalog(root_path: String) -> Dictionary:
 		textures[asset_id] = ImageTexture.create_from_image(image)
 		metadata[asset_id] = record.duplicate(true)
 
-	for asset_id: String in REQUIRED_ASSETS:
+	for asset_id: String in _required_asset_ids():
 		if not textures.has(asset_id):
 			return _failure("REQUIRED_ASSET_MISSING", asset_id)
 	return {
@@ -99,6 +117,21 @@ static func load_catalog(root_path: String) -> Dictionary:
 		"textures": textures,
 		"metadata": metadata,
 	}
+
+
+static func _required_asset_ids() -> Array[String]:
+	var required: Array[String] = []
+	required.assign(REQUIRED_ASSETS)
+	required.append_array(REQUIRED_WORLD_CORE)
+	for key: String in ["1", "2", "3", "4", "f1", "f2", "f3", "f4"]:
+		required.append("taskbar_key_%s" % key)
+	for group: String in TASKBAR_BUTTON_GROUPS:
+		for state: String in ["01", "02", "03"]:
+			required.append("taskbar_%s_%s" % [group, state])
+	for group: String in MINIMAP_BUTTON_GROUPS:
+		for state: String in ["default", "over", "down"]:
+			required.append("minimap_%s_%s" % [group, state])
+	return required
 
 
 static func _is_safe_relative_png(value: String) -> bool:

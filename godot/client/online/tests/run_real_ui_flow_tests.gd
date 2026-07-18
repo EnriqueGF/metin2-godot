@@ -175,6 +175,11 @@ func _run() -> void:
 	_assert(client.state.phase == OnlineClientState.Phase.WORLD, "real select enters world")
 	_assert(client.state.selected_character_id > 0, "selected character is bound")
 	_assert(client.state.active_map_id == 21, "kingdom 2 starts in its canonical city")
+	await _capture_if_requested(
+		arguments,
+		"--capture-world-screen=",
+		"world_screen",
+	)
 
 	print(
 		"METIN2_REAL_UI_FLOW assertions=%d failures=%d commands=%s responses=%s rejections=%s"

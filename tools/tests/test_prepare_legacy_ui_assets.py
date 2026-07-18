@@ -183,6 +183,34 @@ class AssetPreparationTests(unittest.TestCase):
             self.assertRegex(entry["sub_sha256"], r"^[0-9a-f]{64}$")
             self.assertRegex(entry["image_sha256"], r"^[0-9a-f]{64}$")
 
+    def test_direct_image_conversion_is_hashed_and_metadata_free(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            pack, _catalog = self._make_fixture(root)
+            catalog = (
+                assets.DirectAssetSpec(
+                    "fixture_direct",
+                    "fixture/atlas.png",
+                    "fixture/direct.png",
+                ),
+            )
+            output = root / "generated" / "ui"
+            manifest = assets.prepare_assets(
+                pack,
+                output,
+                catalog=catalog,
+                client_commit="a" * 40,
+                config_sha256="b" * 64,
+            )
+            entry = manifest["assets"][0]
+            self.assertEqual(entry["direct_resource"], "Fixture/Atlas.PNG")
+            self.assertNotIn("sub_resource", entry)
+            self.assertEqual(entry["output_size"], [4, 3])
+            with Image.open(output / "fixture/direct.png") as converted:
+                self.assertEqual(converted.mode, "RGBA")
+                self.assertEqual(converted.size, (4, 3))
+                self.assertEqual(converted.info, {})
+
     def test_preflight_error_publishes_nothing(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -262,6 +290,36 @@ class AssetPreparationTests(unittest.TestCase):
                 )
             self.assertEqual(converted.read_bytes(), b"tampered")
 
+    def test_managed_output_can_follow_an_expanded_catalog(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            pack, catalog = self._make_fixture(root)
+            output = root / "generated" / "ui"
+            assets.prepare_assets(
+                pack,
+                output,
+                catalog=catalog,
+                client_commit="a" * 40,
+                config_sha256="b" * 64,
+            )
+            expanded = catalog + (
+                assets.AssetSpec(
+                    "fixture_two",
+                    "fixture/one.sub",
+                    "fixture/two.png",
+                ),
+            )
+            manifest = assets.prepare_assets(
+                pack,
+                output,
+                catalog=expanded,
+                client_commit="a" * 40,
+                config_sha256="b" * 64,
+            )
+            self.assertEqual(len(manifest["assets"]), 2)
+            self.assertTrue((output / "fixture/one.png").is_file())
+            self.assertTrue((output / "fixture/two.png").is_file())
+
     def test_canonical_catalog_contains_every_required_spanish_asset(self):
         ids = {spec.asset_id for spec in assets.CANONICAL_ASSETS}
         required = {
@@ -281,8 +339,44 @@ class AssetPreparationTests(unittest.TestCase):
             for size in ("large", "xlarge", "middle", "small")
             for state in ("01", "02", "03")
         )
+        required.update(
+            {
+                "taskbar_base",
+                "taskbar_gauge",
+                "taskbar_exp_gauge",
+                "taskbar_exp_point",
+                "taskbar_slot_base",
+                "taskbar_quick_board",
+                "taskbar_hp_fill",
+                "taskbar_sp_fill",
+                "taskbar_st_fill",
+                "minimap_frame",
+                "minimap_open",
+            }
+        )
+        required.update(f"taskbar_key_{key}" for key in ("1", "2", "3", "4", "f1", "f2", "f3", "f4"))
+        required.update(
+            f"taskbar_{group}_{state}"
+            for group in (
+                "mouse",
+                "character",
+                "inventory",
+                "community",
+                "system",
+                "chat",
+                "quick_up",
+                "quick_down",
+                "send_chat",
+            )
+            for state in ("01", "02", "03")
+        )
+        required.update(
+            f"minimap_{group}_{state}"
+            for group in ("scale_up", "scale_down", "close", "atlas")
+            for state in ("default", "over", "down")
+        )
         self.assertEqual(ids, required)
-        self.assertEqual(len(assets.CANONICAL_ASSETS), 22)
+        self.assertEqual(len(assets.CANONICAL_ASSETS), 80)
 
 
 class SourceLayoutTests(unittest.TestCase):

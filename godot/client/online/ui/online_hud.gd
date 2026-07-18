@@ -69,6 +69,18 @@ var _buy_potion_button: Button
 var _travel_label: Label
 var _travel_button: Button
 var _error_label: Label
+var _minimap_radar: Control
+var _minimap_open_button: TextureButton
+var _minimap_widgets: Array[Control] = []
+var _hp_gauge: TextureProgressBar
+var _sp_gauge: TextureProgressBar
+var _st_gauge: TextureProgressBar
+var _exp_points: Array[TextureRect] = []
+var _character_window: Control
+var _inventory_window: Control
+var _shop_window: Control
+var _system_window: Control
+var _chat_input_row: Control
 var _travel_destination_map_id := 0
 var _selected_npc_entity_id := 0
 var _create_pending := false
@@ -657,29 +669,283 @@ func _texture(asset_id: String) -> Texture2D:
 
 
 func _build_world_hud() -> void:
-	var status_panel := PanelContainer.new()
-	status_panel.position = Vector2(18.0, 35.0)
-	status_panel.custom_minimum_size = Vector2(520.0, 190.0)
-	_world_panel.add_child(status_panel)
-	var status := VBoxContainer.new()
-	status_panel.add_child(status)
-	_hp_label = Label.new()
-	_map_label = Label.new()
-	_gold_label = Label.new()
-	_death_label = Label.new()
-	_selection_label = Label.new()
-	_selection_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_feedback_label = Label.new()
-	_feedback_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status.add_child(_hp_label)
-	status.add_child(_map_label)
-	status.add_child(_gold_label)
-	status.add_child(_death_label)
-	status.add_child(_selection_label)
-	status.add_child(_feedback_label)
+	_build_world_overlay_labels()
+	_build_world_taskbar()
+	_build_world_minimap()
+	_build_world_chat()
+	_build_world_windows()
 
+
+func _build_world_overlay_labels() -> void:
+	# Mensajes de estado sobre el mundo, sin paneles opacos: el aspecto inicial
+	# debe ser el cliente real (taskbar, minimapa y chat transparentes).
+	_death_label = _overlay_label(Vector2(340.0, 96.0), Vector2(600.0, 24.0), 15)
+	_selection_label = _overlay_label(Vector2(240.0, 8.0), Vector2(800.0, 22.0), 12)
+	_feedback_label = _overlay_label(Vector2(240.0, 30.0), Vector2(800.0, 22.0), 11)
+
+
+func _overlay_label(
+	label_position: Vector2, label_size: Vector2, font_size: int
+) -> Label:
+	var label := Label.new()
+	label.position = label_position
+	label.size = label_size
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+	label.add_theme_constant_override("shadow_offset_x", 1)
+	label.add_theme_constant_override("shadow_offset_y", 1)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_world_panel.add_child(label)
+	return label
+
+
+func _build_world_taskbar() -> void:
+	# Layout auditado de locale/es/ui/taskbar.py a 1280×720: barra en y=683,
+	# gauge board en (0,673), EXP en (158,683), base tileada desde x=263.
+	var taskbar := Control.new()
+	taskbar.name = "TaskBar"
+	taskbar.position = Vector2(0.0, 683.0)
+	taskbar.size = Vector2(1280.0, 37.0)
+	_world_panel.add_child(taskbar)
+
+	var base := TextureRect.new()
+	base.name = "BaseBoard"
+	base.texture = _texture("taskbar_base")
+	base.stretch_mode = TextureRect.STRETCH_TILE
+	base.position = Vector2(263.0, 0.0)
+	base.size = Vector2(1280.0 - 263.0, 37.0)
+	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	taskbar.add_child(base)
+
+	var gauge_board := TextureRect.new()
+	gauge_board.name = "GaugeBoard"
+	gauge_board.texture = _texture("taskbar_gauge")
+	gauge_board.position = Vector2(0.0, -10.0)
+	gauge_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	taskbar.add_child(gauge_board)
+	_hp_gauge = _taskbar_fill("taskbar_hp_fill", Vector2(59.0, 14.0), gauge_board)
+	_sp_gauge = _taskbar_fill("taskbar_sp_fill", Vector2(59.0, 24.0), gauge_board)
+	_st_gauge = _taskbar_fill("taskbar_st_fill", Vector2(59.0, 38.0), gauge_board)
+
+	var exp_board := TextureRect.new()
+	exp_board.name = "ExpBoard"
+	exp_board.texture = _texture("taskbar_exp_gauge")
+	exp_board.position = Vector2(158.0, 0.0)
+	exp_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	taskbar.add_child(exp_board)
+	_exp_points.clear()
+	for point_index in 4:
+		var point := TextureRect.new()
+		point.texture = _texture("taskbar_exp_point")
+		point.position = Vector2(5.0 + 25.0 * point_index, 9.0)
+		point.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		# La Alpha aún no modela EXP; los puntos permanecen ocultos en vez de
+		# fingir una barra llena.
+		point.visible = false
+		exp_board.add_child(point)
+		_exp_points.append(point)
+
+	for mouse_x: float in [512.0, 845.0]:
+		var mouse_icon := TextureRect.new()
+		mouse_icon.texture = _texture("taskbar_mouse_01")
+		mouse_icon.position = Vector2(mouse_x, 3.0)
+		mouse_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		taskbar.add_child(mouse_icon)
+
+	_build_world_quickslots(taskbar)
+
+	var chat_toggle := _taskbar_texture_button("chat", Vector2(494.0, 1.0))
+	chat_toggle.tooltip_text = "Chat"
+	chat_toggle.pressed.connect(_on_chat_toggle_pressed)
+	taskbar.add_child(chat_toggle)
+
+	var window_buttons: Array = [
+		["character", 1136.0, "Personaje", _on_character_window_pressed],
+		["inventory", 1170.0, "Inventario", _on_inventory_window_pressed],
+		["community", 1204.0, "Comunidad (no disponible en Alpha)", Callable()],
+		["system", 1238.0, "Sistema y viaje", _on_system_window_pressed],
+	]
+	for entry: Array in window_buttons:
+		var button := _taskbar_texture_button(str(entry[0]), Vector2(float(entry[1]), 3.0))
+		button.tooltip_text = str(entry[2])
+		var handler: Callable = entry[3]
+		if handler.is_null():
+			button.disabled = true
+		else:
+			button.pressed.connect(handler)
+		taskbar.add_child(button)
+
+
+func _build_world_quickslots(taskbar: Control) -> void:
+	# quickslot_board canónico: x=554, dos grupos de 4 huecos y columna de
+	# paginación en x=826.
+	for slot_index in 4:
+		_add_quickslot_cell(taskbar, Vector2(554.0 + 32.0 * slot_index, 3.0), "taskbar_key_%d" % (slot_index + 1))
+	for slot_index in 4:
+		_add_quickslot_cell(taskbar, Vector2(696.0 + 32.0 * slot_index, 3.0), "taskbar_key_f%d" % (slot_index + 1))
+
+	var page_board := TextureRect.new()
+	page_board.texture = _texture("taskbar_quick_board")
+	page_board.position = Vector2(827.0, 15.0)
+	page_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	taskbar.add_child(page_board)
+	var page_up := _taskbar_texture_button("quick_up", Vector2(827.0, 9.0))
+	page_up.tooltip_text = "Página rápida anterior (decorativo en Alpha)"
+	taskbar.add_child(page_up)
+	var page_down := _taskbar_texture_button("quick_down", Vector2(827.0, 24.0))
+	page_down.tooltip_text = "Página rápida siguiente (decorativo en Alpha)"
+	taskbar.add_child(page_down)
+
+
+func _add_quickslot_cell(taskbar: Control, cell_position: Vector2, key_asset: String) -> void:
+	var cell := TextureRect.new()
+	cell.texture = _texture("taskbar_slot_base")
+	cell.position = cell_position
+	cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	taskbar.add_child(cell)
+	var key_icon := TextureRect.new()
+	key_icon.texture = _texture(key_asset)
+	key_icon.position = Vector2(3.0, 3.0)
+	key_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.add_child(key_icon)
+
+
+func _taskbar_fill(
+	asset_id: String, fill_position: Vector2, parent: Control
+) -> TextureProgressBar:
+	var bar := TextureProgressBar.new()
+	bar.texture_progress = _texture(asset_id)
+	bar.position = fill_position
+	bar.fill_mode = TextureProgressBar.FILL_LEFT_TO_RIGHT
+	bar.min_value = 0.0
+	bar.max_value = 100.0
+	bar.value = 100.0
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(bar)
+	return bar
+
+
+func _taskbar_texture_button(group: String, button_position: Vector2) -> TextureButton:
+	var button := TextureButton.new()
+	button.position = button_position
+	button.texture_normal = _texture("taskbar_%s_01" % group)
+	button.texture_hover = _texture("taskbar_%s_02" % group)
+	button.texture_pressed = _texture("taskbar_%s_03" % group)
+	return button
+
+
+func _minimap_texture_button(group: String, button_position: Vector2) -> TextureButton:
+	var button := TextureButton.new()
+	button.position = button_position
+	button.texture_normal = _texture("minimap_%s_default" % group)
+	button.texture_hover = _texture("minimap_%s_over" % group)
+	button.texture_pressed = _texture("minimap_%s_down" % group)
+	return button
+
+
+func _build_world_minimap() -> void:
+	# uiscript/minimap.py: ventana 136×137 anclada al borde derecho superior.
+	var minimap := Control.new()
+	minimap.name = "MiniMap"
+	minimap.position = Vector2(1144.0, 0.0)
+	minimap.size = Vector2(136.0, 137.0)
+	_world_panel.add_child(minimap)
+
+	_minimap_radar = LegacyMiniMapRadar.new()
+	_minimap_radar.name = "Radar"
+	_minimap_radar.position = Vector2(4.0, 5.0)
+	minimap.add_child(_minimap_radar)
+
+	var frame := TextureRect.new()
+	frame.name = "Frame"
+	frame.texture = _texture("minimap_frame")
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap.add_child(frame)
+
+	var atlas_button := _minimap_texture_button("atlas", Vector2(12.0, 12.0))
+	atlas_button.tooltip_text = "Atlas (no disponible en Alpha)"
+	atlas_button.disabled = true
+	minimap.add_child(atlas_button)
+	var scale_up := _minimap_texture_button("scale_up", Vector2(101.0, 116.0))
+	scale_up.tooltip_text = "Acercar minimapa"
+	scale_up.pressed.connect(func() -> void: _minimap_radar.call("adjust_zoom", 1.5))
+	minimap.add_child(scale_up)
+	var scale_down := _minimap_texture_button("scale_down", Vector2(115.0, 103.0))
+	scale_down.tooltip_text = "Alejar minimapa"
+	scale_down.pressed.connect(func() -> void: _minimap_radar.call("adjust_zoom", 1.0 / 1.5))
+	minimap.add_child(scale_down)
+	var close_button := _minimap_texture_button("close", Vector2(111.0, 6.0))
+	close_button.tooltip_text = "Ocultar minimapa"
+	close_button.pressed.connect(_on_minimap_close_pressed)
+	minimap.add_child(close_button)
+	_minimap_widgets.assign([
+		_minimap_radar, frame, atlas_button, scale_up, scale_down, close_button,
+	])
+
+	_minimap_open_button = TextureButton.new()
+	_minimap_open_button.texture_normal = _texture("minimap_open")
+	_minimap_open_button.position = Vector2(104.0, 0.0)
+	_minimap_open_button.tooltip_text = "Mostrar minimapa"
+	_minimap_open_button.visible = false
+	_minimap_open_button.pressed.connect(_on_minimap_open_pressed)
+	minimap.add_child(_minimap_open_button)
+
+	_map_label = Label.new()
+	_map_label.position = Vector2(0.0, 140.0)
+	_map_label.size = Vector2(136.0, 40.0)
+	_map_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_map_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_map_label.add_theme_font_size_override("font_size", 9)
+	_map_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+	_map_label.add_theme_constant_override("shadow_offset_x", 1)
+	_map_label.add_theme_constant_override("shadow_offset_y", 1)
+	_map_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap.add_child(_map_label)
+
+
+func _build_world_chat() -> void:
+	# uichat.py: log transparente de 600 px sobre el mundo, sin panel opaco.
+	_chat_log = RichTextLabel.new()
+	_chat_log.name = "ChatLog"
+	_chat_log.position = Vector2(10.0, 497.0)
+	_chat_log.size = Vector2(600.0, 160.0)
+	_chat_log.bbcode_enabled = false
+	_chat_log.scroll_following = true
+	_chat_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_chat_log.add_theme_color_override("default_color", Color(0.96, 0.96, 0.92))
+	_chat_log.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+	_chat_log.add_theme_constant_override("shadow_offset_x", 1)
+	_chat_log.add_theme_constant_override("shadow_offset_y", 1)
+	_world_panel.add_child(_chat_log)
+
+	_chat_input_row = Control.new()
+	_chat_input_row.name = "ChatInputRow"
+	_chat_input_row.position = Vector2(10.0, 660.0)
+	_chat_input_row.size = Vector2(600.0, 20.0)
+	_world_panel.add_child(_chat_input_row)
+	_chat_input = LineEdit.new()
+	_chat_input.size = Vector2(560.0, 20.0)
+	_chat_input.placeholder_text = "Mensaje del mapa"
+	_chat_input.add_theme_font_size_override("font_size", 11)
+	_chat_input.text_submitted.connect(func(_text: String) -> void: _on_chat_pressed())
+	_chat_input_row.add_child(_chat_input)
+	var send_button := _taskbar_texture_button("send_chat", Vector2(566.0, 1.0))
+	send_button.tooltip_text = "Enviar"
+	send_button.pressed.connect(_on_chat_pressed)
+	_chat_input_row.add_child(send_button)
+
+
+func _build_world_windows() -> void:
+	_character_window = _hud_window("CharacterWindow", Vector2(18.0, 60.0), Vector2(430.0, 0.0))
+	var character_box := _window_content(_character_window)
+	_add_title(character_box, "PERSONAJE")
+	_hp_label = Label.new()
+	_gold_label = Label.new()
+	character_box.add_child(_hp_label)
+	character_box.add_child(_gold_label)
 	var action_row := HBoxContainer.new()
-	status.add_child(action_row)
+	character_box.add_child(action_row)
 	_attack_button = Button.new()
 	_attack_button.text = "Atacar [Espacio]"
 	_attack_button.pressed.connect(func() -> void: attack_requested.emit())
@@ -688,52 +954,36 @@ func _build_world_hud() -> void:
 	_pickup_button.text = "Recoger seleccionado"
 	_pickup_button.pressed.connect(func() -> void: pickup_requested.emit())
 	action_row.add_child(_pickup_button)
+	_add_title(character_box, "EQUIPO")
+	_equipment_rows = VBoxContainer.new()
+	character_box.add_child(_equipment_rows)
+	_add_title(character_box, "MISIÓN · GUARDIÁN 20354")
+	_quest_label = Label.new()
+	_quest_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	character_box.add_child(_quest_label)
+	_quest_button = Button.new()
+	_quest_button.text = "Interactuar con guardián seleccionado"
+	_quest_button.pressed.connect(_on_quest_pressed)
+	character_box.add_child(_quest_button)
 
-	var chat_panel := PanelContainer.new()
-	chat_panel.position = Vector2(18.0, 445.0)
-	chat_panel.custom_minimum_size = Vector2(520.0, 255.0)
-	_world_panel.add_child(chat_panel)
-	var chat_box := VBoxContainer.new()
-	chat_panel.add_child(chat_box)
-	_add_title(chat_box, "CHAT DEL MAPA")
-	_chat_log = RichTextLabel.new()
-	_chat_log.custom_minimum_size = Vector2(490.0, 140.0)
-	_chat_log.bbcode_enabled = false
-	chat_box.add_child(_chat_log)
-	var chat_row := HBoxContainer.new()
-	chat_box.add_child(chat_row)
-	_chat_input = LineEdit.new()
-	_chat_input.custom_minimum_size = Vector2(390.0, 0.0)
-	_chat_input.placeholder_text = "Mensaje"
-	_chat_input.text_submitted.connect(func(_text: String) -> void: _on_chat_pressed())
-	chat_row.add_child(_chat_input)
-	var chat_button := Button.new()
-	chat_button.text = "Enviar"
-	chat_button.pressed.connect(_on_chat_pressed)
-	chat_row.add_child(chat_button)
-
-	var gameplay_panel := PanelContainer.new()
-	gameplay_panel.position = Vector2(735.0, 35.0)
-	gameplay_panel.custom_minimum_size = Vector2(525.0, 665.0)
-	_world_panel.add_child(gameplay_panel)
-	var gameplay := VBoxContainer.new()
-	gameplay_panel.add_child(gameplay)
-	_add_title(gameplay, "INVENTARIO · 16 SLOTS AUTORITATIVOS")
+	_inventory_window = _hud_window("InventoryWindow", Vector2(860.0, 60.0), Vector2(340.0, 0.0))
+	var inventory_box := _window_content(_inventory_window)
+	_add_title(inventory_box, "INVENTARIO · 16 SLOTS")
 	var inventory_scroll := ScrollContainer.new()
-	inventory_scroll.custom_minimum_size = Vector2(490.0, 175.0)
-	gameplay.add_child(inventory_scroll)
+	inventory_scroll.custom_minimum_size = Vector2(320.0, 260.0)
+	inventory_box.add_child(inventory_scroll)
 	_inventory_rows = VBoxContainer.new()
 	_inventory_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	inventory_scroll.add_child(_inventory_rows)
-	_add_title(gameplay, "EQUIPO")
-	_equipment_rows = VBoxContainer.new()
-	gameplay.add_child(_equipment_rows)
-	_add_title(gameplay, "TIENDA GENERAL · SELECCIONA NPC 9003")
+
+	_shop_window = _hud_window("ShopWindow", Vector2(470.0, 140.0), Vector2(360.0, 0.0))
+	var shop_box := _window_content(_shop_window)
+	_add_title(shop_box, "TIENDA GENERAL")
 	_shop_label = Label.new()
 	_shop_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	gameplay.add_child(_shop_label)
+	shop_box.add_child(_shop_label)
 	var buy_row := HBoxContainer.new()
-	gameplay.add_child(buy_row)
+	shop_box.add_child(buy_row)
 	_buy_potion_button = Button.new()
 	_buy_potion_button.text = "Poción 27001 · 32 yang"
 	_buy_potion_button.pressed.connect(
@@ -746,21 +996,64 @@ func _build_world_hud() -> void:
 		_emit_shop_buy.bind(GameplayCatalog.ITEM_SWORD_PLUS_0)
 	)
 	buy_row.add_child(_buy_sword_button)
-	_add_title(gameplay, "MISIÓN · ENCUENTRA AL GUARDIÁN 20354")
-	_quest_label = Label.new()
-	_quest_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	gameplay.add_child(_quest_label)
-	_quest_button = Button.new()
-	_quest_button.text = "Interactuar con guardián seleccionado"
-	_quest_button.pressed.connect(_on_quest_pressed)
-	gameplay.add_child(_quest_button)
-	_add_title(gameplay, "VIAJE ENTRE CIUDADES")
+
+	_system_window = _hud_window("SystemWindow", Vector2(470.0, 420.0), Vector2(360.0, 0.0))
+	var system_box := _window_content(_system_window)
+	_add_title(system_box, "VIAJE ENTRE CIUDADES")
 	_travel_label = Label.new()
 	_travel_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	gameplay.add_child(_travel_label)
+	system_box.add_child(_travel_label)
 	_travel_button = Button.new()
 	_travel_button.pressed.connect(_on_travel_pressed)
-	gameplay.add_child(_travel_button)
+	system_box.add_child(_travel_button)
+
+
+func _hud_window(
+	window_name: String, window_position: Vector2, minimum_size: Vector2
+) -> PanelContainer:
+	var window := PanelContainer.new()
+	window.name = window_name
+	window.position = window_position
+	window.custom_minimum_size = minimum_size
+	window.visible = false
+	_world_panel.add_child(window)
+	return window
+
+
+func _window_content(window: PanelContainer) -> VBoxContainer:
+	var content := VBoxContainer.new()
+	window.add_child(content)
+	return content
+
+
+func _on_chat_toggle_pressed() -> void:
+	_chat_input_row.visible = not _chat_input_row.visible
+	if _chat_input_row.visible:
+		_chat_input.grab_focus()
+
+
+func _on_character_window_pressed() -> void:
+	_character_window.visible = not _character_window.visible
+
+
+func _on_inventory_window_pressed() -> void:
+	_inventory_window.visible = not _inventory_window.visible
+
+
+func _on_system_window_pressed() -> void:
+	_system_window.visible = not _system_window.visible
+
+
+func _on_minimap_close_pressed() -> void:
+	for widget: Control in _minimap_widgets:
+		widget.visible = false
+	_minimap_open_button.visible = true
+
+
+func _on_minimap_open_pressed() -> void:
+	for widget: Control in _minimap_widgets:
+		widget.visible = true
+	_minimap_open_button.visible = false
 
 
 func _render_characters(characters: Array) -> void:
@@ -961,11 +1254,16 @@ func _empire_name(kingdom: int) -> String:
 
 func _render_world(state: RefCounted) -> void:
 	_hp_label.text = "HP %d / %d · Nivel %d" % [state.hp, state.max_hp, state.level]
-	_map_label.text = "Mapa %d · Reino %d · source (%d, %d) · tick %d" % [
+	_map_label.text = "Mapa %d · Reino %d · (%d, %d) · tick %d" % [
 		state.active_map_id, state.empire_id, state.position_x, state.position_y,
 		state.last_gameplay_server_tick,
 	]
 	_gold_label.text = "Yang: %d" % state.gold
+	if _hp_gauge != null:
+		_hp_gauge.max_value = maxf(1.0, float(state.max_hp))
+		_hp_gauge.value = clampf(float(state.hp), 0.0, float(_hp_gauge.max_value))
+	if _minimap_radar != null:
+		_minimap_radar.call("render", state)
 	if state.is_dead:
 		_death_label.text = "HAS MUERTO · respawn autoritativo en ~%d ticks" % maxi(
 			0, state.respawn_at_tick - state.last_gameplay_server_tick
@@ -1055,6 +1353,10 @@ func _render_world(state: RefCounted) -> void:
 	)
 	_buy_potion_button.disabled = not shop_selected or state.is_dead
 	_buy_sword_button.disabled = not shop_selected or state.is_dead
+	if _shop_window != null:
+		# Como en el cliente real, la tienda se abre al seleccionar el NPC y se
+		# cierra al perder la selección.
+		_shop_window.visible = shop_selected
 
 	var quest_stage := int(state.quest_flags.get("main_quest_lv1.stage", 0))
 	var wild_dogs := int(state.quest_flags.get("main_quest_lv1.wild_dogs", 0))
