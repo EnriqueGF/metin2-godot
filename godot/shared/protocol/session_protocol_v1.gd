@@ -5,7 +5,8 @@ extends RefCounted
 ## Only JSON primitives cross the ENet trust boundary. Every packet has an
 ## exact field set, explicit version, bounded byte length and bounded values.
 
-const GameplayProtocolV1 = preload("res://shared/protocol/protocol_v1.gd")
+const MovementProtocolV1 = preload("res://shared/protocol/protocol_v1.gd")
+const DiscreteGameplayProtocolV1 = preload("res://shared/gameplay/gameplay_protocol_v1.gd")
 
 const VERSION := 1
 
@@ -17,11 +18,13 @@ const CHARACTER_CREATE_REQUEST := "character_create_request"
 const CHARACTER_CREATE_RESPONSE := "character_create_response"
 const CHARACTER_SELECT_REQUEST := "character_select_request"
 const CHARACTER_SELECT_RESPONSE := "character_select_response"
+const CHAT_SEND := "chat_send"
+const CHAT_EVENT := "chat_event"
 const COMMAND_ERROR := "command_error"
 
 const MAX_CLIENT_PACKET_BYTES := 2_048
-const MAX_SERVER_PACKET_BYTES := GameplayProtocolV1.MAX_SNAPSHOT_PACKET_BYTES
-const MAX_REQUEST_ID := GameplayProtocolV1.MAX_SEQUENCE
+const MAX_SERVER_PACKET_BYTES := MovementProtocolV1.MAX_SNAPSHOT_PACKET_BYTES
+const MAX_REQUEST_ID := MovementProtocolV1.MAX_SEQUENCE
 const MAX_USERNAME_BYTES := 32
 const MIN_USERNAME_BYTES := 3
 const MAX_PASSWORD_BYTES := 128
@@ -30,6 +33,8 @@ const MAX_DISPLAY_NAME_BYTES := 24
 const MIN_DISPLAY_NAME_BYTES := 2
 const MAX_CODE_BYTES := 64
 const MAX_CHARACTERS_PER_ACCOUNT := 4
+const MAX_CHAT_CHARACTERS := 240
+const MAX_CHAT_MESSAGE_BYTES := 960
 
 const ARCHETYPE_WARRIOR := "warrior"
 const SUPPORTED_ARCHETYPES := [ARCHETYPE_WARRIOR]
@@ -51,6 +56,7 @@ const CREATE_REQUEST_FIELDS := [
 const SELECT_REQUEST_FIELDS := [
 	"protocol_version", "type", "request_id", "session_id", "character_id",
 ]
+const CHAT_SEND_FIELDS := ["protocol_version", "type", "request_id", "session_id", "message"]
 const LOGIN_RESPONSE_FIELDS := [
 	"protocol_version", "type", "request_id", "ok", "code", "session_id", "account_id",
 ]
@@ -62,7 +68,11 @@ const CREATE_RESPONSE_FIELDS := [
 ]
 const SELECT_RESPONSE_FIELDS := [
 	"protocol_version", "type", "request_id", "ok", "code", "entity_id", "character_id",
-	"map_id", "position_x", "position_y", "next_input_sequence", "reconnected",
+	"map_id", "position_x", "position_y", "next_input_sequence", "next_gameplay_sequence",
+	"reconnected", "gameplay_state",
+]
+const CHAT_EVENT_FIELDS := [
+	"protocol_version", "type", "request_id", "sender_character_id", "sender_name", "map_id", "message",
 ]
 const ERROR_RESPONSE_FIELDS := ["protocol_version", "type", "request_id", "ok", "code"]
 const CHARACTER_FIELDS := ["character_id", "display_name", "archetype", "kingdom"]
@@ -119,6 +129,16 @@ static func make_character_select_request(
 	}
 
 
+static func make_chat_send(request_id: int, session_id: String, message: String) -> Dictionary:
+	return {
+		"protocol_version": VERSION,
+		"type": CHAT_SEND,
+		"request_id": request_id,
+		"session_id": session_id,
+		"message": message,
+	}
+
+
 static func decode_client_packet(payload: PackedByteArray) -> Dictionary:
 	if payload.size() > MAX_CLIENT_PACKET_BYTES:
 		return _failure(CODE_PACKET_TOO_LARGE)
@@ -128,10 +148,14 @@ static func decode_client_packet(payload: PackedByteArray) -> Dictionary:
 	var packet: Dictionary = parsed.value
 	if not packet.has("type") or typeof(packet.type) != TYPE_STRING:
 		return _failure(CODE_INVALID_FIELDS)
-	if packet.type == GameplayProtocolV1.MOVE_INTENT:
-		if payload.size() > GameplayProtocolV1.MAX_CLIENT_PACKET_BYTES:
+	if packet.type == MovementProtocolV1.MOVE_INTENT:
+		if payload.size() > MovementProtocolV1.MAX_CLIENT_PACKET_BYTES:
 			return _failure(CODE_PACKET_TOO_LARGE)
-		return GameplayProtocolV1.validate_move_intent(packet)
+		return MovementProtocolV1.validate_move_intent(packet)
+	if DiscreteGameplayProtocolV1.FIELDS_BY_TYPE.has(packet.type):
+		if payload.size() > DiscreteGameplayProtocolV1.MAX_PACKET_BYTES:
+			return _failure(CODE_PACKET_TOO_LARGE)
+		return DiscreteGameplayProtocolV1.validate_command(packet)
 	return validate_client_packet(packet)
 
 
@@ -153,8 +177,12 @@ static func validate_client_packet(packet: Variant) -> Dictionary:
 			return _validate_create_request(packet)
 		CHARACTER_SELECT_REQUEST:
 			return _validate_select_request(packet)
-		GameplayProtocolV1.MOVE_INTENT:
-			return GameplayProtocolV1.validate_move_intent(packet)
+		CHAT_SEND:
+			return _validate_chat_send(packet)
+		MovementProtocolV1.MOVE_INTENT:
+			return MovementProtocolV1.validate_move_intent(packet)
+		DiscreteGameplayProtocolV1.SELECT_TARGET, DiscreteGameplayProtocolV1.ATTACK, DiscreteGameplayProtocolV1.PICKUP_DROP, DiscreteGameplayProtocolV1.USE_ITEM, DiscreteGameplayProtocolV1.EQUIP_ITEM, DiscreteGameplayProtocolV1.UNEQUIP_ITEM, DiscreteGameplayProtocolV1.SHOP_BUY, DiscreteGameplayProtocolV1.QUEST_INTERACT, DiscreteGameplayProtocolV1.TRAVEL:
+			return DiscreteGameplayProtocolV1.validate_command(packet)
 		_:
 			return _failure(CODE_UNSUPPORTED_TYPE)
 
@@ -177,10 +205,16 @@ static func validate_server_packet(packet: Variant) -> Dictionary:
 			return _validate_create_response(packet)
 		CHARACTER_SELECT_RESPONSE:
 			return _validate_select_response(packet)
+		CHAT_EVENT:
+			return _validate_chat_event(packet)
 		COMMAND_ERROR:
 			return _validate_error_response(packet)
-		GameplayProtocolV1.WORLD_SNAPSHOT:
-			return GameplayProtocolV1.validate_snapshot(packet)
+		MovementProtocolV1.WORLD_SNAPSHOT:
+			return MovementProtocolV1.validate_snapshot(packet)
+		DiscreteGameplayProtocolV1.GAMEPLAY_COMMAND_RESPONSE:
+			return DiscreteGameplayProtocolV1.validate_command_response(packet)
+		DiscreteGameplayProtocolV1.GAMEPLAY_SNAPSHOT:
+			return DiscreteGameplayProtocolV1.validate_gameplay_snapshot(packet)
 		_:
 			return _failure(CODE_UNSUPPORTED_TYPE)
 
@@ -199,8 +233,10 @@ static func encode_client_packet(packet: Dictionary) -> Dictionary:
 	if not validation.ok:
 		return validation
 	var byte_limit := (
-		GameplayProtocolV1.MAX_CLIENT_PACKET_BYTES
-		if packet.type == GameplayProtocolV1.MOVE_INTENT
+		MovementProtocolV1.MAX_CLIENT_PACKET_BYTES
+		if packet.type == MovementProtocolV1.MOVE_INTENT
+		else DiscreteGameplayProtocolV1.MAX_PACKET_BYTES
+		if DiscreteGameplayProtocolV1.FIELDS_BY_TYPE.has(packet.type)
 		else MAX_CLIENT_PACKET_BYTES
 	)
 	return _encode(validation.value, byte_limit)
@@ -281,7 +317,27 @@ static func make_select_response(
 		"position_x": int(selection.get("position_x", 0)),
 		"position_y": int(selection.get("position_y", 0)),
 		"next_input_sequence": int(selection.get("next_input_sequence", 0)),
+		"next_gameplay_sequence": int(selection.get("next_gameplay_sequence", 0)),
 		"reconnected": bool(selection.get("reconnected", false)),
+		"gameplay_state": selection.get("gameplay_state", {}).duplicate(true),
+	}
+
+
+static func make_chat_event(
+	request_id: int,
+	sender_character_id: int,
+	sender_name: String,
+	map_id: int,
+	message: String
+) -> Dictionary:
+	return {
+		"protocol_version": VERSION,
+		"type": CHAT_EVENT,
+		"request_id": request_id,
+		"sender_character_id": sender_character_id,
+		"sender_name": sender_name,
+		"map_id": map_id,
+		"message": message,
 	}
 
 
@@ -298,7 +354,7 @@ static func make_command_error(request_id: int, code: String) -> Dictionary:
 static func validate_character_summary(value: Variant) -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY or not _has_exact_fields(value, CHARACTER_FIELDS):
 		return _failure(CODE_INVALID_FIELDS)
-	if not _is_integer_in_range(value.character_id, 1, GameplayProtocolV1.MAX_SEQUENCE):
+	if not _is_integer_in_range(value.character_id, 1, MovementProtocolV1.MAX_SEQUENCE):
 		return _failure(CODE_INVALID_FIELDS)
 	if not is_valid_display_name(value.display_name):
 		return _failure(CODE_INVALID_FIELDS)
@@ -356,6 +412,24 @@ static func is_valid_display_name(value: Variant) -> bool:
 	return true
 
 
+static func is_valid_chat_message(value: Variant) -> bool:
+	if typeof(value) != TYPE_STRING:
+		return false
+	var message: String = value
+	var byte_size := message.to_utf8_buffer().size()
+	if (
+		message.is_empty() or message.length() > MAX_CHAT_CHARACTERS
+		or byte_size < 1 or byte_size > MAX_CHAT_MESSAGE_BYTES
+		or message.strip_edges().is_empty()
+	):
+		return false
+	for index in range(message.length()):
+		var codepoint := message.unicode_at(index)
+		if codepoint in [0, 10, 13] or codepoint < 32 or codepoint == 127:
+			return false
+	return true
+
+
 static func is_valid_code(value: Variant) -> bool:
 	if typeof(value) != TYPE_STRING:
 		return false
@@ -380,7 +454,7 @@ static func _validate_login_request(packet: Dictionary) -> Dictionary:
 static func _validate_list_request(packet: Dictionary) -> Dictionary:
 	if not _has_exact_fields(packet, LIST_REQUEST_FIELDS) or not _valid_request_header(packet, CHARACTER_LIST_REQUEST):
 		return _failure(CODE_INVALID_FIELDS)
-	if typeof(packet.session_id) != TYPE_STRING or not GameplayProtocolV1.is_valid_session_id(packet.session_id):
+	if typeof(packet.session_id) != TYPE_STRING or not MovementProtocolV1.is_valid_session_id(packet.session_id):
 		return _failure(CODE_INVALID_FIELDS)
 	return _success(packet.duplicate(true))
 
@@ -388,7 +462,7 @@ static func _validate_list_request(packet: Dictionary) -> Dictionary:
 static func _validate_create_request(packet: Dictionary) -> Dictionary:
 	if not _has_exact_fields(packet, CREATE_REQUEST_FIELDS) or not _valid_request_header(packet, CHARACTER_CREATE_REQUEST):
 		return _failure(CODE_INVALID_FIELDS)
-	if typeof(packet.session_id) != TYPE_STRING or not GameplayProtocolV1.is_valid_session_id(packet.session_id):
+	if typeof(packet.session_id) != TYPE_STRING or not MovementProtocolV1.is_valid_session_id(packet.session_id):
 		return _failure(CODE_INVALID_FIELDS)
 	if not is_valid_display_name(packet.display_name):
 		return _failure(CODE_INVALID_FIELDS)
@@ -404,22 +478,32 @@ static func _validate_create_request(packet: Dictionary) -> Dictionary:
 static func _validate_select_request(packet: Dictionary) -> Dictionary:
 	if not _has_exact_fields(packet, SELECT_REQUEST_FIELDS) or not _valid_request_header(packet, CHARACTER_SELECT_REQUEST):
 		return _failure(CODE_INVALID_FIELDS)
-	if typeof(packet.session_id) != TYPE_STRING or not GameplayProtocolV1.is_valid_session_id(packet.session_id):
+	if typeof(packet.session_id) != TYPE_STRING or not MovementProtocolV1.is_valid_session_id(packet.session_id):
 		return _failure(CODE_INVALID_FIELDS)
-	if not _is_integer_in_range(packet.character_id, 1, GameplayProtocolV1.MAX_SEQUENCE):
+	if not _is_integer_in_range(packet.character_id, 1, MovementProtocolV1.MAX_SEQUENCE):
 		return _failure(CODE_INVALID_FIELDS)
 	var normalized := packet.duplicate(true)
 	normalized.character_id = int(packet.character_id)
 	return _success(normalized)
 
 
+static func _validate_chat_send(packet: Dictionary) -> Dictionary:
+	if not _has_exact_fields(packet, CHAT_SEND_FIELDS) or not _valid_request_header(packet, CHAT_SEND):
+		return _failure(CODE_INVALID_FIELDS)
+	if typeof(packet.session_id) != TYPE_STRING or not MovementProtocolV1.is_valid_session_id(packet.session_id):
+		return _failure(CODE_INVALID_FIELDS)
+	if not is_valid_chat_message(packet.message):
+		return _failure(CODE_INVALID_FIELDS)
+	return _success(packet.duplicate(true))
+
+
 static func _validate_login_response(packet: Dictionary) -> Dictionary:
 	if not _has_exact_fields(packet, LOGIN_RESPONSE_FIELDS) or not _valid_response_header(packet, LOGIN_RESPONSE):
 		return _failure(CODE_INVALID_FIELDS)
 	if packet.ok:
-		if not GameplayProtocolV1.is_valid_session_id(packet.session_id):
+		if not MovementProtocolV1.is_valid_session_id(packet.session_id):
 			return _failure(CODE_INVALID_FIELDS)
-		if not _is_integer_in_range(packet.account_id, 1, GameplayProtocolV1.MAX_SEQUENCE):
+		if not _is_integer_in_range(packet.account_id, 1, MovementProtocolV1.MAX_SEQUENCE):
 			return _failure(CODE_INVALID_FIELDS)
 	else:
 		if packet.session_id != "" or not _is_integer_in_range(packet.account_id, 0, 0):
@@ -465,20 +549,59 @@ static func _validate_select_response(packet: Dictionary) -> Dictionary:
 		return _failure(CODE_INVALID_FIELDS)
 	if packet.ok:
 		for field in ["entity_id", "character_id", "map_id", "next_input_sequence"]:
-			if not _is_integer_in_range(packet[field], 1, GameplayProtocolV1.MAX_SEQUENCE):
+			if not _is_integer_in_range(packet[field], 1, MovementProtocolV1.MAX_SEQUENCE):
 				return _failure(CODE_INVALID_FIELDS)
-		if int(packet.map_id) not in GameplayProtocolV1.CITY_MAP_IDS:
+		if not _is_integer_in_range(packet.next_gameplay_sequence, 0, MovementProtocolV1.MAX_SEQUENCE):
+			return _failure(CODE_INVALID_FIELDS)
+		if int(packet.map_id) not in MovementProtocolV1.CITY_MAP_IDS:
 			return _failure(CODE_INVALID_FIELDS)
 		for field in ["position_x", "position_y"]:
-			if not _is_integer_in_range(packet[field], -GameplayProtocolV1.MAX_COORDINATE, GameplayProtocolV1.MAX_COORDINATE):
+			if not _is_integer_in_range(packet[field], -MovementProtocolV1.MAX_COORDINATE, MovementProtocolV1.MAX_COORDINATE):
 				return _failure(CODE_INVALID_FIELDS)
+		var gameplay_result := DiscreteGameplayProtocolV1.validate_local_state(packet.gameplay_state)
+		if not gameplay_result.ok:
+			return gameplay_result
+		if (
+			gameplay_result.value.character_id != int(packet.character_id)
+			or gameplay_result.value.map_id != int(packet.map_id)
+			or gameplay_result.value.next_gameplay_sequence != int(packet.next_gameplay_sequence)
+		):
+			return _failure(CODE_INVALID_FIELDS)
+		var normalized := packet.duplicate(true)
+		normalized.gameplay_state = gameplay_result.value
+		return _success(normalized)
 	else:
-		for field in ["entity_id", "character_id", "map_id", "position_x", "position_y", "next_input_sequence"]:
+		for field in ["entity_id", "character_id", "map_id", "position_x", "position_y", "next_input_sequence", "next_gameplay_sequence"]:
 			if not _is_integer_in_range(packet[field], 0, 0):
 				return _failure(CODE_INVALID_FIELDS)
-		if packet.reconnected:
+		if packet.reconnected or typeof(packet.gameplay_state) != TYPE_DICTIONARY or not packet.gameplay_state.is_empty():
 			return _failure(CODE_INVALID_FIELDS)
 	return _success(packet.duplicate(true))
+
+
+static func _validate_chat_event(packet: Dictionary) -> Dictionary:
+	if typeof(packet) != TYPE_DICTIONARY or not _has_exact_fields(packet, CHAT_EVENT_FIELDS):
+		return _failure(CODE_INVALID_FIELDS)
+	if (
+		not _is_integer_in_range(packet.protocol_version, VERSION, VERSION)
+		or typeof(packet.type) != TYPE_STRING or packet.type != CHAT_EVENT
+		or not _is_integer_in_range(packet.request_id, 1, MAX_REQUEST_ID)
+		or not _is_integer_in_range(packet.sender_character_id, 1, MAX_REQUEST_ID)
+		or not is_valid_display_name(packet.sender_name)
+		or not _is_integer_in_range(packet.map_id, 1, MAX_REQUEST_ID)
+		or int(packet.map_id) not in MovementProtocolV1.CITY_MAP_IDS
+		or not is_valid_chat_message(packet.message)
+	):
+		return _failure(CODE_INVALID_FIELDS)
+	return _success({
+		"protocol_version": VERSION,
+		"type": CHAT_EVENT,
+		"request_id": int(packet.request_id),
+		"sender_character_id": int(packet.sender_character_id),
+		"sender_name": packet.sender_name,
+		"map_id": int(packet.map_id),
+		"message": packet.message,
+	})
 
 
 static func _validate_error_response(packet: Dictionary) -> Dictionary:

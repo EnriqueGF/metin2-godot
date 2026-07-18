@@ -138,7 +138,7 @@ func _test_account_repository_and_real_enet() -> void:
 	var alpha_created := await _wait_for_packet(alpha, SessionProtocolV1.CHARACTER_CREATE_RESPONSE)
 	_check(alpha_created.get("ok", false), "first Warrior is created")
 	_check_equal(alpha_created.character.archetype, "warrior", "created class is Warrior")
-	_check(beta.send_character_create("BetaHero", SessionProtocolV1.ARCHETYPE_WARRIOR, 2).ok, "second Warrior creation sends")
+	_check(beta.send_character_create("BetaHero", SessionProtocolV1.ARCHETYPE_WARRIOR, 1).ok, "second Warrior creation sends")
 	var beta_created := await _wait_for_packet(beta, SessionProtocolV1.CHARACTER_CREATE_RESPONSE)
 	_check(beta_created.get("ok", false), "second Warrior is created")
 	_check(alpha_created.character.character_id != beta_created.character.character_id, "characters receive distinct IDs")
@@ -160,7 +160,7 @@ func _test_account_repository_and_real_enet() -> void:
 	var beta_selected := await _wait_for_packet(beta, SessionProtocolV1.CHARACTER_SELECT_RESPONSE)
 	_check(beta_selected.get("ok", false), "second character enters authoritative world")
 	_check_equal(world.player_count(), 2, "authoritative world contains two players")
-	_check_equal(beta_selected.map_id, 21, "kingdom two character starts in its own City1")
+	_check_equal(beta_selected.map_id, 1, "same-kingdom test peer starts on the shared map")
 	var spoofed_move := GameplayProtocolV1.make_move_intent(
 		alpha_login.session_id, alpha_character_id, alpha.next_input_sequence, 1000, 0
 	)
