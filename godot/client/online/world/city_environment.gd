@@ -80,9 +80,16 @@ static func apply(
 	return true
 
 
-static func _sky_top_color(_data: Dictionary, fallback: Color) -> Color:
-	# El gradiente exacto del SkyBox (.msenv) queda como deuda auditada; el
-	# cénit se deriva del color de niebla hacia un azul más profundo.
+static func _sky_top_color(data: Dictionary, fallback: Color) -> Color:
+	# Cénit canónico: primera banda de List Gradient del SkyBox (.msenv).
+	var skybox: Dictionary = data.get("SkyBox", {})
+	var gradient: Variant = skybox.get("Gradient", [])
+	if typeof(gradient) == TYPE_ARRAY and gradient.size() >= 1:
+		var top_row: Variant = gradient[0]
+		if typeof(top_row) == TYPE_ARRAY and top_row.size() >= 3:
+			return Color(
+				float(top_row[0]), float(top_row[1]), float(top_row[2])
+			)
 	return Color(
 		clampf(fallback.r * 0.45, 0.0, 1.0),
 		clampf(fallback.g * 0.62, 0.0, 1.0),

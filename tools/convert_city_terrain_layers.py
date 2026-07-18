@@ -165,21 +165,34 @@ def parse_msenv(path: Path) -> dict[str, Any]:
             continue
         tokens.append((parts[0], parts[1:]))
 
-    stack: list[dict[str, Any]] = [{}]
+    stack: list[Any] = [{}]
     pending_group = ""
+    pending_is_list = False
     for keyword, values in tokens:
-        if keyword == "Group":
-            pending_group = values[0] if values else "Group"
+        if keyword in ("Group", "List"):
+            pending_group = values[0] if values else keyword
+            pending_is_list = keyword == "List"
             continue
         if keyword == "{":
-            new_scope: dict[str, Any] = {}
-            stack[-1][pending_group or "Group"] = new_scope
+            new_scope: Any = [] if pending_is_list else {}
+            if isinstance(stack[-1], dict):
+                stack[-1][pending_group or "Group"] = new_scope
             stack.append(new_scope)
             pending_group = ""
+            pending_is_list = False
             continue
         if keyword == "}":
             if len(stack) > 1:
                 stack.pop()
+            continue
+        if isinstance(stack[-1], list):
+            row: list[float] = []
+            try:
+                row = [float(keyword)] + [float(value) for value in values]
+            except ValueError:
+                row = []
+            if row:
+                stack[-1].append(row)
             continue
         numbers: list[float] = []
         for value in values:
