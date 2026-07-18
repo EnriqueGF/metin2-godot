@@ -1,0 +1,450 @@
+extends SceneTree
+
+const CityMapRules = preload("res://shared/domain/city_map_rules.gd")
+const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
+const GameplayCharacterState = preload("res://shared/gameplay/gameplay_character_state.gd")
+const GameplayProtocolV1 = preload("res://shared/gameplay/gameplay_protocol_v1.gd")
+const AuthoritativeGameplay = preload("res://server/gameplay/authoritative_gameplay.gd")
+
+var _checks := 0
+var _failures: Array[String] = []
+
+
+func _init() -> void:
+	_run_all()
+	if _failures.is_empty():
+		print("METIN2_GAMEPLAY_DOMAIN_TESTS_OK checks=%d" % _checks)
+		quit(0)
+		return
+	for failure in _failures:
+		push_error("GAMEPLAY_TEST_FAILURE: %s" % failure)
+	print("METIN2_GAMEPLAY_DOMAIN_TESTS_FAILED checks=%d failures=%d" % [_checks, _failures.size()])
+	quit(1)
+
+
+func _run_all() -> void:
+	_test_protocol_trust_boundary()
+	_test_character_state_bounds()
+	_test_attack_range_and_all_kingdom_travel()
+	_test_full_authoritative_traversal()
+
+
+func _test_protocol_trust_boundary() -> void:
+	var attack := GameplayProtocolV1.make_command(
+		GameplayProtocolV1.ATTACK,
+		1001,
+		1
+	)
+	var encoded := GameplayProtocolV1.encode_command(attack)
+	_check(encoded.ok, "valid attack command encodes")
+	var decoded := GameplayProtocolV1.decode_client_packet(encoded.value)
+	_check(decoded.ok, "encoded command crosses strict JSON boundary")
+	_check_equal(decoded.value.sequence, 1, "integral JSON sequence normalizes")
+
+	var with_unknown := attack.duplicate(true)
+	with_unknown["damage"] = 999999
+	_check_equal(
+		GameplayProtocolV1.validate_command(with_unknown).code,
+		GameplayProtocolV1.CODE_INVALID_FIELDS,
+		"client cannot smuggle damage into attack command"
+	)
+	var bad_slot := GameplayProtocolV1.make_command(
+		GameplayProtocolV1.USE_ITEM,
+		1001,
+		2,
+		{"inventory_slot": 16}
+	)
+	_check_equal(
+		GameplayProtocolV1.validate_command(bad_slot).code,
+		GameplayProtocolV1.CODE_INVALID_FIELDS,
+		"inventory slot is bounded at protocol boundary"
+	)
+	var bad_count := GameplayProtocolV1.make_command(
+		GameplayProtocolV1.SHOP_BUY,
+		1001,
+		2,
+		{"npc_entity_id": 1, "item_vnum": 10, "count": 201}
+	)
+	_check_equal(
+		GameplayProtocolV1.validate_command(bad_count).code,
+		GameplayProtocolV1.CODE_INVALID_FIELDS,
+		"shop count is bounded at protocol boundary"
+	)
+	var oversized := PackedByteArray()
+	oversized.resize(GameplayProtocolV1.MAX_PACKET_BYTES + 1)
+	oversized.fill(32)
+	_check_equal(
+		GameplayProtocolV1.decode_client_packet(oversized).code,
+		GameplayProtocolV1.CODE_PACKET_TOO_LARGE,
+		"oversized gameplay packet is rejected before JSON parsing"
+	)
+
+
+func _test_character_state_bounds() -> void:
+	var state = GameplayCharacterState.create_warrior(77, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(state != null, "Warrior class can be created")
+	_check_equal(state.class_id, GameplayCatalog.CLASS_WARRIOR, "minimum class is Warrior")
+	_check_equal(state.strength, 6, "Warrior strength comes from JobInitialPoints")
+	_check_equal(state.vitality, 4, "Warrior vitality comes from JobInitialPoints")
+	_check_equal(state.max_hp, 760, "Warrior HP derives from source base and vitality")
+	_check_equal(state.inventory.size(), GameplayCharacterState.INVENTORY_CAPACITY, "inventory has fixed capacity")
+	_check_equal(state.map_id, 1, "Shinsoo Warrior starts in City1")
+	_check_equal(state.position, CityMapRules.default_spawn(1), "Warrior starts at Town.txt spawn")
+
+	_check(state.add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 16).ok, "bounded inventory accepts exactly sixteen swords")
+	_check(not state.can_add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 1), "seventeenth non-stackable item does not fit")
+	_check_equal(
+		state.add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 1).code,
+		"INVENTORY_FULL",
+		"full inventory rejects mutation atomically"
+	)
+
+	var record: Dictionary = state.to_persisted_dict()
+	var round_trip := GameplayCharacterState.from_persisted_dict(record)
+	_check(round_trip.ok, "bounded inventory state round-trips through schema v1")
+	var unknown_field: Dictionary = record.duplicate(true)
+	unknown_field["admin"] = true
+	_check_equal(
+		GameplayCharacterState.from_persisted_dict(unknown_field).code,
+		"INVALID_GAMEPLAY_RECORD",
+		"unknown persisted fields are rejected"
+	)
+	var duplicate_instance: Dictionary = record.duplicate(true)
+	duplicate_instance.inventory[1].instance_id = duplicate_instance.inventory[0].instance_id
+	_check_equal(
+		GameplayCharacterState.from_persisted_dict(duplicate_instance).code,
+		"DUPLICATE_ITEM_INSTANCE",
+		"duplicate item identity cannot be restored"
+	)
+	var alive_with_zero_hp: Dictionary = record.duplicate(true)
+	alive_with_zero_hp.hp = 0
+	_check_equal(
+		GameplayCharacterState.from_persisted_dict(alive_with_zero_hp).code,
+		"INVALID_DEATH_STATE",
+		"alive persisted character cannot have zero HP"
+	)
+	var inconsistent_quest: Dictionary = record.duplicate(true)
+	inconsistent_quest.quest_flags["main_quest_lv1.wild_dogs"] = 1
+	_check_equal(
+		GameplayCharacterState.from_persisted_dict(inconsistent_quest).code,
+		"INCONSISTENT_QUEST_FLAGS",
+		"quest counters cannot advance without quest completion"
+	)
+
+
+func _test_attack_range_and_all_kingdom_travel() -> void:
+	var range_world := AuthoritativeGameplay.new()
+	var ranger = GameplayCharacterState.create_warrior(501, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(range_world.add_character(ranger).ok, "range-test Warrior joins")
+	var far_position: Vector2i = ranger.position + Vector2i(1000, 0)
+	_check(range_world.spawn_mob(501_101, GameplayCatalog.MOB_WILD_DOG, 1, far_position).ok, "far range-test mob spawns")
+	_check(range_world.process_command(_command(
+		GameplayProtocolV1.SELECT_TARGET,
+		ranger.character_id,
+		1,
+		{"target_entity_id": 501_101}
+	)).ok, "far mob remains selectable inside target range")
+	var hp_before: int = range_world.mobs[501_101].hp
+	var result := range_world.process_command(_command(
+		GameplayProtocolV1.ATTACK,
+		ranger.character_id,
+		2
+	))
+	_check_equal(result.code, "ATTACK_OUT_OF_RANGE", "melee attack outside range is rejected")
+	_check_equal(range_world.mobs[501_101].hp, hp_before, "out-of-range attack cannot mutate mob HP")
+
+	for empire_id in [
+		GameplayCatalog.EMPIRE_SHINSOO,
+		GameplayCatalog.EMPIRE_CHUNJO,
+		GameplayCatalog.EMPIRE_JINNO,
+	]:
+		var travel_world := AuthoritativeGameplay.new()
+		var traveler = GameplayCharacterState.create_warrior(600 + empire_id, empire_id)
+		var pair: Array = GameplayCatalog.MAP_PAIR_BY_EMPIRE[empire_id]
+		_check(travel_world.add_character(traveler).ok, "empire %d traveler joins" % empire_id)
+		result = travel_world.process_command(_command(
+			GameplayProtocolV1.TRAVEL,
+			traveler.character_id,
+			1,
+			{"destination_map_id": pair[1]}
+		))
+		_check(result.ok, "empire %d travels City1 to City2" % empire_id)
+		_check_equal(traveler.position, CityMapRules.default_spawn(pair[1]), "empire %d reaches City2 Town" % empire_id)
+		result = travel_world.process_command(_command(
+			GameplayProtocolV1.TRAVEL,
+			traveler.character_id,
+			2,
+			{"destination_map_id": pair[0]}
+		))
+		_check(result.ok, "empire %d travels City2 to City1" % empire_id)
+		_check_equal(traveler.position, CityMapRules.default_spawn(pair[0]), "empire %d returns to City1 Town" % empire_id)
+
+
+func _test_full_authoritative_traversal() -> void:
+	var world := AuthoritativeGameplay.new()
+	var hero = GameplayCharacterState.create_warrior(1001, GameplayCatalog.EMPIRE_SHINSOO)
+	var observer = GameplayCharacterState.create_warrior(1002, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world.add_character(hero).ok, "hero joins gameplay domain")
+	_check(world.add_character(observer).ok, "second player joins gameplay domain")
+	var town: Vector2i = hero.position
+	var guard_position: Vector2i = town + Vector2i(50, 0)
+	var shop_position: Vector2i = town + Vector2i(80, 0)
+	var mob_position: Vector2i = town + Vector2i(100, 0)
+	_check(world.spawn_npc(20_354_001, GameplayCatalog.NPC_CITY_GUARD, 1, guard_position).ok, "original City Guard NPC spawns")
+	_check(world.spawn_npc(9_003_001, GameplayCatalog.NPC_GENERAL_STORE, 1, shop_position).ok, "original General Store NPC spawns")
+	_check(world.spawn_mob(101_001, GameplayCatalog.MOB_WILD_DOG, 1, mob_position).ok, "original Wild Dog mob spawns")
+
+	var sequence := 1
+	var result := world.process_command(_command(
+		GameplayProtocolV1.QUEST_INTERACT,
+		hero.character_id,
+		sequence,
+		{"npc_entity_id": 20_354_001}
+	))
+	sequence += 1
+	_check(result.ok, "talking to City Guard starts intro quest")
+	_check_equal(hero.quest_flags["main_quest_lv1.stage"], 1, "intro quest stage is real state")
+
+	result = world.process_command(_command(
+		GameplayProtocolV1.SELECT_TARGET,
+		hero.character_id,
+		sequence,
+		{"target_entity_id": 101_001}
+	))
+	sequence += 1
+	_check(result.ok, "player selects authoritative mob target")
+
+	var first_attack := _command(GameplayProtocolV1.ATTACK, hero.character_id, sequence)
+	result = world.process_command(first_attack)
+	_check(result.ok, "in-range attack damages selected target")
+	var hp_after_first_attack: int = world.mobs[101_001].hp
+	_check(hp_after_first_attack < GameplayCatalog.WILD_DOG_MAX_HP, "mob HP mutates on server")
+	var replay := world.process_command(first_attack)
+	_check_equal(replay.code, "REPLAY_REJECTED", "identical attack replay is rejected")
+	_check_equal(world.mobs[101_001].hp, hp_after_first_attack, "replayed attack cannot apply damage twice")
+	sequence += 1
+
+	result = world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence + 1))
+	_check_equal(result.code, "OUT_OF_ORDER_SEQUENCE", "sequence gap is rejected")
+	result = world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence))
+	_check_equal(result.code, "ATTACK_COOLDOWN", "attack cooldown is authoritative")
+	sequence += 1
+
+	var last_drop_id := 0
+	var combat_safety := 0
+	while world.mobs[101_001].alive and combat_safety < 20:
+		world.advance_ticks(GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS)
+		result = world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence))
+		sequence += 1
+		combat_safety += 1
+		if result.ok and result.data.killed:
+			last_drop_id = result.data.drop_entity_id
+	_check(not world.mobs[101_001].alive, "combat reaches authoritative mob death")
+	_check(combat_safety < 20, "combat terminates within deterministic bound")
+	_check(last_drop_id > 0, "mob death creates a unique drop id")
+	_check_equal(world.drops.size(), 1, "one mob death creates exactly one active drop")
+	_check_equal(world.drops[last_drop_id].vnum, GameplayCatalog.ITEM_RED_POTION_SMALL, "Wild Dog Alpha drop is original red potion vnum")
+	_check(hero.hp < hero.max_hp, "mob AI attacked hero during combat ticks")
+	_check_equal(hero.quest_flags["main_quest_lv1.stage"], 2, "Wild Dog kill advances intro quest")
+	_check(hero.quest_flags["main_quest_lv1.completed"], "intro quest completes with persisted flag")
+	_check_equal(hero.quest_flags["main_quest_lv1.wild_dogs"], 1, "quest kill counter is bounded")
+
+	result = world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence))
+	sequence += 1
+	_check_equal(result.code, "TARGET_NOT_ALIVE", "dead target cannot be killed twice")
+	_check_equal(world.drops.size(), 1, "post-death attack cannot duplicate drop")
+	_check(world.set_character_position_from_movement(
+		hero.character_id,
+		1,
+		town + Vector2i(1000, 0)
+	).ok, "trusted movement seam relocates hero inside map")
+	result = world.process_command(_command(
+		GameplayProtocolV1.PICKUP_DROP,
+		hero.character_id,
+		sequence,
+		{"drop_entity_id": last_drop_id}
+	))
+	sequence += 1
+	_check_equal(result.code, "PICKUP_OUT_OF_RANGE", "owner still cannot pick drop outside interaction range")
+	_check(world.drops.has(last_drop_id), "out-of-range pickup leaves drop intact")
+	_check(world.set_character_position_from_movement(hero.character_id, 1, town).ok, "trusted movement seam returns hero to Town")
+
+	var observer_pickup := _command(
+		GameplayProtocolV1.PICKUP_DROP,
+		observer.character_id,
+		1,
+		{"drop_entity_id": last_drop_id}
+	)
+	result = world.process_command(observer_pickup)
+	_check_equal(result.code, "DROP_NOT_OWNED", "drop ownership excludes second player before expiry")
+	_check(world.drops.has(last_drop_id), "failed foreign pickup leaves drop intact")
+
+	var pickup := _command(
+		GameplayProtocolV1.PICKUP_DROP,
+		hero.character_id,
+		sequence,
+		{"drop_entity_id": last_drop_id}
+	)
+	result = world.process_command(pickup)
+	_check(result.ok, "owner picks drop up in range")
+	var potion_slot: int = result.data.inventory_slot
+	_check_equal(hero.count_item(GameplayCatalog.ITEM_RED_POTION_SMALL), 1, "pickup materializes inventory item")
+	_check(not world.drops.has(last_drop_id), "picked drop leaves active world")
+	var duplicate_pickup := world.process_command(pickup)
+	_check_equal(duplicate_pickup.code, "REPLAY_REJECTED", "pickup packet replay is rejected")
+	sequence += 1
+	result = world.process_command(_command(
+		GameplayProtocolV1.PICKUP_DROP,
+		hero.character_id,
+		sequence,
+		{"drop_entity_id": last_drop_id}
+	))
+	sequence += 1
+	_check_equal(result.code, "DROP_ALREADY_CONSUMED", "new command cannot consume picked drop again")
+	_check_equal(hero.count_item(GameplayCatalog.ITEM_RED_POTION_SMALL), 1, "duplicate pickup cannot duplicate inventory")
+
+	var hp_before_potion: int = hero.hp
+	var use_potion := _command(
+		GameplayProtocolV1.USE_ITEM,
+		hero.character_id,
+		sequence,
+		{"inventory_slot": potion_slot}
+	)
+	result = world.process_command(use_potion)
+	_check(result.ok, "picked potion can be used")
+	_check(hero.hp > hp_before_potion, "potion heals real HP")
+	_check_equal(hero.count_item(GameplayCatalog.ITEM_RED_POTION_SMALL), 0, "use consumes exactly one potion")
+	_check_equal(world.process_command(use_potion).code, "REPLAY_REJECTED", "use replay cannot heal twice")
+	sequence += 1
+
+	var gold_before_shop: int = hero.gold
+	result = world.process_command(_command(
+		GameplayProtocolV1.SHOP_BUY,
+		hero.character_id,
+		sequence,
+		{
+			"npc_entity_id": 9_003_001,
+			"item_vnum": GameplayCatalog.ITEM_SWORD_PLUS_0,
+			"count": 1,
+		}
+	))
+	sequence += 1
+	_check(result.ok, "General Store purchase succeeds in interaction range")
+	_check_equal(hero.gold, gold_before_shop - GameplayCatalog.ALPHA_PLACEHOLDER_SWORD_SHOP_PRICE, "shop deducts gold once")
+	var sword_slot: int = result.data.inventory_slot
+	_check_equal(hero.item_at(sword_slot).vnum, GameplayCatalog.ITEM_SWORD_PLUS_0, "shop creates requested original sword vnum")
+
+	result = world.process_command(_command(
+		GameplayProtocolV1.EQUIP_ITEM,
+		hero.character_id,
+		sequence,
+		{"inventory_slot": sword_slot}
+	))
+	sequence += 1
+	_check(result.ok, "sword equips from bounded inventory")
+	_check_equal(hero.equipment.weapon.vnum, GameplayCatalog.ITEM_SWORD_PLUS_0, "weapon slot holds equipped sword")
+	_check(hero.item_at(sword_slot) == null, "equipping removes inventory instance")
+
+	result = world.process_command(_command(
+		GameplayProtocolV1.UNEQUIP_ITEM,
+		hero.character_id,
+		sequence,
+		{"equipment_slot": GameplayCatalog.EQUIPMENT_WEAPON}
+	))
+	sequence += 1
+	_check(result.ok, "equipped sword can be unequipped")
+	sword_slot = result.data.inventory_slot
+	_check(hero.equipment.weapon == null, "unequip clears equipment slot")
+	result = world.process_command(_command(
+		GameplayProtocolV1.EQUIP_ITEM,
+		hero.character_id,
+		sequence,
+		{"inventory_slot": sword_slot}
+	))
+	sequence += 1
+	_check(result.ok, "same unique sword can be equipped again")
+
+	result = world.process_command(_command(
+		GameplayProtocolV1.TRAVEL,
+		hero.character_id,
+		sequence,
+		{"destination_map_id": 3}
+	))
+	sequence += 1
+	_check(result.ok, "Shinsoo player travels City1 to City2")
+	_check_equal(hero.map_id, 3, "travel changes authoritative map")
+	_check_equal(hero.position, CityMapRules.default_spawn(3), "travel lands at City2 Town spawn")
+	result = world.process_command(_command(
+		GameplayProtocolV1.TRAVEL,
+		hero.character_id,
+		sequence,
+		{"destination_map_id": 21}
+	))
+	sequence += 1
+	_check_equal(result.code, "TRAVEL_NOT_ALLOWED", "travel cannot cross kingdom pairing")
+	result = world.process_command(_command(
+		GameplayProtocolV1.TRAVEL,
+		hero.character_id,
+		sequence,
+		{"destination_map_id": 1}
+	))
+	sequence += 1
+	_check(result.ok, "Shinsoo player travels City2 back to City1")
+	_check_equal(hero.position, CityMapRules.default_spawn(1), "return travel lands at City1 Town spawn")
+
+	var record: Dictionary = world.character_persisted_dict(hero.character_id)
+	var restored := GameplayCharacterState.from_persisted_dict(record)
+	_check(restored.ok, "complete gameplay state serializes under schema v1")
+	_check(restored.value.quest_flags["main_quest_lv1.completed"], "quest completion survives persistence round-trip")
+	_check_equal(restored.value.equipment.weapon.vnum, GameplayCatalog.ITEM_SWORD_PLUS_0, "equipment survives persistence round-trip")
+	_check_equal(restored.value.gold, hero.gold, "shop gold survives persistence round-trip")
+	_check_equal(restored.value.last_gameplay_sequence, sequence - 1, "replay watermark survives persistence round-trip")
+
+	var ticks_until_mob_respawn := maxi(
+		0,
+		int(world.mobs[101_001].respawn_at_tick) - world.tick
+	)
+	world.advance_ticks(ticks_until_mob_respawn)
+	_check(world.mobs[101_001].alive, "dead mob respawns on deterministic tick")
+	_check_equal(world.mobs[101_001].hp, GameplayCatalog.WILD_DOG_MAX_HP, "respawn restores mob HP")
+	_check_equal(world.mobs[101_001].position, mob_position, "respawn restores mob spawn position")
+
+	var death_safety := 0
+	while not hero.is_dead and death_safety < 1000:
+		world.advance_ticks(1)
+		death_safety += 1
+	_check(hero.is_dead, "mob aggro AI can kill player through real tick damage")
+	_check(death_safety < 1000, "player death occurs within deterministic bound")
+	_check_equal(hero.hp, 0, "player death clamps HP to zero")
+	var respawn_tick: int = hero.respawn_at_tick
+	world.advance_ticks(maxi(0, respawn_tick - world.tick))
+	_check(not hero.is_dead, "player automatically respawns after death delay")
+	_check(hero.hp > 0, "respawn restores positive HP")
+	_check_equal(hero.map_id, 1, "respawn keeps current kingdom city")
+	_check_equal(hero.position, CityMapRules.default_spawn(1), "player respawns at Town position")
+	_check(_event_seen(world.events, "mob_attack"), "event log proves mob AI attacks")
+	_check(_event_seen(world.events, "player_died"), "event log proves player death")
+	_check(_event_seen(world.events, "player_respawned"), "event log proves player respawn")
+
+
+func _command(type_name: String, character_id: int, sequence: int, fields: Dictionary = {}) -> Dictionary:
+	return GameplayProtocolV1.make_command(type_name, character_id, sequence, fields)
+
+
+func _event_seen(events: Array[Dictionary], type_name: String) -> bool:
+	for event in events:
+		if event.type == type_name:
+			return true
+	return false
+
+
+func _check(condition: bool, label: String) -> void:
+	_checks += 1
+	if not condition:
+		_failures.append(label)
+
+
+func _check_equal(actual: Variant, expected: Variant, label: String) -> void:
+	_checks += 1
+	if actual != expected:
+		_failures.append("%s (actual=%s expected=%s)" % [label, actual, expected])
