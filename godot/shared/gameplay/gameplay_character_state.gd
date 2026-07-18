@@ -220,9 +220,69 @@ func to_persisted_dict() -> Dictionary:
 	}
 
 
+func to_client_dict() -> Dictionary:
+	## Explicit JSON-safe private projection. Runtime-only RefCounted/Vector2i
+	## values never cross the transport boundary.
+	return {
+		"character_id": character_id,
+		"class_id": class_id,
+		"empire_id": empire_id,
+		"map_id": map_id,
+		"position_x": position.x,
+		"position_y": position.y,
+		"level": level,
+		"strength": strength,
+		"vitality": vitality,
+		"max_hp": max_hp,
+		"hp": hp,
+		"gold": gold,
+		"is_dead": is_dead,
+		"respawn_at_tick": respawn_at_tick,
+		"last_gameplay_sequence": last_gameplay_sequence,
+		"next_gameplay_sequence": (
+			last_gameplay_sequence + 1 if last_gameplay_sequence < MAX_INTEGER else 0
+		),
+		"next_attack_tick": next_attack_tick,
+		"inventory": inventory.duplicate(true),
+		"equipment": equipment.duplicate(true),
+		"quest_flags": quest_flags.duplicate(true),
+	}
+
+
+func normalize_in_place() -> Dictionary:
+	var result := from_persisted_dict(to_persisted_dict())
+	if not result.ok:
+		return result
+	var normalized = result.value
+	character_id = normalized.character_id
+	class_id = normalized.class_id
+	empire_id = normalized.empire_id
+	map_id = normalized.map_id
+	position = normalized.position
+	level = normalized.level
+	strength = normalized.strength
+	vitality = normalized.vitality
+	max_hp = normalized.max_hp
+	hp = normalized.hp
+	gold = normalized.gold
+	is_dead = normalized.is_dead
+	respawn_at_tick = normalized.respawn_at_tick
+	last_gameplay_sequence = normalized.last_gameplay_sequence
+	next_attack_tick = normalized.next_attack_tick
+	next_item_instance_id = normalized.next_item_instance_id
+	inventory = normalized.inventory
+	equipment = normalized.equipment
+	quest_flags = normalized.quest_flags
+	return _success(self)
+
+
 func can_add_item(vnum: int, count: int) -> bool:
+	return item_add_preflight(vnum, count).ok
+
+
+func item_add_preflight(vnum: int, count: int) -> Dictionary:
 	if not GameplayCatalog.is_supported_item(vnum) or count < 1:
-		return false
+		return {"ok": false, "code": "INVALID_ITEM", "new_instances": 0}
 	var definition := GameplayCatalog.item(vnum)
 	var remaining := count
 	if definition.stackable:
@@ -230,18 +290,30 @@ func can_add_item(vnum: int, count: int) -> bool:
 			if entry != null and entry.vnum == vnum:
 				remaining -= int(definition.max_stack) - int(entry.count)
 				if remaining <= 0:
-					return true
+					return {"ok": true, "code": "OK", "new_instances": 0}
 	var free_slots := 0
 	for entry in inventory:
 		if entry == null:
 			free_slots += 1
 	var per_slot := int(definition.max_stack) if definition.stackable else 1
-	return free_slots * per_slot >= remaining
+	if free_slots * per_slot < remaining:
+		return {"ok": false, "code": "INVENTORY_FULL", "new_instances": 0}
+	var required_instances: int = ceili(float(remaining) / float(per_slot))
+	# `next_item_instance_id` itself is persisted and must remain in range after
+	# allocating the final ID, so MAX_INTEGER cannot be consumed as an item ID.
+	if required_instances > MAX_INTEGER - next_item_instance_id:
+		return {
+			"ok": false,
+			"code": "ITEM_INSTANCE_ID_EXHAUSTED",
+			"new_instances": required_instances,
+		}
+	return {"ok": true, "code": "OK", "new_instances": required_instances}
 
 
 func add_item(vnum: int, count: int) -> Dictionary:
-	if not can_add_item(vnum, count):
-		return {"ok": false, "code": "INVENTORY_FULL", "slot": -1}
+	var preflight := item_add_preflight(vnum, count)
+	if not preflight.ok:
+		return {"ok": false, "code": preflight.code, "slot": -1}
 	var definition := GameplayCatalog.item(vnum)
 	var remaining := count
 	var first_slot := -1
@@ -268,6 +340,18 @@ func add_item(vnum: int, count: int) -> Dictionary:
 		first_slot = empty_slot if first_slot < 0 else first_slot
 		remaining -= stack_count
 	return {"ok": true, "code": "OK", "slot": first_slot}
+
+
+func credit_gold(amount: int) -> Dictionary:
+	if amount < 0:
+		return {"ok": false, "code": "INVALID_GOLD_AMOUNT", "credited": 0}
+	var credited := mini(amount, MAX_INTEGER - gold)
+	gold += credited
+	return {
+		"ok": true,
+		"code": "OK" if credited == amount else "GOLD_CAPPED",
+		"credited": credited,
+	}
 
 
 func first_empty_slot() -> int:

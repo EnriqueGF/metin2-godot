@@ -11,6 +11,12 @@ const GameplayProtocolV1 = preload("res://shared/gameplay/gameplay_protocol_v1.g
 const MAX_ACTIVE_DROPS := 2048
 const MAX_CONSUMED_DROP_TOMBSTONES := 4096
 const MAX_EVENT_LOG := 512
+const MAX_DROP_ENTITY_ID := 99_999_999
+const COLLISION_LINE_SAMPLE_STEP_UNITS := 25
+const MAX_COLLISION_LINE_SAMPLES := 256
+# Alpha-only rule: travel is a server action available near the canonical Town
+# point, not a client-controlled teleport from anywhere in the map.
+const ALPHA_PLACEHOLDER_TRAVEL_TOWN_RADIUS := 1500
 
 var tick: int = 0
 var players: Dictionary = {}
@@ -20,15 +26,40 @@ var drops: Dictionary = {}
 var consumed_drop_ids: Dictionary = {}
 var selected_targets: Dictionary = {}
 var events: Array[Dictionary] = []
+var position_validator: Callable
+var town_spawns: Dictionary = {}
 
 var _next_drop_entity_id: int = 1_000_000
 var _consumed_drop_order: Array[int] = []
 
 
+func _init() -> void:
+	position_validator = Callable(CityMapRules, "contains")
+	for map_id in CityMapRules.MAPS:
+		town_spawns[map_id] = CityMapRules.default_spawn(map_id)
+
+
+func set_position_validator(validator: Callable) -> void:
+	position_validator = validator if validator.is_valid() else Callable(CityMapRules, "contains")
+
+
+func set_town_spawns(values: Dictionary) -> Dictionary:
+	var normalized: Dictionary = {}
+	for map_id in CityMapRules.MAPS:
+		if not values.has(map_id) or typeof(values[map_id]) != TYPE_VECTOR2I:
+			return _failure("INVALID_TOWN_SPAWNS")
+		var position: Vector2i = values[map_id]
+		if not CityMapRules.contains(map_id, position) or not position_validator.call(map_id, position):
+			return _failure("INVALID_TOWN_SPAWN")
+		normalized[map_id] = position
+	town_spawns = normalized
+	return _success({"maps": normalized.size()})
+
+
 func add_character(state) -> Dictionary:
-	if state == null or not state.has_method("to_persisted_dict"):
+	if state == null or typeof(state) != TYPE_OBJECT or state.get_script() != GameplayCharacterState:
 		return _failure("INVALID_CHARACTER_STATE")
-	var validation := GameplayCharacterState.from_persisted_dict(state.to_persisted_dict())
+	var validation: Dictionary = state.normalize_in_place()
 	if not validation.ok:
 		return _failure(validation.code)
 	if players.has(state.character_id):
@@ -56,6 +87,8 @@ func spawn_mob(entity_id: int, vnum: int, map_id: int, position: Vector2i) -> Di
 		return _failure("UNSUPPORTED_MOB")
 	if not CityMapRules.contains(map_id, position):
 		return _failure("INVALID_SPAWN_POSITION")
+	if not position_validator.call(map_id, position):
+		return _failure("SPAWN_POSITION_BLOCKED")
 	var definition := GameplayCatalog.mob(vnum)
 	mobs[entity_id] = {
 		"entity_id": entity_id,
@@ -99,10 +132,14 @@ func set_character_position_from_movement(
 	if not players.has(character_id):
 		return _failure("CHARACTER_NOT_FOUND")
 	var state = players[character_id]
+	if state.is_dead:
+		return _failure("PLAYER_DEAD")
 	if map_id != state.map_id:
 		return _failure("MOVEMENT_MAP_MISMATCH")
 	if not CityMapRules.contains(map_id, position):
 		return _failure("POSITION_OUTSIDE_MAP")
+	if not position_validator.call(map_id, position):
+		return _failure("POSITION_BLOCKED")
 	state.map_id = map_id
 	state.position = position
 	return _success({"map_id": map_id, "position": position})
@@ -163,6 +200,68 @@ func character_persisted_dict(character_id: int) -> Dictionary:
 	return players[character_id].to_persisted_dict()
 
 
+func build_view_for(character_id: int) -> Dictionary:
+	if not players.has(character_id):
+		return _failure("CHARACTER_NOT_FOUND")
+	var local = players[character_id]
+	var public_mobs: Array[Dictionary] = []
+	var mob_ids := mobs.keys()
+	mob_ids.sort()
+	for entity_id in mob_ids:
+		var mob: Dictionary = mobs[entity_id]
+		if int(mob.map_id) != local.map_id:
+			continue
+		public_mobs.append({
+			"entity_id": int(mob.entity_id),
+			"vnum": int(mob.vnum),
+			"position_x": int(mob.position.x),
+			"position_y": int(mob.position.y),
+			"hp": int(mob.hp),
+			"max_hp": int(mob.max_hp),
+			"alive": bool(mob.alive),
+		})
+	var public_npcs: Array[Dictionary] = []
+	var npc_ids := npcs.keys()
+	npc_ids.sort()
+	for entity_id in npc_ids:
+		var npc: Dictionary = npcs[entity_id]
+		if int(npc.map_id) != local.map_id:
+			continue
+		public_npcs.append({
+			"entity_id": int(npc.entity_id),
+			"vnum": int(npc.vnum),
+			"position_x": int(npc.position.x),
+			"position_y": int(npc.position.y),
+			"role": str(GameplayCatalog.npc(int(npc.vnum)).get("role", "")),
+		})
+	var public_drops: Array[Dictionary] = []
+	var drop_ids := drops.keys()
+	drop_ids.sort()
+	for entity_id in drop_ids:
+		var drop: Dictionary = drops[entity_id]
+		if int(drop.map_id) != local.map_id:
+			continue
+		public_drops.append({
+			"entity_id": int(drop.entity_id),
+			"vnum": int(drop.vnum),
+			"count": int(drop.count),
+			"position_x": int(drop.position.x),
+			"position_y": int(drop.position.y),
+			"pickup_allowed": (
+				tick >= int(drop.owner_until_tick)
+				or int(drop.owner_character_id) == character_id
+			),
+		})
+	return _success({
+		"tick": tick,
+		"map_id": local.map_id,
+		"local_state": local.to_client_dict(),
+		"mobs": public_mobs,
+		"npcs": public_npcs,
+		"drops": public_drops,
+	})
+
+
 func _select_target(state, command: Dictionary) -> Dictionary:
 	if state.is_dead:
 		return _failure("PLAYER_DEAD", command.sequence)
@@ -195,6 +294,8 @@ func _attack(state, command: Dictionary) -> Dictionary:
 		return _failure("TARGET_ON_OTHER_MAP", command.sequence)
 	if not _within_range(state.position, mob.position, GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_RANGE):
 		return _failure("ATTACK_OUT_OF_RANGE", command.sequence)
+	if not _segment_is_walkable(state.map_id, state.position, mob.position):
+		return _failure("ATTACK_BLOCKED", command.sequence)
 	if tick < state.next_attack_tick:
 		return _failure("ATTACK_COOLDOWN", command.sequence)
 
@@ -203,7 +304,10 @@ func _attack(state, command: Dictionary) -> Dictionary:
 	if weapon != null:
 		var item_definition := GameplayCatalog.item(int(weapon.vnum))
 		damage += int(item_definition.get("damage_min", 0))
-	state.next_attack_tick = tick + GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS
+	state.next_attack_tick = mini(
+		GameplayCharacterState.MAX_INTEGER,
+		tick + GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS
+	)
 	mob.hp = maxi(0, int(mob.hp) - damage)
 	mobs[target_id] = mob
 	_record_event("player_attack", {
@@ -241,8 +345,11 @@ func _pickup_drop(state, command: Dictionary) -> Dictionary:
 		return _failure("DROP_NOT_OWNED", command.sequence)
 	if not _within_range(state.position, drop.position, GameplayCatalog.ALPHA_PLACEHOLDER_INTERACTION_RANGE):
 		return _failure("PICKUP_OUT_OF_RANGE", command.sequence)
-	if not state.can_add_item(drop.vnum, drop.count):
-		return _failure("INVENTORY_FULL", command.sequence)
+	if not _segment_is_walkable(state.map_id, state.position, drop.position):
+		return _failure("PICKUP_BLOCKED", command.sequence)
+	var preflight: Dictionary = state.item_add_preflight(drop.vnum, drop.count)
+	if not preflight.ok:
+		return _failure(preflight.code, command.sequence)
 	var add_result: Dictionary = state.add_item(drop.vnum, drop.count)
 	if not add_result.ok:
 		return _failure(add_result.code, command.sequence)
@@ -348,14 +455,17 @@ func _shop_buy(state, command: Dictionary) -> Dictionary:
 		return _failure("NPC_ON_OTHER_MAP", command.sequence)
 	if not _within_range(state.position, npc.position, GameplayCatalog.ALPHA_PLACEHOLDER_INTERACTION_RANGE):
 		return _failure("SHOP_OUT_OF_RANGE", command.sequence)
+	if not _segment_is_walkable(state.map_id, state.position, npc.position):
+		return _failure("SHOP_BLOCKED", command.sequence)
 	var unit_price := GameplayCatalog.shop_price(int(npc.vnum), command.item_vnum)
 	if unit_price < 0:
 		return _failure("ITEM_NOT_SOLD", command.sequence)
 	var total_price := unit_price * int(command.count)
 	if state.gold < total_price:
 		return _failure("NOT_ENOUGH_GOLD", command.sequence)
-	if not state.can_add_item(command.item_vnum, command.count):
-		return _failure("INVENTORY_FULL", command.sequence)
+	var preflight: Dictionary = state.item_add_preflight(command.item_vnum, command.count)
+	if not preflight.ok:
+		return _failure(preflight.code, command.sequence)
 	var add_result: Dictionary = state.add_item(command.item_vnum, command.count)
 	if not add_result.ok:
 		return _failure(add_result.code, command.sequence)
@@ -389,6 +499,8 @@ func _quest_interact(state, command: Dictionary) -> Dictionary:
 		return _failure("NPC_ON_OTHER_MAP", command.sequence)
 	if not _within_range(state.position, npc.position, GameplayCatalog.ALPHA_PLACEHOLDER_INTERACTION_RANGE):
 		return _failure("QUEST_OUT_OF_RANGE", command.sequence)
+	if not _segment_is_walkable(state.map_id, state.position, npc.position):
+		return _failure("QUEST_BLOCKED", command.sequence)
 	var stage := int(state.quest_flags["main_quest_lv1.stage"])
 	if stage == 2:
 		return _failure("QUEST_ALREADY_COMPLETED", command.sequence)
@@ -413,8 +525,17 @@ func _travel(state, command: Dictionary) -> Dictionary:
 	if not GameplayCatalog.can_travel(state.empire_id, state.map_id, destination):
 		return _failure("TRAVEL_NOT_ALLOWED", command.sequence)
 	var origin: int = state.map_id
+	var origin_town: Vector2i = town_spawns.get(origin, CityMapRules.default_spawn(origin))
+	if not _within_range(state.position, origin_town, ALPHA_PLACEHOLDER_TRAVEL_TOWN_RADIUS):
+		return _failure("TRAVEL_TOO_FAR_FROM_TOWN", command.sequence)
+	var destination_town: Vector2i = town_spawns.get(
+		destination,
+		CityMapRules.default_spawn(destination)
+	)
+	if not position_validator.call(destination, destination_town):
+		return _failure("TRAVEL_DESTINATION_BLOCKED", command.sequence)
 	state.map_id = destination
-	state.position = CityMapRules.default_spawn(destination)
+	state.position = destination_town
 	selected_targets[state.character_id] = 0
 	_record_event("player_travel", {
 		"character_id": state.character_id,
@@ -433,7 +554,10 @@ func _kill_mob(mob: Dictionary, killer_character_id: int) -> int:
 	mob.alive = false
 	mob.hp = 0
 	mob.target_character_id = 0
-	mob.respawn_at_tick = tick + GameplayCatalog.ALPHA_PLACEHOLDER_MOB_RESPAWN_TICKS
+	mob.respawn_at_tick = mini(
+		GameplayCharacterState.MAX_INTEGER,
+		tick + GameplayCatalog.ALPHA_PLACEHOLDER_MOB_RESPAWN_TICKS
+	)
 	mobs[mob.entity_id] = mob
 	var drop_id := _spawn_drop(mob, killer_character_id)
 	_record_event("mob_killed", {
@@ -451,10 +575,13 @@ func _kill_mob(mob: Dictionary, killer_character_id: int) -> int:
 		killer.quest_flags["main_quest_lv1.stage"] = 2
 		killer.quest_flags["main_quest_lv1.wild_dogs"] = GameplayCatalog.ALPHA_PLACEHOLDER_INTRO_REQUIRED_WILD_DOGS
 		killer.quest_flags["main_quest_lv1.completed"] = true
-		killer.gold += GameplayCatalog.ALPHA_PLACEHOLDER_INTRO_REWARD_GOLD
+		var gold_result: Dictionary = killer.credit_gold(
+			GameplayCatalog.ALPHA_PLACEHOLDER_INTRO_REWARD_GOLD
+		)
 		_record_event("quest_completed", {
 			"character_id": killer_character_id,
 			"quest": "main_quest_lv1",
+			"gold_credited": gold_result.credited,
 		})
 	return drop_id
 
@@ -466,8 +593,13 @@ func _spawn_drop(mob: Dictionary, owner_character_id: int) -> int:
 		var evicted_id: int = oldest_ids[0]
 		drops.erase(evicted_id)
 		_remember_consumed_drop(evicted_id)
-	while _entity_id_in_use(_next_drop_entity_id):
+	while (
+		_next_drop_entity_id <= MAX_DROP_ENTITY_ID
+		and _entity_id_in_use(_next_drop_entity_id)
+	):
 		_next_drop_entity_id += 1
+	if _next_drop_entity_id > MAX_DROP_ENTITY_ID:
+		return 0
 	var drop_id := _next_drop_entity_id
 	_next_drop_entity_id += 1
 	var definition := GameplayCatalog.mob(int(mob.vnum))
@@ -478,7 +610,10 @@ func _spawn_drop(mob: Dictionary, owner_character_id: int) -> int:
 		"vnum": int(definition.drop_vnum),
 		"count": 1,
 		"owner_character_id": owner_character_id,
-		"owner_until_tick": tick + GameplayCatalog.ALPHA_PLACEHOLDER_DROP_OWNERSHIP_TICKS,
+		"owner_until_tick": mini(
+			GameplayCharacterState.MAX_INTEGER,
+			tick + GameplayCatalog.ALPHA_PLACEHOLDER_DROP_OWNERSHIP_TICKS
+		),
 	}
 	return drop_id
 
@@ -492,7 +627,10 @@ func _process_player_respawns() -> void:
 			continue
 		state.is_dead = false
 		state.hp = state.max_hp
-		state.position = CityMapRules.default_spawn(state.map_id)
+		var spawn: Vector2i = town_spawns.get(state.map_id, CityMapRules.default_spawn(state.map_id))
+		if not position_validator.call(state.map_id, spawn):
+			continue
+		state.position = spawn
 		state.respawn_at_tick = 0
 		selected_targets[character_id] = 0
 		_record_event("player_respawned", {
@@ -525,7 +663,8 @@ func _process_mob_tick() -> void:
 			if target != null:
 				mob.target_character_id = target.character_id
 		if target == null:
-			mob.position = _step_toward(
+			mob.position = _walkable_step_toward(
+				mob.map_id,
 				mob.position,
 				mob.spawn_position,
 				GameplayCatalog.ALPHA_PLACEHOLDER_MOB_MOVE_PER_TICK
@@ -538,14 +677,19 @@ func _process_mob_tick() -> void:
 			target.position,
 			GameplayCatalog.WILD_DOG_SOURCE_ATTACK_RANGE
 		):
-			mob.position = _step_toward(
+			mob.position = _walkable_step_toward(
+				mob.map_id,
 				mob.position,
 				target.position,
 				GameplayCatalog.ALPHA_PLACEHOLDER_MOB_MOVE_PER_TICK
 			)
 		elif tick >= int(mob.next_attack_tick):
-			mob.next_attack_tick = tick + GameplayCatalog.ALPHA_PLACEHOLDER_MOB_ATTACK_COOLDOWN_TICKS
-			_damage_player(target, GameplayCatalog.WILD_DOG_DAMAGE_MIN, int(mob.entity_id))
+			if _segment_is_walkable(mob.map_id, mob.position, target.position):
+				mob.next_attack_tick = mini(
+					GameplayCharacterState.MAX_INTEGER,
+					tick + GameplayCatalog.ALPHA_PLACEHOLDER_MOB_ATTACK_COOLDOWN_TICKS
+				)
+				_damage_player(target, GameplayCatalog.WILD_DOG_DAMAGE_MIN, int(mob.entity_id))
 		mobs[mob_id] = mob
 
 
@@ -600,7 +744,10 @@ func _damage_player(state, damage: int, mob_entity_id: int) -> void:
 	if state.hp > 0:
 		return
 	state.is_dead = true
-	state.respawn_at_tick = tick + GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_RESPAWN_TICKS
+	state.respawn_at_tick = mini(
+		GameplayCharacterState.MAX_INTEGER,
+		tick + GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_RESPAWN_TICKS
+	)
 	selected_targets[state.character_id] = 0
 	_record_event("player_died", {
 		"character_id": state.character_id,
@@ -615,6 +762,43 @@ func _step_toward(origin: Vector2i, destination: Vector2i, maximum_step: int) ->
 		return destination
 	var movement := offset / distance * float(maximum_step)
 	return origin + Vector2i(roundi(movement.x), roundi(movement.y))
+
+
+func _walkable_step_toward(
+	map_id: int,
+	origin: Vector2i,
+	destination: Vector2i,
+	maximum_step: int
+) -> Vector2i:
+	var candidate := _step_toward(origin, destination, maximum_step)
+	if _segment_is_walkable(map_id, origin, candidate):
+		return candidate
+	# Deterministic axis fallbacks let a mob slide along a wall without cutting a
+	# blocked diagonal corner. Remaining blocked means the authoritative choice
+	# is to stay put for this tick.
+	for fallback in [
+		Vector2i(candidate.x, origin.y),
+		Vector2i(origin.x, candidate.y),
+	]:
+		if fallback != origin and _segment_is_walkable(map_id, origin, fallback):
+			return fallback
+	return origin
+
+
+func _segment_is_walkable(map_id: int, origin: Vector2i, destination: Vector2i) -> bool:
+	if not CityMapRules.contains(map_id, origin) or not CityMapRules.contains(map_id, destination):
+		return false
+	var distance := Vector2(destination - origin).length()
+	var samples := maxi(1, ceili(distance / float(COLLISION_LINE_SAMPLE_STEP_UNITS)))
+	if samples > MAX_COLLISION_LINE_SAMPLES:
+		return false
+	for sample_index in range(samples + 1):
+		var weight := float(sample_index) / float(samples)
+		var point_float := Vector2(origin).lerp(Vector2(destination), weight)
+		var point := Vector2i(roundi(point_float.x), roundi(point_float.y))
+		if not position_validator.call(map_id, point):
+			return false
+	return true
 
 
 func _within_range(a: Vector2i, b: Vector2i, maximum_distance: int) -> bool:

@@ -13,6 +13,7 @@ const FIXED_DELTA_SECONDS := 1.0 / TICK_RATE_HZ
 const DEFAULT_MOVE_SPEED_UNITS_PER_SECOND := 300
 const MOVE_UNITS_PER_TICK := float(DEFAULT_MOVE_SPEED_UNITS_PER_SECOND) / TICK_RATE_HZ
 const MAX_PLAYERS := 128
+const MAX_PLAYER_ENTITY_ID := 999_999
 
 var tick: int = 0
 var repository: RefCounted
@@ -25,7 +26,7 @@ var _entity_by_session: Dictionary = {}
 var _entity_by_character: Dictionary = {}
 
 
-func _init(character_repository: RefCounted) -> void:
+func _init(character_repository: RefCounted = null) -> void:
 	repository = character_repository
 	position_validator = Callable(CityMapRules, "contains")
 
@@ -72,35 +73,58 @@ func join_player(session_id: String, character_id: int) -> Dictionary:
 
 	if _players_by_entity.size() >= MAX_PLAYERS:
 		return _failure("WORLD_FULL")
+	if repository == null:
+		return _failure("PERSISTENCE_UNAVAILABLE")
 	var load_result: Dictionary = repository.load_character(character_id)
 	if not load_result.ok:
 		return _failure("PERSISTENCE_%s" % load_result.code)
 	var state = load_result.state if load_result.found else PlayerState.create_default(character_id)
 	if state.character_id != character_id:
 		return _failure("PERSISTENCE_CHARACTER_MISMATCH")
-	var position_recovered := false
-	if not position_validator.call(state.map_id, state.position):
-		var safe_spawn := CityMapRules.default_spawn(state.map_id)
-		if not position_validator.call(state.map_id, safe_spawn):
-			return _failure("NO_WALKABLE_CHARACTER_SPAWN")
-		state.position = safe_spawn
-		position_recovered = load_result.found
+	return _attach_new_state(session_id, state, load_result.found)
 
-	var entity_id := _allocate_entity_id()
-	if entity_id == 0:
-		return _failure("ENTITY_ID_EXHAUSTED")
-	state.entity_id = entity_id
-	state.reset_session(session_id)
-	_players_by_entity[entity_id] = state
-	_entity_by_session[session_id] = entity_id
-	_entity_by_character[character_id] = entity_id
-	return _success({
-		"entity_id": entity_id,
-		"reconnected": false,
-		"already_joined": false,
-		"next_input_sequence": 1,
-		"position_recovered": position_recovered,
-	})
+
+func join_preloaded_player(session_id: String, state: RefCounted) -> Dictionary:
+	## Aggregate integration seam. The caller owns persistence; this method only
+	## validates and attaches the movement projection to the live simulation.
+	if not ProtocolV1.is_valid_session_id(session_id):
+		return _failure("INVALID_SESSION")
+	if state == null or not state.has_method("to_persisted_dict"):
+		return _failure("INVALID_CHARACTER_STATE")
+	var normalized_result := PlayerState.from_persisted_dict(state.to_persisted_dict())
+	if not normalized_result.ok:
+		return _failure(normalized_result.code)
+	var normalized_state = normalized_result.state
+	var character_id: int = normalized_state.character_id
+
+	if _entity_by_session.has(session_id):
+		var bound_entity_id: int = _entity_by_session[session_id]
+		var bound_state = _players_by_entity[bound_entity_id]
+		if bound_state.character_id != character_id:
+			return _failure("SESSION_ALREADY_BOUND")
+		return _success({
+			"entity_id": bound_entity_id,
+			"reconnected": false,
+			"already_joined": true,
+			"next_input_sequence": bound_state.last_input_sequence + 1,
+			"position_recovered": false,
+		})
+	if _entity_by_character.has(character_id):
+		var existing_entity_id: int = _entity_by_character[character_id]
+		var existing_state = _players_by_entity[existing_entity_id]
+		_entity_by_session.erase(existing_state.session_id)
+		existing_state.reset_session(session_id)
+		_entity_by_session[session_id] = existing_entity_id
+		return _success({
+			"entity_id": existing_entity_id,
+			"reconnected": true,
+			"already_joined": false,
+			"next_input_sequence": 1,
+			"position_recovered": false,
+		})
+	if _players_by_entity.size() >= MAX_PLAYERS:
+		return _failure("WORLD_FULL")
+	return _attach_new_state(session_id, normalized_state, true)
 
 
 func leave_player(session_id: String) -> Dictionary:
@@ -108,15 +132,29 @@ func leave_player(session_id: String) -> Dictionary:
 		return _failure("SESSION_NOT_JOINED")
 	var entity_id: int = _entity_by_session[session_id]
 	var state = _players_by_entity[entity_id]
+	if repository == null:
+		return _failure("PERSISTENCE_UNAVAILABLE")
 	var save_result: Dictionary = repository.save_character(state)
 	if not save_result.ok:
 		return _failure("PERSISTENCE_%s" % save_result.code)
 
-	_entity_by_session.erase(session_id)
-	_entity_by_character.erase(state.character_id)
-	_players_by_entity.erase(entity_id)
-	state.reset_session("")
+	_detach_entity(entity_id, state)
 	return _success({"entity_id": entity_id, "character_id": state.character_id})
+
+
+func detach_player_without_persistence(session_id: String) -> Dictionary:
+	## Aggregate integration seam. Persistence is deliberately handled by the
+	## coordinator so movement and gameplay are written as one transaction.
+	if not _entity_by_session.has(session_id):
+		return _failure("SESSION_NOT_JOINED")
+	var entity_id: int = _entity_by_session[session_id]
+	var state = _players_by_entity[entity_id]
+	_detach_entity(entity_id, state)
+	return _success({
+		"entity_id": entity_id,
+		"character_id": state.character_id,
+		"state": state,
+	})
 
 
 func submit_move(packet: Variant) -> Dictionary:
@@ -157,12 +195,25 @@ func tick_once() -> void:
 
 
 func build_snapshot() -> Dictionary:
+	return _build_snapshot_for_map(0)
+
+
+func build_snapshot_for_character(character_id: int) -> Dictionary:
+	if not _entity_by_character.has(character_id):
+		return _failure("CHARACTER_NOT_FOUND")
+	var state = _players_by_entity[_entity_by_character[character_id]]
+	return _build_snapshot_for_map(state.map_id)
+
+
+func _build_snapshot_for_map(map_id: int) -> Dictionary:
 	_snapshot_sequence = 1 if _snapshot_sequence >= ProtocolV1.MAX_SEQUENCE else _snapshot_sequence + 1
 	var players: Array[Dictionary] = []
 	var entity_ids: Array = _players_by_entity.keys()
 	entity_ids.sort()
 	for entity_id in entity_ids:
 		var state = _players_by_entity[entity_id]
+		if map_id > 0 and state.map_id != map_id:
+			continue
 		players.append({
 			"entity_id": state.entity_id,
 			"character_id": state.character_id,
@@ -215,6 +266,36 @@ func player_for_session(session_id: String):
 	return _players_by_entity[_entity_by_session[session_id]]
 
 
+func character_ids() -> Array:
+	var result: Array = _entity_by_character.keys()
+	result.sort()
+	return result
+
+
+func sync_character_location(
+	character_id: int,
+	map_id: int,
+	position: Vector2i,
+	is_dead: bool = false
+) -> Dictionary:
+	## Trusted aggregate seam used after travel, death and respawn. A map change
+	## always cancels the old movement intent so it cannot continue on arrival.
+	var state = player_for_character(character_id)
+	if state == null:
+		return _failure("CHARACTER_NOT_FOUND")
+	if not CityMapRules.contains(map_id, position):
+		return _failure("POSITION_OUTSIDE_MAP")
+	if not position_validator.call(map_id, position):
+		return _failure("POSITION_BLOCKED")
+	var map_changed: bool = state.map_id != map_id
+	state.map_id = map_id
+	state.position = position
+	if map_changed or is_dead:
+		state.move_axis = Vector2.ZERO
+		state.movement_remainder = Vector2.ZERO
+	return _success({"map_id": map_id, "position": position})
+
+
 func _integrate_player(state: RefCounted) -> void:
 	if state.move_axis.is_zero_approx():
 		state.movement_remainder = Vector2.ZERO
@@ -240,11 +321,42 @@ func _integrate_player(state: RefCounted) -> void:
 
 
 func _allocate_entity_id() -> int:
-	if _next_entity_id > ProtocolV1.MAX_SEQUENCE:
+	if _next_entity_id > MAX_PLAYER_ENTITY_ID:
 		return 0
 	var allocated := _next_entity_id
 	_next_entity_id += 1
 	return allocated
+
+
+func _attach_new_state(session_id: String, state: RefCounted, recovered_if_changed: bool) -> Dictionary:
+	var original_position: Vector2i = state.position
+	if not position_validator.call(state.map_id, state.position):
+		var safe_spawn := CityMapRules.default_spawn(state.map_id)
+		if not position_validator.call(state.map_id, safe_spawn):
+			return _failure("NO_WALKABLE_CHARACTER_SPAWN")
+		state.position = safe_spawn
+	var entity_id := _allocate_entity_id()
+	if entity_id == 0:
+		return _failure("ENTITY_ID_EXHAUSTED")
+	state.entity_id = entity_id
+	state.reset_session(session_id)
+	_players_by_entity[entity_id] = state
+	_entity_by_session[session_id] = entity_id
+	_entity_by_character[state.character_id] = entity_id
+	return _success({
+		"entity_id": entity_id,
+		"reconnected": false,
+		"already_joined": false,
+		"next_input_sequence": 1,
+		"position_recovered": recovered_if_changed and state.position != original_position,
+	})
+
+
+func _detach_entity(entity_id: int, state: RefCounted) -> void:
+	_entity_by_session.erase(state.session_id)
+	_entity_by_character.erase(state.character_id)
+	_players_by_entity.erase(entity_id)
+	state.reset_session("")
 
 
 static func _success(value: Variant = null) -> Dictionary:
