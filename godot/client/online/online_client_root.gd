@@ -13,6 +13,9 @@ const OnlineWorldEntityRegistry = preload(
 const CityContentLoader = preload(
 	"res://client/online/world/city_content_loader.gd"
 )
+const OnlineAudioManager = preload(
+	"res://client/online/audio/online_audio_manager.gd"
+)
 const ThirdPersonCamera = preload("res://client/controls/third_person_camera.gd")
 const SelectionRaycast = preload("res://client/controls/selection_raycast.gd")
 const LocalPlayerInput = preload("res://client/controls/local_player_input.gd")
@@ -44,6 +47,7 @@ var _auto_flow_attempts := 0
 var _camera_rig: Node3D
 var _selection: Node
 var _local_input: Node
+var _audio_manager: OnlineAudioManager
 var _is_built := false
 
 
@@ -209,6 +213,13 @@ func _build_once() -> void:
 	entity_registry.map_changed.connect(_on_gameplay_map_changed)
 	entity_registry.entity_removed.connect(_on_gameplay_entity_removed)
 	world_root.add_child(entity_registry)
+	# Audio canónico del alpha: BGM por mapa + efectos, sin tocar el HUD.
+	_audio_manager = OnlineAudioManager.new()
+	_audio_manager.name = "OnlineAudio"
+	add_child(_audio_manager)
+	content_load_finished.connect(_on_audio_content_load_finished)
+	command_submitted.connect(_on_audio_command_submitted)
+	entity_registry.entity_removed.connect(_on_audio_entity_removed)
 	hud = OnlineAlphaHud.new()
 	hud.name = "OnlineHud"
 	add_child(hud)
@@ -425,6 +436,11 @@ func _on_local_avatar_available(avatar: CharacterBody3D) -> void:
 		_selection,
 	)
 	_local_input.movement_intent_generated.connect(_on_movement_intent)
+	# Los pasos se apagan cuando el avatar alcanza el destino previsualizado.
+	if avatar.has_signal("preview_target_reached"):
+		var footsteps_stop := Callable(self, "_on_audio_preview_target_reached")
+		if not avatar.is_connected("preview_target_reached", footsteps_stop):
+			avatar.connect("preview_target_reached", footsteps_stop)
 	_reset_input_sequence()
 
 
@@ -441,6 +457,9 @@ func _on_movement_intent(intent: RefCounted) -> void:
 		response_rejected.emit(OnlineCommands.MOVE_INTENT, encoded.code)
 		return
 	_submit(OnlineCommands.MOVE_INTENT, encoded.packet)
+	if _audio_manager != null:
+		# Kind.STOP == 0: cualquier intención de movimiento real activa pasos.
+		_audio_manager.play_footsteps(int(intent.get("kind")) != 0)
 
 
 func _on_selection_changed(_previous: Node3D, current: Node3D) -> void:
@@ -470,6 +489,32 @@ func _on_gameplay_entity_removed(kind: String, entity_id: int) -> void:
 		state.clear_presentation_selection()
 		if _selection != null:
 			_selection.call("clear_selection")
+
+
+func _on_audio_content_load_finished(map_id: int, error: int) -> void:
+	if error == OK and _audio_manager != null:
+		_audio_manager.play_bgm(map_id)
+
+
+func _on_audio_command_submitted(_request_id: int, command: String) -> void:
+	if _audio_manager == null:
+		return
+	if command == OnlineCommands.ATTACK:
+		_audio_manager.play_attack()
+	elif command != OnlineCommands.MOVE_INTENT:
+		# Todos los comandos restantes nacen de acciones de UI: clic canónico.
+		_audio_manager.play_ui_click()
+
+
+func _on_audio_entity_removed(kind: String, _entity_id: int) -> void:
+	# La retirada de un mob en gameplay equivale a su muerte visible.
+	if _audio_manager != null and kind == "mob":
+		_audio_manager.play_damage(true)
+
+
+func _on_audio_preview_target_reached(_sequence_id: int) -> void:
+	if _audio_manager != null:
+		_audio_manager.play_footsteps(false)
 
 
 func _reset_input_sequence() -> void:

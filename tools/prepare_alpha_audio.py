@@ -1,0 +1,549 @@
+#!/usr/bin/env python3
+"""Prepara el audio canónico del alpha (BGM por mapa + efectos) como copias verificadas.
+
+Los originales siguen fuera del repositorio. La herramienta copia bit a bit los
+``.mp3``/``.wav`` elegidos (Godot los carga nativamente, sin recomprimir) y
+publica únicamente en ``generated/audio``, que está ignorado por Git, junto a un
+``manifest.json`` con hashes sha256 de origen y salida.
+
+Evidencia del mapeo BGM→mapa (cliente 0.4.1):
+- ``pack/root/musicinfo.py`` define ``fieldMusic = METIN2THEMA = "M2BG.mp3"``:
+  todos los mapas de campo (incluidas las seis ciudades) comparten ese tema por
+  defecto; no existe música por mapa en 0.4.1.
+- ``pack/root/introcreate.py`` y ``uisystemoption.py`` reproducen
+  ``BGM/<archivo>`` vía ``snd.FadeInMusic``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+from typing import Any, Iterable, Sequence
+
+from audit_sources import (
+    build_virtual_resource_index,
+    load_config,
+    normalize_resource_reference,
+)
+
+
+TOOL_NAME = "prepare_alpha_audio.py"
+SCHEMA_VERSION = 1
+CATEGORIES = ("bgm", "ui", "sfx")
+AUDIO_EXTENSIONS = frozenset({".mp3", ".wav"})
+MAX_AUDIO_BYTES = 32 * 1024 * 1024
+MAX_ASSETS = 25
+CLIENT_COMMIT_RE = re.compile(r"[0-9a-f]{40}")
+
+# Ids de mapa del alpha (godot/shared/domain/city_map_rules.gd).
+CITY_MAP_NAMES: dict[int, str] = {
+    1: "metin2_map_a1",
+    3: "metin2_map_a3",
+    21: "metin2_map_b1",
+    23: "metin2_map_b3",
+    41: "metin2_map_c1",
+    43: "metin2_map_c3",
+}
+
+
+class AudioPreparationError(RuntimeError):
+    """Error validado que debe detener la preparación sin publicar parciales."""
+
+
+@dataclass(frozen=True)
+class AudioAssetSpec:
+    """Un audio canónico referenciado por su ruta virtual dentro de bin/pack."""
+
+    asset_id: str
+    category: str
+    resource: str
+    map_ids: tuple[int, ...] = ()
+    role: str = ""
+    evidence: str = ""
+
+
+ALL_CITY_MAP_IDS = tuple(sorted(CITY_MAP_NAMES))
+
+CANONICAL_AUDIO_ASSETS: tuple[AudioAssetSpec, ...] = (
+    AudioAssetSpec(
+        "bgm_field",
+        "bgm",
+        "bgm/m2bg.mp3",
+        map_ids=ALL_CITY_MAP_IDS,
+        role="field",
+        evidence='root/musicinfo.py: fieldMusic = METIN2THEMA = "M2BG.mp3" (tema de campo por defecto de todos los mapas)',
+    ),
+    AudioAssetSpec(
+        "bgm_intro_login",
+        "bgm",
+        "bgm/login_window.mp3",
+        role="intro_login",
+        evidence='root/musicinfo.py: loginMusic = "login_window.mp3"',
+    ),
+    AudioAssetSpec(
+        "bgm_intro_select",
+        "bgm",
+        "bgm/characterselect.mp3",
+        role="intro_select",
+        evidence='root/musicinfo.py: createMusic = selectMusic = "characterselect.mp3"',
+    ),
+    AudioAssetSpec(
+        "ui_click",
+        "ui",
+        "sound/ui/click.wav",
+        evidence="sound/ui/click.wav es el clic estándar de botones del cliente",
+    ),
+    AudioAssetSpec(
+        "ui_window_open",
+        "ui",
+        "sound/ui/window_open.wav",
+        evidence="sound/ui/window_open.wav suena al abrir ventanas de la UI",
+    ),
+    AudioAssetSpec(
+        "ui_window_close",
+        "ui",
+        "sound/ui/window_close.wav",
+        evidence="sound/ui/window_close.wav suena al cerrar ventanas de la UI",
+    ),
+    AudioAssetSpec(
+        "sfx_footstep_dirt",
+        "sfx",
+        "sound/common/walk_dirt_n.wav",
+        evidence='sound_m/sound/pc/warrior/general/run.mss y walk.mss: SoundData "sound/common/walk_dirt_n.wav"',
+    ),
+    AudioAssetSpec(
+        "sfx_attack_swing_1",
+        "sfx",
+        "sound/common/swing/w_1h_c_1.wav",
+        evidence='sound_m/sound/pc/warrior/onehand_sword/attack_2.mss: "sound/common/swing/w_1h_c_1.wav"',
+    ),
+    AudioAssetSpec(
+        "sfx_attack_swing_2",
+        "sfx",
+        "sound/common/swing/w_1h_c_2.wav",
+        evidence='sound_m/sound/pc/warrior/onehand_sword/attack_1.mss: "sound/common/swing/w_1h_c_2.wav"',
+    ),
+    AudioAssetSpec(
+        "sfx_attack_swing_3",
+        "sfx",
+        "sound/common/swing/w_1h_c_3.wav",
+        evidence='sound_m/sound/pc/warrior/onehand_sword/attack.mss: "sound/common/swing/w_1h_c_3.wav"',
+    ),
+    AudioAssetSpec(
+        "sfx_dog_attack",
+        "sfx",
+        "sound/monster/stray_dog/attack_1.wav",
+        evidence='sound_m/sound/monster/stray_dog/20.mss: "sound/monster/stray_dog/attack_1.wav"',
+    ),
+    AudioAssetSpec(
+        "sfx_dog_damage_1",
+        "sfx",
+        "sound/monster/stray_dog/damage_1.wav",
+        evidence='sound_m/sound/monster/stray_dog/30.mss: "sound/monster/stray_dog/damage_1.wav"',
+    ),
+    AudioAssetSpec(
+        "sfx_dog_damage_2",
+        "sfx",
+        "sound/monster/stray_dog/damage_2.wav",
+        evidence='sound_m/sound/monster/stray_dog/31.mss y 32.mss: "sound/monster/stray_dog/damage_2.wav"',
+    ),
+    AudioAssetSpec(
+        "sfx_dog_dead",
+        "sfx",
+        "sound/monster/stray_dog/dead_1.wav",
+        evidence='sound_m/sound/monster/stray_dog/34.mss: "sound/monster/stray_dog/dead_1.wav"',
+    ),
+)
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _safe_relative_path(value: str, label: str) -> PurePosixPath:
+    if not isinstance(value, str) or not value.strip() or "\x00" in value:
+        raise AudioPreparationError(f"{label} vacío o inválido")
+    normalized = value.strip().replace("\\", "/")
+    if normalized.startswith("/") or re.match(r"^[A-Za-z]:", normalized):
+        raise AudioPreparationError(f"{label} debe ser relativo: {value!r}")
+    path = PurePosixPath(normalized)
+    if any(part in {"", ".", ".."} for part in path.parts):
+        raise AudioPreparationError(f"{label} contiene traversal: {value!r}")
+    return path
+
+
+def _output_name(spec: AudioAssetSpec) -> str:
+    extension = PurePosixPath(spec.resource).suffix.casefold()
+    return f"{spec.category}/{spec.asset_id}{extension}"
+
+
+def validate_catalog(catalog: Sequence[AudioAssetSpec]) -> None:
+    if not catalog:
+        raise AudioPreparationError("El catálogo de audio está vacío")
+    if len(catalog) > MAX_ASSETS:
+        raise AudioPreparationError(
+            f"El catálogo excede el máximo de {MAX_ASSETS} audios: {len(catalog)}"
+        )
+    ids: set[str] = set()
+    outputs: set[str] = set()
+    for spec in catalog:
+        if not re.fullmatch(r"[a-z0-9_]+", spec.asset_id) or spec.asset_id in ids:
+            raise AudioPreparationError(
+                f"ID de audio inválido o duplicado: {spec.asset_id!r}"
+            )
+        ids.add(spec.asset_id)
+        if spec.category not in CATEGORIES:
+            raise AudioPreparationError(
+                f"Categoría no soportada {spec.category!r} en {spec.asset_id}"
+            )
+        resource = _safe_relative_path(spec.resource, "Recurso del catálogo")
+        if resource.suffix.casefold() not in AUDIO_EXTENSIONS:
+            raise AudioPreparationError(
+                f"Extensión de audio no soportada: {spec.resource}"
+            )
+        if spec.category == "bgm":
+            if not spec.role:
+                raise AudioPreparationError(
+                    f"BGM sin rol declarado: {spec.asset_id}"
+                )
+            for map_id in spec.map_ids:
+                if map_id not in CITY_MAP_NAMES:
+                    raise AudioPreparationError(
+                        f"map_id desconocido {map_id!r} en {spec.asset_id}"
+                    )
+            if len(set(spec.map_ids)) != len(spec.map_ids):
+                raise AudioPreparationError(
+                    f"map_ids duplicados en {spec.asset_id}"
+                )
+        elif spec.map_ids or spec.role:
+            raise AudioPreparationError(
+                f"map_ids/rol solo se permiten en BGM: {spec.asset_id}"
+            )
+        output = _output_name(spec)
+        if output in outputs:
+            raise AudioPreparationError(f"Salida duplicada: {output}")
+        outputs.add(output)
+
+
+def _validate_audio_header(path: Path, extension: str) -> None:
+    try:
+        with path.open("rb") as source:
+            header = source.read(12)
+    except OSError as exc:
+        raise AudioPreparationError(f"No se pudo leer audio fuente: {path}") from exc
+    if extension == ".wav":
+        if len(header) < 12 or header[0:4] != b"RIFF" or header[8:12] != b"WAVE":
+            raise AudioPreparationError(f"El archivo no es un WAV RIFF válido: {path}")
+        return
+    # MP3: o bien etiqueta ID3, o bien sync de frame MPEG (0xFFE-).
+    if header[:3] == b"ID3":
+        return
+    if len(header) >= 2 and header[0] == 0xFF and (header[1] & 0xE0) == 0xE0:
+        return
+    raise AudioPreparationError(f"El archivo no es un MP3 reconocible: {path}")
+
+
+def resolve_catalog_sources(
+    pack_root: Path,
+    catalog: Sequence[AudioAssetSpec],
+) -> list[dict[str, Any]]:
+    """Resuelve cada recurso virtual del catálogo contra bin/pack (fail-closed)."""
+
+    resources, spellings = build_virtual_resource_index(pack_root)
+    prepared: list[dict[str, Any]] = []
+    for spec in catalog:
+        normalized = normalize_resource_reference(spec.resource)
+        if normalized not in resources:
+            raise AudioPreparationError(
+                f"Recurso de audio irresoluble en bin/pack: {spec.resource!r}"
+            )
+        candidates = spellings.get(normalized, [])
+        if len(candidates) != 1:
+            raise AudioPreparationError(
+                f"Recurso de audio ambiguo entre overlays: {spec.resource!r} -> {candidates}"
+            )
+        source_path = pack_root / candidates[0]
+        if source_path.is_symlink() or not source_path.is_file():
+            raise AudioPreparationError(
+                f"Recurso de audio no es un archivo regular: {source_path}"
+            )
+        size = source_path.stat().st_size
+        if size <= 0 or size > MAX_AUDIO_BYTES:
+            raise AudioPreparationError(
+                f"Tamaño de audio fuera de rango ({size} bytes): {source_path}"
+            )
+        extension = PurePosixPath(spec.resource).suffix.casefold()
+        _validate_audio_header(source_path, extension)
+        prepared.append(
+            {
+                "spec": spec,
+                "source_path": source_path,
+                "resource_spelling": candidates[0],
+                "source_bytes": size,
+            }
+        )
+    return prepared
+
+
+def _validate_existing_output(output_root: Path) -> None:
+    if output_root.is_symlink() or not output_root.is_dir():
+        raise AudioPreparationError(
+            f"Salida existente no es un directorio seguro: {output_root}"
+        )
+    manifest_path = output_root / "manifest.json"
+    if not manifest_path.is_file() or manifest_path.is_symlink():
+        raise AudioPreparationError(
+            f"Se rechaza sobrescribir una salida no gestionada: {output_root}"
+        )
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise AudioPreparationError(f"Manifest existente inválido: {manifest_path}") from exc
+    if manifest.get("schema_version") != SCHEMA_VERSION or manifest.get("tool") != TOOL_NAME:
+        raise AudioPreparationError(
+            f"Manifest existente pertenece a otra herramienta: {manifest_path}"
+        )
+    assets = manifest.get("assets")
+    if not isinstance(assets, list):
+        raise AudioPreparationError(f"Manifest existente carece de assets: {manifest_path}")
+    declared: dict[str, str] = {}
+    for item in assets:
+        if not isinstance(item, dict):
+            raise AudioPreparationError(
+                f"Entrada de manifest existente inválida: {manifest_path}"
+            )
+        output = item.get("output")
+        digest = item.get("output_sha256")
+        if not isinstance(output, str) or not isinstance(digest, str):
+            raise AudioPreparationError(f"Hash de salida ausente en {manifest_path}")
+        safe_output = _safe_relative_path(output, "Salida del manifest").as_posix()
+        if (
+            safe_output == "manifest.json"
+            or safe_output in declared
+            or re.fullmatch(r"[0-9a-f]{64}", digest) is None
+        ):
+            raise AudioPreparationError(
+                f"Salida duplicada o hash inválido en {manifest_path}"
+            )
+        declared[safe_output] = digest
+    actual_files: set[str] = set()
+    for path in output_root.rglob("*"):
+        if path.is_symlink():
+            raise AudioPreparationError(f"Symlink inesperado en salida gestionada: {path}")
+        if path.is_file():
+            actual_files.add(path.relative_to(output_root).as_posix())
+    if actual_files != set(declared).union({"manifest.json"}):
+        raise AudioPreparationError(
+            f"Contenido no declarado en salida gestionada: {output_root}"
+        )
+    for relative, expected_hash in declared.items():
+        if sha256_file(output_root / relative) != expected_hash:
+            raise AudioPreparationError(
+                f"Salida gestionada modificada: {output_root / relative}"
+            )
+
+
+def _publish_staging(staging: Path, output_root: Path) -> None:
+    if output_root.exists():
+        _validate_existing_output(output_root)
+        backup = output_root.parent / f".{output_root.name}.previous-{os.getpid()}"
+        if backup.exists():
+            raise AudioPreparationError(f"Backup de publicación ya existe: {backup}")
+        os.replace(output_root, backup)
+        try:
+            os.replace(staging, output_root)
+        except BaseException:
+            os.replace(backup, output_root)
+            raise
+        shutil.rmtree(backup)
+    else:
+        os.replace(staging, output_root)
+
+
+def prepare_audio_assets(
+    pack_root: Path,
+    output_root: Path,
+    *,
+    catalog: Sequence[AudioAssetSpec] = CANONICAL_AUDIO_ASSETS,
+    client_commit: str,
+    config_sha256: str,
+) -> dict[str, Any]:
+    """Prevalida todo, copia en staging y publica el conjunto completo."""
+
+    validate_catalog(catalog)
+    try:
+        pack_root = pack_root.resolve(strict=True)
+    except OSError as exc:
+        raise AudioPreparationError(f"bin/pack inexistente: {pack_root}") from exc
+    if not pack_root.is_dir() or pack_root.is_symlink():
+        raise AudioPreparationError(f"bin/pack no es un directorio seguro: {pack_root}")
+    if output_root.is_symlink():
+        raise AudioPreparationError(f"La salida de audio no puede ser un symlink: {output_root}")
+    output_root = output_root.resolve()
+    try:
+        output_root.relative_to(pack_root)
+    except ValueError:
+        pass
+    else:
+        raise AudioPreparationError("La salida de audio no puede estar dentro de las fuentes")
+
+    prepared = resolve_catalog_sources(pack_root, catalog)
+    output_root.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(
+        tempfile.mkdtemp(prefix=f".{output_root.name}.staging-", dir=output_root.parent)
+    )
+    try:
+        manifest_assets: list[dict[str, Any]] = []
+        for item in prepared:
+            spec: AudioAssetSpec = item["spec"]
+            output = _output_name(spec)
+            destination = staging / output
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            source_path: Path = item["source_path"]
+            source_sha256 = sha256_file(source_path)
+            shutil.copyfile(source_path, destination)
+            output_sha256 = sha256_file(destination)
+            if output_sha256 != source_sha256:
+                raise AudioPreparationError(
+                    f"La copia no es bit a bit idéntica: {source_path}"
+                )
+            record: dict[str, Any] = {
+                "id": spec.asset_id,
+                "category": spec.category,
+                "resource": item["resource_spelling"],
+                "virtual_reference": spec.resource,
+                "evidence": spec.evidence,
+                "source_bytes": item["source_bytes"],
+                "source_sha256": source_sha256,
+                "output": output,
+                "output_sha256": output_sha256,
+            }
+            if spec.category == "bgm":
+                record["role"] = spec.role
+                record["map_ids"] = list(spec.map_ids)
+                record["map_names"] = [
+                    CITY_MAP_NAMES[map_id] for map_id in spec.map_ids
+                ]
+            manifest_assets.append(record)
+        manifest: dict[str, Any] = {
+            "schema_version": SCHEMA_VERSION,
+            "tool": TOOL_NAME,
+            "client_commit": client_commit,
+            "source_layout_sha256": config_sha256,
+            "assets": manifest_assets,
+        }
+        (staging / "manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        _publish_staging(staging, output_root)
+        return manifest
+    except BaseException:
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+        raise
+
+
+def default_config_path(project_root: Path) -> Path:
+    local = project_root / "config" / "source-layout.local.json"
+    return local if local.is_file() else project_root / "config" / "source-layout.example.json"
+
+
+def load_source_layout(path: Path) -> tuple[dict[str, Any], str]:
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        raise AudioPreparationError(f"Config source-layout ilegible: {path}") from exc
+    try:
+        config = load_config(path)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise AudioPreparationError(f"Config source-layout inválida: {path}") from exc
+    if not isinstance(config, dict) or not isinstance(config.get("client_root"), str):
+        raise AudioPreparationError(f"Config sin client_root: {path}")
+    expected = config.get("expected")
+    commit = expected.get("client_commit") if isinstance(expected, dict) else None
+    if not isinstance(commit, str) or CLIENT_COMMIT_RE.fullmatch(commit) is None:
+        raise AudioPreparationError(f"Config sin expected.client_commit canónico: {path}")
+    return config, hashlib.sha256(data).hexdigest()
+
+
+def git_head(repository: Path) -> str:
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(repository), "rev-parse", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise AudioPreparationError(
+            f"client_root no es un repositorio Git legible: {repository}"
+        ) from exc
+    head = result.stdout.strip().casefold()
+    if CLIENT_COMMIT_RE.fullmatch(head) is None:
+        raise AudioPreparationError(f"HEAD Git inválido en client_root: {repository}")
+    return head
+
+
+def parse_args(argv: Iterable[str] | None = None) -> argparse.Namespace:
+    project_root = Path(__file__).resolve().parents[1]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=Path, default=default_config_path(project_root))
+    parser.add_argument("--output-root", type=Path, default=project_root / "generated" / "audio")
+    return parser.parse_args(argv)
+
+
+def main(argv: Iterable[str] | None = None) -> int:
+    args = parse_args(argv)
+    project_root = Path(__file__).resolve().parents[1]
+    generated_root = project_root / "generated"
+    canonical_output = generated_root / "audio"
+    output_root = Path(os.path.abspath(args.output_root.expanduser()))
+    if output_root != canonical_output:
+        raise AudioPreparationError(
+            f"La salida está cerrada a generated/audio para no versionar propietarios: {output_root}"
+        )
+    if generated_root.is_symlink() or output_root.is_symlink():
+        raise AudioPreparationError("generated/audio no puede contener symlinks de directorio")
+
+    config_path = args.config.expanduser().resolve(strict=True)
+    config, config_hash = load_source_layout(config_path)
+    client_root = Path(config["client_root"]).expanduser().resolve(strict=True)
+    expected_commit = str(config["expected"]["client_commit"]).casefold()
+    actual_commit = git_head(client_root)
+    if actual_commit != expected_commit:
+        raise AudioPreparationError(
+            f"client_root no está en el commit esperado: {actual_commit} != {expected_commit}"
+        )
+    pack_root = client_root / "bin" / "pack"
+    manifest = prepare_audio_assets(
+        pack_root,
+        output_root,
+        client_commit=actual_commit,
+        config_sha256=config_hash,
+    )
+    print(
+        "METIN2_ALPHA_AUDIO_READY "
+        f"assets={len(manifest['assets'])} root={output_root}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except AudioPreparationError as exc:
+        raise SystemExit(f"METIN2_ALPHA_AUDIO_ERROR: {exc}") from exc

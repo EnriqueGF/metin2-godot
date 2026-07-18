@@ -22,6 +22,7 @@ python3 tools/audit_city_asset_dependencies.py \
   --config config/source-layout.example.json \
   --output reports/city-asset-dependencies.json
 python3 tools/prepare_legacy_ui_assets.py
+python3 tools/prepare_alpha_audio.py
 python3 tools/convert_city_terrain.py --output-root "${CONTENT_ROOT}"
 python3 tools/convert_city_terrain_layers.py --output-root "${CONTENT_ROOT}"
 python3 tools/convert_city_water.py --output-root "${CONTENT_ROOT}"
