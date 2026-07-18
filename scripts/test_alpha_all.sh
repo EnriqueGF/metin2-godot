@@ -25,6 +25,14 @@ cd -- "${PROJECT_ROOT}"
   --script res://client/online/tests/run_audio_manager_tests.gd
 "${GODOT_BIN}" --headless --path godot \
   --script res://client/online/tests/run_ui_windows_tests.gd
+"${GODOT_BIN}" --headless --path godot \
+  --script res://client/online/ui/windows/tests/run_inventory_window_tests.gd
+"${GODOT_BIN}" --headless --path godot \
+  --script res://client/online/ui/windows/tests/run_character_window_tests.gd
+"${GODOT_BIN}" --headless --path godot \
+  --script res://client/online/ui/windows/tests/run_shop_window_tests.gd
+"${GODOT_BIN}" --headless --path godot \
+  --script res://client/online/ui/windows/tests/run_system_window_tests.gd
 ./scripts/test_real_ui_flow.sh
 ./scripts/test_alpha_runtime_boot.sh
 ./scripts/test_alpha_online_e2e.sh

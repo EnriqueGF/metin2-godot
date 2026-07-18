@@ -251,6 +251,7 @@ func _connect_hud() -> void:
 	hud.quest_accept_requested.connect(request_accept_quest)
 	hud.travel_requested.connect(request_travel)
 	hud.distribute_stat_requested.connect(request_distribute_stat)
+	hud.return_to_select_requested.connect(_on_return_to_select_requested)
 	hud.attack_requested.connect(request_attack)
 	hud.pickup_requested.connect(_on_hud_pickup_requested)
 
@@ -441,6 +442,14 @@ func _resolve_presentation_height(map_id: int, source_position: Vector2i) -> flo
 		return 0.0
 	var sampled: float = city_loader.height_sampler.call("sample_source_global", source_position)
 	return sampled if is_finite(sampled) else 0.0
+
+
+func _on_return_to_select_requested() -> void:
+	# Deja el mundo y vuelve a la pantalla de acceso; la persistencia de
+	# reconexión permite volver a entrar con el mismo personaje.
+	if transport != null and transport.has_method("disconnect_from_server"):
+		transport.call("disconnect_from_server")
+	_on_transport_disconnected("Has salido a la pantalla de acceso")
 
 
 func _sync_local_avatar_equipment() -> void:

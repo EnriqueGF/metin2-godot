@@ -9,6 +9,10 @@ const LegacyUiAssetCatalog = preload(
 	"res://client/online/ui/legacy_ui_asset_catalog.gd"
 )
 const WarriorActor = preload("res://client/online/presentation/warrior_actor.gd")
+const InventoryWindow = preload("res://client/online/ui/windows/inventory_window.gd")
+const CharacterWindow = preload("res://client/online/ui/windows/character_window.gd")
+const ShopWindow = preload("res://client/online/ui/windows/shop_window.gd")
+const SystemWindow = preload("res://client/online/ui/windows/system_window.gd")
 
 enum CharacterScreenMode {
 	UNSET,
@@ -30,6 +34,7 @@ signal shop_buy_requested(npc_entity_id: int, item_vnum: int, count: int)
 signal quest_accept_requested(npc_entity_id: int)
 signal travel_requested(destination_map_id: int)
 signal distribute_stat_requested(stat_name: String)
+signal return_to_select_requested
 
 var _login_panel: Control
 var _character_panel: Control
@@ -95,6 +100,10 @@ var _character_window: Control
 var _inventory_window: Control
 var _shop_window: Control
 var _system_window: Control
+var _inventory_modal: LegacyWindow
+var _character_modal: LegacyWindow
+var _shop_modal: LegacyWindow
+var _system_modal: LegacyWindow
 var _chat_input_row: Control
 var _travel_destination_map_id := 0
 var _selected_npc_entity_id := 0
@@ -1256,6 +1265,72 @@ func _build_world_windows() -> void:
 	_travel_button.pressed.connect(_on_travel_pressed)
 	system_box.add_child(_travel_button)
 
+	_build_modular_windows()
+
+
+# Ventanas modulares arrastrables (LegacyWindow). Sustituyen la presentación de
+# los paneles fijos anteriores, que quedan ocultos como respaldo del render.
+func _build_modular_windows() -> void:
+	_inventory_modal = InventoryWindow.new()
+	_inventory_modal.position = Vector2(936.0, 96.0)
+	_world_panel.add_child(_inventory_modal)
+	_inventory_modal.use_item.connect(
+		func(slot: int) -> void: use_item_requested.emit(slot)
+	)
+	_inventory_modal.equip_item.connect(
+		func(slot: int) -> void: equip_item_requested.emit(slot)
+	)
+
+	_character_modal = CharacterWindow.new()
+	_character_modal.position = Vector2(24.0, 96.0)
+	_world_panel.add_child(_character_modal)
+	_character_modal.distribute_stat.connect(
+		func(stat_name: String) -> void: distribute_stat_requested.emit(stat_name)
+	)
+	_character_modal.unequip_item.connect(
+		func(equipment_slot: String) -> void: unequip_item_requested.emit(equipment_slot)
+	)
+
+	_shop_modal = ShopWindow.new()
+	_shop_modal.position = Vector2(480.0, 150.0)
+	_world_panel.add_child(_shop_modal)
+	_shop_modal.buy_item.connect(
+		func(npc: int, vnum: int, count: int) -> void:
+			shop_buy_requested.emit(npc, vnum, count)
+	)
+
+	_system_modal = SystemWindow.new()
+	_system_modal.position = Vector2(480.0, 300.0)
+	_world_panel.add_child(_system_modal)
+	_system_modal.travel.connect(
+		func(destination_map_id: int) -> void: travel_requested.emit(destination_map_id)
+	)
+	_system_modal.set_music_volume.connect(_on_music_volume_changed)
+	_system_modal.set_sfx_volume.connect(_on_sfx_volume_changed)
+	_system_modal.return_to_select.connect(
+		func() -> void: return_to_select_requested.emit()
+	)
+
+
+func _on_music_volume_changed(percent: int) -> void:
+	_set_bus_volume("Music", percent)
+
+
+func _on_sfx_volume_changed(percent: int) -> void:
+	_set_bus_volume("SFX", percent)
+
+
+# Ajusta el volumen de un bus de audio por nombre; si el proyecto no define ese
+# bus, cae al bus maestro para no fallar en silencio.
+func _set_bus_volume(bus_name: String, percent: int) -> void:
+	var bus_index := AudioServer.get_bus_index(bus_name)
+	if bus_index < 0:
+		bus_index = 0
+	var linear := clampf(float(percent) / 100.0, 0.0, 1.0)
+	AudioServer.set_bus_mute(bus_index, linear <= 0.0)
+	if linear > 0.0:
+		AudioServer.set_bus_volume_db(bus_index, linear_to_db(linear))
+
 
 func _hud_window(
 	window_name: String, window_position: Vector2, minimum_size: Vector2
@@ -1282,15 +1357,15 @@ func _on_chat_toggle_pressed() -> void:
 
 
 func _on_character_window_pressed() -> void:
-	_character_window.visible = not _character_window.visible
+	_character_modal.toggle_window()
 
 
 func _on_inventory_window_pressed() -> void:
-	_inventory_window.visible = not _inventory_window.visible
+	_inventory_modal.toggle_window()
 
 
 func _on_system_window_pressed() -> void:
-	_system_window.visible = not _system_window.visible
+	_system_modal.toggle_window()
 
 
 func _on_minimap_close_pressed() -> void:
@@ -1650,10 +1725,21 @@ func _render_world(state: RefCounted) -> void:
 	)
 	_buy_potion_button.disabled = not shop_selected or state.is_dead
 	_buy_sword_button.disabled = not shop_selected or state.is_dead
-	if _shop_window != null:
-		# Como en el cliente real, la tienda se abre al seleccionar el NPC y se
-		# cierra al perder la selección.
-		_shop_window.visible = shop_selected
+	# Ventanas modulares: se refrescan siempre con el estado actual; la tienda
+	# se abre al seleccionar su NPC y se cierra al perder la selección, como en
+	# el cliente real.
+	if _inventory_modal != null:
+		_inventory_modal.render(state)
+	if _character_modal != null:
+		_character_modal.render(state)
+	if _system_modal != null:
+		_system_modal.render(state)
+	if _shop_modal != null:
+		_shop_modal.render(state)
+		if shop_selected and not _shop_modal.visible:
+			_shop_modal.show_window()
+		elif not shop_selected and _shop_modal.visible:
+			_shop_modal.hide_window()
 
 	var quest_stage := int(state.quest_flags.get("main_quest_lv1.stage", 0))
 	var wild_dogs := int(state.quest_flags.get("main_quest_lv1.wild_dogs", 0))
