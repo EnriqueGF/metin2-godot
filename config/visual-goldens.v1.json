@@ -1,0 +1,432 @@
+{
+  "schema_version": 1,
+  "base_dir": "..",
+  "report": "generated/reports/screenshots/visual-goldens-report.json",
+  "capture_contract": {
+    "viewport": "1280x720",
+    "reference_assets": "source-assets/visual-goldens/reference (local, ignored by Git)",
+    "actual_captures": "generated/reports/screenshots/actual (generated, ignored by Git)",
+    "order": "login, character_select, then the six city scenes",
+    "note": "The manifest contains no proprietary image data. Capture each scene from a clean deterministic startup before comparing it."
+  },
+  "defaults": {
+    "viewport": [
+      1280,
+      720
+    ],
+    "resize_mode": "stretch",
+    "resample": "lanczos",
+    "background": "#000000",
+    "thresholds": {
+      "pixel_tolerance": 8,
+      "max_mae": 3.0,
+      "max_rmse": 9.0,
+      "max_changed_fraction": 0.03,
+      "min_compared_pixels": 25000
+    }
+  },
+  "scenes": [
+    {
+      "id": "login",
+      "reference": "source-assets/visual-goldens/reference/login.png",
+      "actual": "generated/reports/screenshots/actual/login.png",
+      "diff": "generated/reports/screenshots/diff/login.png",
+      "thresholds": {
+        "pixel_tolerance": 6,
+        "max_mae": 1.5,
+        "max_rmse": 5.0,
+        "max_changed_fraction": 0.01
+      },
+      "regions": [
+        {
+          "name": "full_frame",
+          "rect": [
+            0,
+            0,
+            1280,
+            720
+          ]
+        },
+        {
+          "name": "login_panel",
+          "rect": [
+            424,
+            312,
+            432,
+            360
+          ],
+          "thresholds": {
+            "pixel_tolerance": 4,
+            "max_mae": 1.0,
+            "max_rmse": 3.5,
+            "max_changed_fraction": 0.005,
+            "min_compared_pixels": 5000
+          }
+        }
+      ]
+    },
+    {
+      "id": "character_select",
+      "reference": "source-assets/visual-goldens/reference/character_select.png",
+      "actual": "generated/reports/screenshots/actual/character_select.png",
+      "diff": "generated/reports/screenshots/diff/character_select.png",
+      "thresholds": {
+        "pixel_tolerance": 10,
+        "max_mae": 4.0,
+        "max_rmse": 12.0,
+        "max_changed_fraction": 0.08
+      },
+      "regions": [
+        {
+          "name": "full_frame",
+          "rect": [
+            0,
+            0,
+            1280,
+            720
+          ]
+        },
+        {
+          "name": "selection_ui",
+          "rect": [
+            32,
+            72,
+            448,
+            616
+          ],
+          "thresholds": {
+            "pixel_tolerance": 6,
+            "max_mae": 2.0,
+            "max_rmse": 6.0,
+            "max_changed_fraction": 0.02,
+            "min_compared_pixels": 10000
+          }
+        }
+      ]
+    },
+    {
+      "id": "shinsoo_city1",
+      "map_id": 1,
+      "map_name": "metin2_map_a1",
+      "reference": "source-assets/visual-goldens/reference/shinsoo_city1.png",
+      "actual": "generated/reports/screenshots/actual/shinsoo_city1.png",
+      "diff": "generated/reports/screenshots/diff/shinsoo_city1.png",
+      "thresholds": {
+        "pixel_tolerance": 12,
+        "max_mae": 5.0,
+        "max_rmse": 14.0,
+        "max_changed_fraction": 0.08
+      },
+      "ignore_rects": [
+        {
+          "name": "runtime_minimap",
+          "rect": [
+            1056,
+            0,
+            224,
+            224
+          ]
+        },
+        {
+          "name": "runtime_bottom_hud",
+          "rect": [
+            0,
+            648,
+            1280,
+            72
+          ]
+        }
+      ],
+      "regions": [
+        {
+          "name": "world_frame",
+          "rect": [
+            0,
+            0,
+            1280,
+            648
+          ]
+        },
+        {
+          "name": "world_core",
+          "rect": [
+            160,
+            72,
+            960,
+            504
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shinsoo_city2",
+      "map_id": 3,
+      "map_name": "metin2_map_a3",
+      "reference": "source-assets/visual-goldens/reference/shinsoo_city2.png",
+      "actual": "generated/reports/screenshots/actual/shinsoo_city2.png",
+      "diff": "generated/reports/screenshots/diff/shinsoo_city2.png",
+      "thresholds": {
+        "pixel_tolerance": 12,
+        "max_mae": 5.0,
+        "max_rmse": 14.0,
+        "max_changed_fraction": 0.08
+      },
+      "ignore_rects": [
+        {
+          "name": "runtime_minimap",
+          "rect": [
+            1056,
+            0,
+            224,
+            224
+          ]
+        },
+        {
+          "name": "runtime_bottom_hud",
+          "rect": [
+            0,
+            648,
+            1280,
+            72
+          ]
+        }
+      ],
+      "regions": [
+        {
+          "name": "world_frame",
+          "rect": [
+            0,
+            0,
+            1280,
+            648
+          ]
+        },
+        {
+          "name": "world_core",
+          "rect": [
+            160,
+            72,
+            960,
+            504
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chunjo_city1",
+      "map_id": 21,
+      "map_name": "metin2_map_b1",
+      "reference": "source-assets/visual-goldens/reference/chunjo_city1.png",
+      "actual": "generated/reports/screenshots/actual/chunjo_city1.png",
+      "diff": "generated/reports/screenshots/diff/chunjo_city1.png",
+      "thresholds": {
+        "pixel_tolerance": 12,
+        "max_mae": 5.0,
+        "max_rmse": 14.0,
+        "max_changed_fraction": 0.08
+      },
+      "ignore_rects": [
+        {
+          "name": "runtime_minimap",
+          "rect": [
+            1056,
+            0,
+            224,
+            224
+          ]
+        },
+        {
+          "name": "runtime_bottom_hud",
+          "rect": [
+            0,
+            648,
+            1280,
+            72
+          ]
+        }
+      ],
+      "regions": [
+        {
+          "name": "world_frame",
+          "rect": [
+            0,
+            0,
+            1280,
+            648
+          ]
+        },
+        {
+          "name": "world_core",
+          "rect": [
+            160,
+            72,
+            960,
+            504
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chunjo_city2",
+      "map_id": 23,
+      "map_name": "metin2_map_b3",
+      "reference": "source-assets/visual-goldens/reference/chunjo_city2.png",
+      "actual": "generated/reports/screenshots/actual/chunjo_city2.png",
+      "diff": "generated/reports/screenshots/diff/chunjo_city2.png",
+      "thresholds": {
+        "pixel_tolerance": 12,
+        "max_mae": 5.0,
+        "max_rmse": 14.0,
+        "max_changed_fraction": 0.08
+      },
+      "ignore_rects": [
+        {
+          "name": "runtime_minimap",
+          "rect": [
+            1056,
+            0,
+            224,
+            224
+          ]
+        },
+        {
+          "name": "runtime_bottom_hud",
+          "rect": [
+            0,
+            648,
+            1280,
+            72
+          ]
+        }
+      ],
+      "regions": [
+        {
+          "name": "world_frame",
+          "rect": [
+            0,
+            0,
+            1280,
+            648
+          ]
+        },
+        {
+          "name": "world_core",
+          "rect": [
+            160,
+            72,
+            960,
+            504
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jinno_city1",
+      "map_id": 41,
+      "map_name": "metin2_map_c1",
+      "reference": "source-assets/visual-goldens/reference/jinno_city1.png",
+      "actual": "generated/reports/screenshots/actual/jinno_city1.png",
+      "diff": "generated/reports/screenshots/diff/jinno_city1.png",
+      "thresholds": {
+        "pixel_tolerance": 12,
+        "max_mae": 5.0,
+        "max_rmse": 14.0,
+        "max_changed_fraction": 0.08
+      },
+      "ignore_rects": [
+        {
+          "name": "runtime_minimap",
+          "rect": [
+            1056,
+            0,
+            224,
+            224
+          ]
+        },
+        {
+          "name": "runtime_bottom_hud",
+          "rect": [
+            0,
+            648,
+            1280,
+            72
+          ]
+        }
+      ],
+      "regions": [
+        {
+          "name": "world_frame",
+          "rect": [
+            0,
+            0,
+            1280,
+            648
+          ]
+        },
+        {
+          "name": "world_core",
+          "rect": [
+            160,
+            72,
+            960,
+            504
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jinno_city2",
+      "map_id": 43,
+      "map_name": "metin2_map_c3",
+      "reference": "source-assets/visual-goldens/reference/jinno_city2.png",
+      "actual": "generated/reports/screenshots/actual/jinno_city2.png",
+      "diff": "generated/reports/screenshots/diff/jinno_city2.png",
+      "thresholds": {
+        "pixel_tolerance": 12,
+        "max_mae": 5.0,
+        "max_rmse": 14.0,
+        "max_changed_fraction": 0.08
+      },
+      "ignore_rects": [
+        {
+          "name": "runtime_minimap",
+          "rect": [
+            1056,
+            0,
+            224,
+            224
+          ]
+        },
+        {
+          "name": "runtime_bottom_hud",
+          "rect": [
+            0,
+            648,
+            1280,
+            72
+          ]
+        }
+      ],
+      "regions": [
+        {
+          "name": "world_frame",
+          "rect": [
+            0,
+            0,
+            1280,
+            648
+          ]
+        },
+        {
+          "name": "world_core",
+          "rect": [
+            160,
+            72,
+            960,
+            504
+          ]
+        }
+      ]
+    }
+  ]
+}
