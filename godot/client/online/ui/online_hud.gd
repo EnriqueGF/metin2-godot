@@ -103,8 +103,8 @@ var _character_window: Control
 var _inventory_window: Control
 var _shop_window: Control
 var _system_window: Control
-var _inventory_modal: LegacyWindow
-var _character_modal: LegacyWindow
+var _inventory_modal: InventoryWindow
+var _character_modal: CharacterWindow
 var _shop_modal: LegacyWindow
 var _system_modal: LegacyWindow
 var _chat_input_row: Control
@@ -1302,8 +1302,9 @@ func _build_world_windows() -> void:
 # Ventanas modulares arrastrables (LegacyWindow). Sustituyen la presentación de
 # los paneles fijos anteriores, que quedan ocultos como respaldo del render.
 func _build_modular_windows() -> void:
-	_inventory_modal = InventoryWindow.new()
-	_inventory_modal.position = Vector2(936.0, 96.0)
+	# Ventanas fieles recreadas desde uiscript (LegacyBoard); posición canónica.
+	_inventory_modal = InventoryWindow.new(_ui_textures)
+	_inventory_modal.position = Vector2(904.0, 118.0)
 	_world_panel.add_child(_inventory_modal)
 	_inventory_modal.use_item.connect(
 		func(slot: int) -> void: use_item_requested.emit(slot)
@@ -1311,9 +1312,12 @@ func _build_modular_windows() -> void:
 	_inventory_modal.equip_item.connect(
 		func(slot: int) -> void: equip_item_requested.emit(slot)
 	)
+	_inventory_modal.unequip_item.connect(
+		func(equipment_slot: String) -> void: unequip_item_requested.emit(equipment_slot)
+	)
 
-	_character_modal = CharacterWindow.new()
-	_character_modal.position = Vector2(24.0, 96.0)
+	_character_modal = CharacterWindow.new(_ui_textures)
+	_character_modal.position = Vector2(24.0, 161.0)
 	_world_panel.add_child(_character_modal)
 	_character_modal.distribute_stat.connect(
 		func(stat_name: String) -> void: distribute_stat_requested.emit(stat_name)

@@ -1,13 +1,18 @@
 extends SceneTree
-# Verifica el contrato de CharacterWindow (ficha del héroe): las barras de EXP,
-# PV y PE reflejan el estado; los "+" de stats se habilitan sólo con puntos
-# disponibles y pulsar el "+" de fuerza emite distribute_stat("strength"); sin
-# puntos los "+" quedan deshabilitados; el slot de arma muestra el nombre del
-# item equipado y "Quitar" emite unequip_item("weapon").
+# Verifica el contrato de CharacterWindow recompuesta 1:1 (pestaña STATUS del
+# characterwindow.py original): la ventana mide 253×361; nivel, experiencia,
+# PV/PE y los cuatro stats reflejan el estado; ATT/DEF coinciden con las fórmulas
+# canónicas del GameplayCatalog; con puntos disponibles los "+" están habilitados
+# y pulsar el "+" de STR emite distribute_stat("strength") con el nombre canónico;
+# sin puntos los "+" quedan deshabilitados.
+#
+# Carga el catálogo real de texturas heredadas (mismo que consume el HUD) para
+# instanciar la ventana tal como lo hará online_hud.gd: CharacterWindow.new(cat.textures).
 
 const CharacterWindow = preload("res://client/online/ui/windows/character_window.gd")
 const OnlineClientState = preload("res://client/online/online_client_state.gd")
 const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
+const LegacyUiAssetCatalog = preload("res://client/online/ui/legacy_ui_asset_catalog.gd")
 
 var _checks := 0
 var _failures: Array[String] = []
@@ -21,55 +26,79 @@ func _init() -> void:
 		return
 	for failure in _failures:
 		push_error("CHARACTER_WINDOW_TEST_FAILURE: %s" % failure)
-	print("METIN2_CHARACTER_WINDOW_TEST_FAILED checks=%d failures=%d" % [_checks, _failures.size()])
+	print("METIN2_CHARACTER_WINDOW_TEST_FAILED checks=%d failures=%d" % [
+		_checks, _failures.size()
+	])
 	quit(1)
 
 
 func _run() -> void:
+	var catalog := LegacyUiAssetCatalog.load_catalog(LegacyUiAssetCatalog.default_root())
+	_check(bool(catalog.get("ok", false)),
+		"real UI catalog loads (code=%s)" % str(catalog.get("code", "")))
+	var textures: Dictionary = catalog.get("textures", {})
+
 	var layer := CanvasLayer.new()
 	get_root().add_child(layer)
-	var window := CharacterWindow.new()
+	var window := CharacterWindow.new(textures)
 	layer.add_child(window)
 
 	var state := _make_state()
 	window.render(state)
 
-	# Barras reflejando el estado.
-	_check(is_equal_approx(window.get_exp_bar().max_value, 300.0), "exp bar max reflects experience_for_next_level")
-	_check(is_equal_approx(window.get_exp_bar().value, 120.0), "exp bar value reflects experience")
-	_check(is_equal_approx(window.get_hp_bar().max_value, 760.0), "hp bar max reflects max_hp")
-	_check(is_equal_approx(window.get_hp_bar().value, 500.0), "hp bar value reflects hp")
-	_check(is_equal_approx(window.get_sp_bar().max_value, 260.0), "sp bar max reflects max_sp")
-	_check(is_equal_approx(window.get_sp_bar().value, 100.0), "sp bar value reflects sp")
+	# Tamaño canónico de la ventana.
+	_check(window.size == Vector2(253.0, 361.0), "window is 253x361")
+
+	# Cabecera: nivel, exp actual y exp restante (for_next - actual).
+	_check(window.get_level_value_label().text == "5", "level value == 5")
+	_check(window.get_cur_exp_value_label().text == "120", "current exp value == 120")
+	_check(window.get_rest_exp_value_label().text == "180", "rest exp value == 300-120")
+
+	# PV/PE como ratio.
+	_check(window.get_hp_value_label().text == "500/760", "HEL shows hp/max_hp")
+	_check(window.get_sp_value_label().text == "100/260", "SP shows sp/max_sp")
+
+	# Stats: HTH=vitality, INT=intelligence, STR=strength, DEX=dexterity.
+	_check(window.get_stat_value_label("vitality").text == "7", "HTH value == vitality (7)")
+	_check(window.get_stat_value_label("intelligence").text == "3", "INT value == intelligence (3)")
+	_check(window.get_stat_value_label("strength").text == "10", "STR value == strength (10)")
+	_check(window.get_stat_value_label("dexterity").text == "4", "DEX value == dexterity (4)")
+
+	# Puntos disponibles.
+	_check(window.get_points_value_label().text == "3", "available stat points == 3")
+
+	# ATT/DEF calculados con las fórmulas canónicas del catálogo.
+	var expected_att := GameplayCatalog.warrior_att_grade(5, 10)
+	var expected_def := GameplayCatalog.player_def_grade(5, 7)
+	_check(window.get_att_value_label().text == str(expected_att),
+		"ATT matches warrior_att_grade (%d)" % expected_att)
+	_check(window.get_def_value_label().text == str(expected_def),
+		"DEF matches player_def_grade (%d)" % expected_def)
 
 	# Con stat_points>0 los "+" están habilitados.
-	_check(not window.get_stat_button("strength").disabled, "strength + is enabled with points")
-	_check(not window.get_stat_button("vitality").disabled, "vitality + is enabled with points")
-	_check(not window.get_stat_button("dexterity").disabled, "dexterity + is enabled with points")
-	_check(not window.get_stat_button("intelligence").disabled, "intelligence + is enabled with points")
+	_check(not window.get_stat_button("strength").disabled, "STR + enabled with points")
+	_check(not window.get_stat_button("vitality").disabled, "HTH + enabled with points")
+	_check(not window.get_stat_button("intelligence").disabled, "INT + enabled with points")
+	_check(not window.get_stat_button("dexterity").disabled, "DEX + enabled with points")
 
-	# Pulsar el "+" de fuerza emite distribute_stat("strength").
+	# Pulsar cada "+" emite distribute_stat con el nombre canónico correspondiente.
 	var distributed: Array[String] = []
 	window.distribute_stat.connect(func(stat_name: String) -> void: distributed.append(stat_name))
 	window.get_stat_button("strength").pressed.emit()
-	_check(distributed == ["strength"], "pressing strength + emits distribute_stat(\"strength\")")
+	_check(distributed == ["strength"],
+		"pressing STR + emits distribute_stat(\"strength\")")
+	window.get_stat_button("vitality").pressed.emit()
+	window.get_stat_button("intelligence").pressed.emit()
+	window.get_stat_button("dexterity").pressed.emit()
+	_check(distributed == ["strength", "vitality", "intelligence", "dexterity"],
+		"each + emits its canonical stat name")
 
 	# Con stat_points==0 los "+" quedan deshabilitados.
 	state.stat_points = 0
 	window.render(state)
-	_check(window.get_stat_button("strength").disabled, "strength + is disabled without points")
-	_check(window.get_stat_button("intelligence").disabled, "intelligence + is disabled without points")
-
-	# El slot de arma muestra el nombre del item y "Quitar" emite unequip_item.
-	var expected_name := str(GameplayCatalog.item(GameplayCatalog.ITEM_SWORD_PLUS_0).display_name_es)
-	_check(window.get_equipment_name_label("weapon").text == expected_name, "weapon slot shows the equipped item name")
-	_check(window.get_equipment_remove_button("weapon").visible, "weapon slot exposes a Quitar action")
-	_check(window.get_equipment_name_label("body").text == "—", "empty body slot shows the placeholder")
-
-	var unequipped: Array[String] = []
-	window.unequip_item.connect(func(slot: String) -> void: unequipped.append(slot))
-	window.get_equipment_remove_button("weapon").pressed.emit()
-	_check(unequipped == ["weapon"], "pressing Quitar emits unequip_item(\"weapon\")")
+	_check(window.get_stat_button("strength").disabled, "STR + disabled without points")
+	_check(window.get_stat_button("intelligence").disabled, "INT + disabled without points")
+	_check(window.get_points_value_label().text == "0", "available stat points == 0")
 
 	window.free()
 	layer.free()
@@ -90,10 +119,6 @@ func _make_state() -> OnlineClientState:
 	state.intelligence = 3
 	state.stat_points = 3
 	state.gold = 12345
-	state.equipment = {
-		"weapon": {"instance_id": 1, "vnum": GameplayCatalog.ITEM_SWORD_PLUS_0, "count": 1},
-		"body": null,
-	}
 	return state
 
 
