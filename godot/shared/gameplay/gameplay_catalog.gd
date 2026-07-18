@@ -74,6 +74,11 @@ const WARRIOR_BASE_MAX_HP := 600
 const HP_PER_VITALITY := 40
 
 # conf/mob_proto.txt vnum 101.
+const WILD_DOG_LEVEL := 1
+const WILD_DOG_ST := 3
+const WILD_DOG_DX := 6
+const WILD_DOG_HT := 5
+const WILD_DOG_DEF := 4
 const WILD_DOG_MAX_HP := 126
 const WILD_DOG_DAMAGE_MIN := 20
 const WILD_DOG_DAMAGE_MAX := 24
@@ -178,6 +183,11 @@ const SWORD_DAMAGE_MAX := 19
 # documented until the corresponding legacy systems are migrated faithfully.
 const ALPHA_PLACEHOLDER_STARTING_GOLD := 500
 const ALPHA_PLACEHOLDER_PLAYER_BASE_DAMAGE := 10
+# Golpe a puño (sin arma equipada): el original no expone un rango de "arma" para
+# la mano desnuda, así que el Alpha usa una tirada pequeña 1..2 como daño de arma
+# dentro de la fórmula canónica. Es una elección deliberada, no un valor legacy.
+const ALPHA_PLACEHOLDER_FIST_DAMAGE_MIN := 1
+const ALPHA_PLACEHOLDER_FIST_DAMAGE_MAX := 2
 const ALPHA_PLACEHOLDER_PLAYER_ATTACK_RANGE := 250
 const ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS := 5
 const ALPHA_PLACEHOLDER_MOB_AGGRO_RANGE := 800
@@ -230,6 +240,11 @@ const MOBS := {
 	MOB_WILD_DOG: {
 		"vnum": MOB_WILD_DOG,
 		"display_name_es": "Perro Salvaje",
+		"level": WILD_DOG_LEVEL,
+		"st": WILD_DOG_ST,
+		"dx": WILD_DOG_DX,
+		"ht": WILD_DOG_HT,
+		"base_def": WILD_DOG_DEF,
 		"max_hp": WILD_DOG_MAX_HP,
 		"damage_min": WILD_DOG_DAMAGE_MIN,
 		"damage_max": WILD_DOG_DAMAGE_MAX,
@@ -329,6 +344,13 @@ static func mob(vnum: int) -> Dictionary:
 		return {
 			"vnum": vnum,
 			"display_name_es": "Piedra Metin",
+			# Destructible estático: no ataca (att_grade irrelevante) y no tiene
+			# defensa de combate, así que recibe el daño íntegro de la fórmula.
+			"level": 0,
+			"st": 0,
+			"dx": 0,
+			"ht": 0,
+			"base_def": 0,
 			"max_hp": ALPHA_PLACEHOLDER_METIN_STONE_MAX_HP,
 			"damage_min": 0,
 			"damage_max": 0,
@@ -393,3 +415,65 @@ static func can_travel(empire_id: int, current_map_id: int, destination_map_id: 
 
 static func warrior_max_hp(vitality: int = WARRIOR_VITALITY) -> int:
 	return WARRIOR_BASE_MAX_HP + vitality * HP_PER_VITALITY
+
+
+# --- Fórmula de combate melee canónica (Metin2 0.4.1) --------------------------
+# Reproduce char.cpp (ComputeBattlePoints), battle.cpp (CalcAttackRating,
+# CalcMeleeDamage). En Alpha crítico/penetración/bloqueo/esquiva = 0 (no hay
+# items que los concedan) y bonos de item/resistencias = 0 (identidad), por lo
+# que esas ramas se omiten. Las funciones son puras y deterministas: las tiradas
+# de dado (weapon_roll, low_roll) las hace el llamador con su propio RNG sembrado.
+
+
+# ATT_GRADE del guerrero/sura: iStatAtk = 2*ST, más 2*nivel (char.cpp).
+static func warrior_att_grade(level: int, strength: int) -> int:
+	return level * 2 + strength * 2
+
+
+# ATT_GRADE de un mob melee: nivel*2 + ST*2 (misma rama que el guerrero).
+static func mob_att_grade(level: int, st: int) -> int:
+	return level * 2 + st * 2
+
+
+# DEF_GRADE del jugador: nivel + int(VIT/1.25) (armadura = 0 en Alpha).
+static func player_def_grade(level: int, vitality: int) -> int:
+	return level + int(vitality / 1.25)
+
+
+# DEF_GRADE de un mob: nivel + HT + defensa base (char.cpp mob).
+static func mob_def_grade(level: int, ht: int, base_def: int) -> int:
+	return level + ht + base_def
+
+
+# Attack rating (battle.cpp CalcAttackRating): factor float ~0.7..1.0. Usa
+# divisiones ENTERAS en ar_src/er_src y, fiel al original, atk_level en ambos
+# términos (el "bug" canónico donde la víctima hereda el nivel del atacante).
+static func attack_rating(atk_dx: int, atk_level: int, vic_dx: int) -> float:
+	var ar_src := mini(90, (atk_dx * 4 + atk_level * 2) / 6)
+	var er_src := mini(90, (vic_dx * 4 + atk_level * 2) / 6)
+	var far := (float(ar_src) + 210.0) / 300.0
+	var fer := (float(er_src * 2 + 5) / float(er_src + 95)) * 3.0 / 10.0
+	return far - fer
+
+
+# Daño melee (battle.cpp CalcMeleeDamage). weapon_roll y low_roll son tiradas ya
+# resueltas por el llamador: weapon_roll = Random(min,max) del arma; low_roll =
+# Random(1,5) para el clamp mínimo. weapon_refine = value5 (0 para +0 y mobs).
+static func compute_melee_damage(
+	att_grade: int,
+	level: int,
+	weapon_roll: int,
+	weapon_refine: int,
+	attack_rating_value: float,
+	def_grade: int,
+	low_roll: int
+) -> int:
+	var atk := att_grade + weapon_roll * 2 - level * 2
+	atk = int(atk * attack_rating_value)
+	atk += level * 2
+	atk += weapon_refine * 2
+	var dam := maxi(0, atk - def_grade)
+	if dam < 3:
+		# Golpe mínimo garantizado: el original tira Random(1,5).
+		dam = low_roll
+	return dam

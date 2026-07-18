@@ -14,6 +14,11 @@ const MAX_EVENT_LOG := 512
 const MAX_DROP_ENTITY_ID := 99_999_999
 const COLLISION_LINE_SAMPLE_STEP_UNITS := 25
 const MAX_COLLISION_LINE_SAMPLES := 256
+# Semilla fija del RNG de combate. El servidor sigue siendo reproducible entre
+# ejecuciones: las tiradas de daño varían por golpe pero la secuencia es idéntica
+# porque los comandos y los ticks de mob se procesan en orden determinista. Nunca
+# usar randi() global sin sembrar (rompería soak/e2e deterministas). "MELEE".
+const COMBAT_RNG_SEED := 0x4D454C4545
 # Alpha-only rule: travel is a server action available near the canonical Town
 # point, not a client-controlled teleport from anywhere in the map.
 const ALPHA_PLACEHOLDER_TRAVEL_TOWN_RADIUS := 1500
@@ -31,12 +36,15 @@ var town_spawns: Dictionary = {}
 
 var _next_drop_entity_id: int = 1_000_000
 var _consumed_drop_order: Array[int] = []
+var _rng := RandomNumberGenerator.new()
 
 
 func _init() -> void:
 	position_validator = Callable(CityMapRules, "contains")
 	for map_id in CityMapRules.MAPS:
 		town_spawns[map_id] = CityMapRules.default_spawn(map_id)
+	# Semilla fija: reproducibilidad determinista de las tiradas de combate.
+	_rng.seed = COMBAT_RNG_SEED
 
 
 func set_position_validator(validator: Callable) -> void:
@@ -315,11 +323,7 @@ func _attack(state, command: Dictionary) -> Dictionary:
 	if tick < state.next_attack_tick:
 		return _failure("ATTACK_COOLDOWN", command.sequence)
 
-	var damage: int = GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_BASE_DAMAGE + int(state.strength) * 2
-	var weapon: Variant = state.equipment[GameplayCatalog.EQUIPMENT_WEAPON]
-	if weapon != null:
-		var item_definition := GameplayCatalog.item(int(weapon.vnum))
-		damage += int(item_definition.get("damage_min", 0))
+	var damage: int = _roll_player_melee_damage(state, mob)
 	state.next_attack_tick = mini(
 		GameplayCharacterState.MAX_INTEGER,
 		tick + GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS
@@ -716,7 +720,8 @@ func _process_mob_tick() -> void:
 					GameplayCharacterState.MAX_INTEGER,
 					tick + GameplayCatalog.ALPHA_PLACEHOLDER_MOB_ATTACK_COOLDOWN_TICKS
 				)
-				_damage_player(target, GameplayCatalog.WILD_DOG_DAMAGE_MIN, int(mob.entity_id))
+				var mob_damage := _roll_mob_melee_damage(int(mob.vnum), target)
+				_damage_player(target, mob_damage, int(mob.entity_id))
 		mobs[mob_id] = mob
 
 
@@ -757,6 +762,74 @@ func _nearest_aggro_target(mob: Dictionary):
 			best = state
 			best_distance = distance
 	return best
+
+
+func _roll_player_melee_damage(state, mob: Dictionary) -> int:
+	# Golpe normal jugador (guerrero) -> mob con la fórmula canónica. El arma
+	# equipada aporta rango de daño y refino; sin arma, golpe a puño débil.
+	var att_grade := GameplayCatalog.warrior_att_grade(int(state.level), int(state.strength))
+	var definition := GameplayCatalog.mob(int(mob.vnum))
+	var rating := GameplayCatalog.attack_rating(
+		int(state.dexterity),
+		int(state.level),
+		int(definition.get("dx", 0))
+	)
+	var def_grade := GameplayCatalog.mob_def_grade(
+		int(definition.get("level", 0)),
+		int(definition.get("ht", 0)),
+		int(definition.get("base_def", 0))
+	)
+	var weapon_min: int = GameplayCatalog.ALPHA_PLACEHOLDER_FIST_DAMAGE_MIN
+	var weapon_max: int = GameplayCatalog.ALPHA_PLACEHOLDER_FIST_DAMAGE_MAX
+	var weapon_refine := 0
+	var weapon: Variant = state.equipment[GameplayCatalog.EQUIPMENT_WEAPON]
+	if weapon != null:
+		var item_definition := GameplayCatalog.item(int(weapon.vnum))
+		weapon_min = int(item_definition.get("damage_min", weapon_min))
+		weapon_max = int(item_definition.get("damage_max", weapon_max))
+		# value5 (refino); la espada +0 no lo trae, así que queda en 0.
+		weapon_refine = int(item_definition.get("refine", 0))
+	# Se tiran ambos dados siempre (incluida la tirada baja del clamp) para que la
+	# secuencia del RNG sea independiente de la rama tomada -> reproducible.
+	var weapon_roll := _rng.randi_range(weapon_min, weapon_max)
+	var low_roll := _rng.randi_range(1, 5)
+	return GameplayCatalog.compute_melee_damage(
+		att_grade,
+		int(state.level),
+		weapon_roll,
+		weapon_refine,
+		rating,
+		def_grade,
+		low_roll
+	)
+
+
+func _roll_mob_melee_damage(mob_vnum: int, target) -> int:
+	# Golpe normal mob -> jugador con la fórmula canónica. weapon_roll = daño del
+	# mob (Random(dmg_min, dmg_max)); refino = 0.
+	var definition := GameplayCatalog.mob(mob_vnum)
+	var mob_level := int(definition.get("level", 0))
+	var att_grade := GameplayCatalog.mob_att_grade(mob_level, int(definition.get("st", 0)))
+	var rating := GameplayCatalog.attack_rating(
+		int(definition.get("dx", 0)),
+		mob_level,
+		int(target.dexterity)
+	)
+	var def_grade := GameplayCatalog.player_def_grade(int(target.level), int(target.vitality))
+	var weapon_roll := _rng.randi_range(
+		int(definition.get("damage_min", 0)),
+		int(definition.get("damage_max", 0))
+	)
+	var low_roll := _rng.randi_range(1, 5)
+	return GameplayCatalog.compute_melee_damage(
+		att_grade,
+		mob_level,
+		weapon_roll,
+		0,
+		rating,
+		def_grade,
+		low_roll
+	)
 
 
 func _damage_player(state, damage: int, mob_entity_id: int) -> void:

@@ -29,6 +29,7 @@ func _run_all() -> void:
 	_test_metin_stone_is_destructible()
 	_test_experience_and_level_progression()
 	_test_v1_schema_migration()
+	_test_real_combat_formula()
 	_test_full_authoritative_traversal()
 
 
@@ -118,6 +119,16 @@ func _test_experience_and_level_progression() -> void:
 	var world := AuthoritativeGameplay.new()
 	var slayer = GameplayCharacterState.create_warrior(802, GameplayCatalog.EMPIRE_SHINSOO)
 	_check(world.add_character(slayer).ok, "exp-test warrior joins")
+	# Con la fórmula real un puño nivel 1 apenas hace daño al perro; el guerrero
+	# entra al combate con espada para matarlo en un número acotado de golpes.
+	var slayer_sword: Dictionary = slayer.add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 1)
+	_check(slayer_sword.ok, "exp-test warrior receives a sword")
+	_check(
+		slayer.move_inventory_item_to_equipment(
+			slayer_sword.slot, GameplayCatalog.EQUIPMENT_WEAPON
+		).ok,
+		"exp-test warrior equips the sword"
+	)
 	var dog_position: Vector2i = slayer.position + Vector2i(100, 0)
 	_check(world.spawn_mob(100_000_701, GameplayCatalog.MOB_WILD_DOG, 1, dog_position).ok, "exp-test dog spawns")
 	_check(world.process_command(_command(
@@ -343,6 +354,97 @@ func _test_attack_range_and_all_kingdom_travel() -> void:
 		_check_equal(traveler.position, CityMapRules.default_spawn(pair[0]), "empire %d returns to City1 Town" % empire_id)
 
 
+func _test_real_combat_formula() -> void:
+	# Funciones puras de la fórmula canónica (battle.cpp / char.cpp 0.4.1).
+	_check_equal(
+		GameplayCatalog.warrior_att_grade(1, 6),
+		14,
+		"att_grade de guerrero nivel 1 ST 6 es 14"
+	)
+	_check_equal(
+		GameplayCatalog.mob_att_grade(GameplayCatalog.WILD_DOG_LEVEL, GameplayCatalog.WILD_DOG_ST),
+		8,
+		"att_grade del perro (nivel 1 ST 3) es 8"
+	)
+	_check_equal(
+		GameplayCatalog.player_def_grade(1, GameplayCatalog.WARRIOR_VITALITY),
+		4,
+		"def_grade del guerrero novato es nivel + int(VIT/1.25) = 4"
+	)
+	_check_equal(
+		GameplayCatalog.mob_def_grade(
+			GameplayCatalog.WILD_DOG_LEVEL,
+			GameplayCatalog.WILD_DOG_HT,
+			GameplayCatalog.WILD_DOG_DEF
+		),
+		10,
+		"def_grade del perro es nivel + HT + DEF = 1+5+4 = 10"
+	)
+
+	# Attack rating: guerrero DX 3 vs perro DX 6, nivel atacante 1.
+	var rating := GameplayCatalog.attack_rating(
+		GameplayCatalog.WARRIOR_DEXTERITY,
+		1,
+		GameplayCatalog.WILD_DOG_DX
+	)
+	_check(rating > 0.6 and rating < 1.0, "el attack rating cae en el rango canónico 0.6..1.0")
+
+	# Daño melee con tiradas fijas: att_grade 14, nivel 1, espada roll 15, refino 0,
+	# rating anterior (~0.6673), def_grade 10 -> 42*rating=28, +2=30, -10 = 20.
+	_check_equal(
+		GameplayCatalog.compute_melee_damage(14, 1, 15, 0, rating, 10, 3),
+		20,
+		"compute_melee_damage con tiradas fijas da el daño esperado (20)"
+	)
+	# Clamp mínimo: cuando atk-def < 3 se usa la tirada baja (Random 1..5).
+	_check_equal(
+		GameplayCatalog.compute_melee_damage(14, 1, 1, 0, rating, 10, 4),
+		4,
+		"el daño por debajo de 3 se sustituye por la tirada baja"
+	)
+
+	# Ataque real de servidor: guerrero con espada baja HP al perro por golpe y
+	# varios golpes lo matan (el daño ahora varía por tirada del RNG sembrado).
+	var world := AuthoritativeGameplay.new()
+	var hero = GameplayCharacterState.create_warrior(880, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world.add_character(hero).ok, "combat-formula warrior joins")
+	var sword_add: Dictionary = hero.add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 1)
+	_check(sword_add.ok, "combat-formula warrior receives a sword")
+	_check(
+		hero.move_inventory_item_to_equipment(
+			sword_add.slot, GameplayCatalog.EQUIPMENT_WEAPON
+		).ok,
+		"combat-formula warrior equips the sword"
+	)
+	var dog_position: Vector2i = hero.position + Vector2i(100, 0)
+	_check(
+		world.spawn_mob(880_101, GameplayCatalog.MOB_WILD_DOG, 1, dog_position).ok,
+		"combat-formula dog spawns"
+	)
+	_check(world.process_command(_command(
+		GameplayProtocolV1.SELECT_TARGET, hero.character_id, 1, {"target_entity_id": 880_101}
+	)).ok, "combat-formula dog is selectable")
+	var hp_before: int = world.mobs[880_101].hp
+	var strike := world.process_command(
+		_command(GameplayProtocolV1.ATTACK, hero.character_id, 2)
+	)
+	_check(strike.ok, "combat-formula attack lands")
+	var dealt: int = hp_before - int(world.mobs[880_101].hp)
+	_check(dealt > 0, "un ataque real de espada baja HP al perro")
+	_check(dealt >= 10 and dealt <= 40, "el daño de espada cae en el rango canónico plausible")
+	_check_equal(int(strike.data.damage), dealt, "el daño registrado coincide con el HP perdido")
+
+	var sequence := 3
+	var safety := 0
+	while world.mobs[880_101].alive and safety < 40:
+		world.advance_ticks(GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS)
+		world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence))
+		sequence += 1
+		safety += 1
+	_check(not world.mobs[880_101].alive, "varios ataques reales de espada matan al perro")
+	_check(safety < 40, "el combate real termina en un número acotado de golpes")
+
+
 func _test_full_authoritative_traversal() -> void:
 	var world := AuthoritativeGameplay.new()
 	var hero = GameplayCharacterState.create_warrior(1001, GameplayCatalog.EMPIRE_SHINSOO)
@@ -356,6 +458,19 @@ func _test_full_authoritative_traversal() -> void:
 	_check(world.spawn_npc(20_354_001, GameplayCatalog.NPC_CITY_GUARD, 1, guard_position).ok, "original City Guard NPC spawns")
 	_check(world.spawn_npc(9_003_001, GameplayCatalog.NPC_GENERAL_STORE, 1, shop_position).ok, "original General Store NPC spawns")
 	_check(world.spawn_mob(101_001, GameplayCatalog.MOB_WILD_DOG, 1, mob_position).ok, "original Wild Dog mob spawns")
+
+	# El guerrero afronta al perro con la espada equipada: con la fórmula real el
+	# golpe a puño nivel 1 apenas hace daño y el perro no muere en un bound acotado.
+	# Se equipa por la vía directa de estado (sin comandos) para no perturbar la
+	# secuencia; más adelante se guarda antes de la sección de tienda.
+	var starter_sword: Dictionary = hero.add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 1)
+	_check(starter_sword.ok, "hero receives a starter sword for the intro fight")
+	_check(
+		hero.move_inventory_item_to_equipment(
+			starter_sword.slot, GameplayCatalog.EQUIPMENT_WEAPON
+		).ok,
+		"hero equips the starter sword"
+	)
 
 	var sequence := 1
 	var result := world.process_command(_command(
@@ -479,6 +594,13 @@ func _test_full_authoritative_traversal() -> void:
 	_check_equal(hero.count_item(GameplayCatalog.ITEM_RED_POTION_SMALL), 0, "use consumes exactly one potion")
 	_check_equal(world.process_command(use_potion).code, "REPLAY_REJECTED", "use replay cannot heal twice")
 	sequence += 1
+
+	# Guarda la espada de combate para volver a probar compra + equipado desde una
+	# mano libre (por la vía directa de estado, sin perturbar la secuencia).
+	_check(
+		hero.move_equipment_to_inventory(GameplayCatalog.EQUIPMENT_WEAPON).ok,
+		"hero stows the starter sword before the shop test"
+	)
 
 	var gold_before_shop: int = hero.gold
 	result = world.process_command(_command(
