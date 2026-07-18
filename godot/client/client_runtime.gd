@@ -1,6 +1,7 @@
 extends Node
 
 const TerrainMapLoader = preload("res://client/terrain/terrain_map_loader.gd")
+const ClientControlsSandbox = preload("res://client/controls/client_controls_sandbox.gd")
 
 var model_bounds := AABB()
 var has_model_bounds := false
@@ -15,9 +16,18 @@ func start() -> int:
 	var arguments := OS.get_cmdline_user_args()
 	var terrain_map := _argument_value(arguments, "--terrain-map=")
 	var model_glb := _argument_value(arguments, "--model-glb=")
-	if not terrain_map.is_empty() and not model_glb.is_empty():
-		push_error("--terrain-map and --model-glb are mutually exclusive viewer modes")
+	var controls_sandbox := arguments.has("--client-controls-sandbox")
+	var viewer_mode_count := int(not terrain_map.is_empty()) + int(not model_glb.is_empty())
+	viewer_mode_count += int(controls_sandbox)
+	if viewer_mode_count > 1:
+		push_error(
+			"--terrain-map, --model-glb and --client-controls-sandbox are mutually exclusive"
+		)
 		return ERR_INVALID_PARAMETER
+	if controls_sandbox:
+		var sandbox := ClientControlsSandbox.new()
+		add_child(sandbox)
+		return OK
 	if not model_glb.is_empty():
 		var model_error := _load_model_glb(model_glb)
 		if model_error == OK:

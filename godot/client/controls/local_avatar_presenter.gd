@@ -1,0 +1,205 @@
+extends CharacterBody3D
+
+const MovementIntent = preload("res://client/controls/movement_intent.gd")
+
+## Predicción visual local del avatar. El servidor podrá corregirla con
+## apply_authoritative_snapshot(); global_position nunca se publica como verdad.
+
+signal preview_target_reached(sequence_id: int)
+signal authoritative_snapshot_applied(
+	acknowledged_sequence: int,
+	error_distance: float,
+	hard_snap: bool
+)
+
+@export var preview_speed := 5.5
+@export var target_acceptance_radius := 0.12
+@export var hard_snap_distance := 4.0
+@export var reconciliation_rate := 9.0
+
+var last_authoritative_position := Vector3.ZERO
+var last_acknowledged_sequence := 0
+var _active_kind: int = MovementIntent.Kind.STOP
+var _active_sequence := 0
+var _direction := Vector3.ZERO
+var _preview_target := Vector3.ZERO
+var _correction_remaining := Vector3.ZERO
+var _selection_ring: MeshInstance3D
+
+
+func _ready() -> void:
+	add_to_group(&"client_selectable")
+	if get_child_count() == 0:
+		_build_explicit_placeholder()
+	last_authoritative_position = global_position
+
+
+func submit_local_intent(intent: RefCounted) -> bool:
+	if intent == null or not intent.has_method("is_valid") or not intent.call("is_valid"):
+		return false
+	if intent.sequence_id < _active_sequence:
+		return false
+	_active_sequence = intent.sequence_id
+	_active_kind = intent.kind
+	match _active_kind:
+		MovementIntent.Kind.DIRECTIONAL:
+			_direction = intent.direction
+		MovementIntent.Kind.MOVE_TO:
+			_preview_target = intent.presentation_target
+			_direction = Vector3.ZERO
+		_:
+			_direction = Vector3.ZERO
+			velocity = Vector3.ZERO
+	return true
+
+
+func apply_authoritative_snapshot(
+	authoritative_position: Vector3,
+	acknowledged_sequence: int
+) -> bool:
+	if not authoritative_position.is_finite():
+		return false
+	if acknowledged_sequence < last_acknowledged_sequence:
+		return false
+	last_acknowledged_sequence = acknowledged_sequence
+	last_authoritative_position = authoritative_position
+	var error_vector := authoritative_position - global_position
+	var error_distance := error_vector.length()
+	var hard_snap := error_distance >= hard_snap_distance
+	if hard_snap:
+		global_position = authoritative_position
+		_correction_remaining = Vector3.ZERO
+	else:
+		_correction_remaining = error_vector
+	authoritative_snapshot_applied.emit(
+		acknowledged_sequence,
+		error_distance,
+		hard_snap
+	)
+	return true
+
+
+func set_client_selected(is_selected: bool) -> void:
+	if _selection_ring != null:
+		_selection_ring.visible = is_selected
+
+
+func get_active_kind() -> int:
+	return _active_kind
+
+
+func get_active_sequence() -> int:
+	return _active_sequence
+
+
+func get_reconciliation_remaining() -> Vector3:
+	return _correction_remaining
+
+
+func _physics_process(delta: float) -> void:
+	var safe_delta := minf(maxf(delta, 0.0), 0.1)
+	_apply_reconciliation(safe_delta)
+	match _active_kind:
+		MovementIntent.Kind.DIRECTIONAL:
+			_move_directional(safe_delta)
+		MovementIntent.Kind.MOVE_TO:
+			_move_to_preview_target(safe_delta)
+		_:
+			velocity = Vector3.ZERO
+
+
+func _apply_reconciliation(delta: float) -> void:
+	if _correction_remaining.length_squared() <= 0.000001:
+		_correction_remaining = Vector3.ZERO
+		return
+	var weight := 1.0 - exp(-reconciliation_rate * delta)
+	var correction_step := _correction_remaining * weight
+	global_position += correction_step
+	_correction_remaining -= correction_step
+
+
+func _move_directional(_delta: float) -> void:
+	velocity = MovementIntent.normalized_planar(_direction) * preview_speed
+	_face_velocity()
+	move_and_slide()
+
+
+func _move_to_preview_target(delta: float) -> void:
+	var offset := _preview_target - global_position
+	offset.y = 0.0
+	var distance := offset.length()
+	if distance <= target_acceptance_radius:
+		velocity = Vector3.ZERO
+		var completed_sequence := _active_sequence
+		_active_kind = MovementIntent.Kind.STOP
+		preview_target_reached.emit(completed_sequence)
+		return
+	var direction := offset / distance
+	var frame_speed := preview_speed
+	if delta > 0.0:
+		frame_speed = minf(frame_speed, distance / delta)
+	velocity = direction * frame_speed
+	_face_velocity()
+	move_and_slide()
+
+
+func _face_velocity() -> void:
+	var planar_velocity := Vector3(velocity.x, 0.0, velocity.z)
+	if planar_velocity.length_squared() > 0.0001:
+		look_at(global_position + planar_velocity, Vector3.UP)
+
+
+func _build_explicit_placeholder() -> void:
+	var collision := CollisionShape3D.new()
+	var capsule_shape := CapsuleShape3D.new()
+	capsule_shape.radius = 0.42
+	capsule_shape.height = 1.75
+	collision.shape = capsule_shape
+	collision.position = Vector3.UP * 0.875
+	add_child(collision)
+
+	var body_mesh := MeshInstance3D.new()
+	var capsule_mesh := CapsuleMesh.new()
+	capsule_mesh.radius = 0.42
+	capsule_mesh.height = 1.75
+	var body_material := StandardMaterial3D.new()
+	body_material.albedo_color = Color(0.12, 0.82, 0.92)
+	body_material.emission_enabled = true
+	body_material.emission = Color(0.02, 0.20, 0.24)
+	capsule_mesh.material = body_material
+	body_mesh.mesh = capsule_mesh
+	body_mesh.position = Vector3.UP * 0.875
+	add_child(body_mesh)
+
+	var facing_mesh := MeshInstance3D.new()
+	var facing_box := BoxMesh.new()
+	facing_box.size = Vector3(0.18, 0.18, 0.48)
+	var facing_material := StandardMaterial3D.new()
+	facing_material.albedo_color = Color(1.0, 0.24, 0.62)
+	facing_box.material = facing_material
+	facing_mesh.mesh = facing_box
+	facing_mesh.position = Vector3(0.0, 1.05, -0.42)
+	add_child(facing_mesh)
+
+	_selection_ring = MeshInstance3D.new()
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 0.52
+	ring_mesh.outer_radius = 0.62
+	var ring_material := StandardMaterial3D.new()
+	ring_material.albedo_color = Color(1.0, 0.86, 0.12)
+	ring_material.emission_enabled = true
+	ring_material.emission = Color(0.35, 0.22, 0.01)
+	ring_mesh.material = ring_material
+	_selection_ring.mesh = ring_mesh
+	_selection_ring.position = Vector3.UP * 0.05
+	_selection_ring.visible = false
+	add_child(_selection_ring)
+
+	var label := Label3D.new()
+	label.text = "AVATAR PROVISIONAL\n(predicción cliente)"
+	label.font_size = 28
+	label.outline_size = 6
+	label.modulate = Color(0.86, 0.98, 1.0)
+	label.position = Vector3.UP * 2.2
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	add_child(label)

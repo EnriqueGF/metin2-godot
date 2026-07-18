@@ -1,0 +1,36 @@
+{
+  "description": "Synthetic one-tile attribute grid covering core flags, an unclassified payload bit, and the runtime object bit.",
+  "license": "CC0-1.0",
+  "map_size_tiles": [
+    1,
+    1
+  ],
+  "schema": "metin2.synthetic_city_attributes",
+  "schema_version": 1,
+  "server_projection": {
+    "clear_mask": 128,
+    "scale_factor": 2
+  },
+  "source_bands": [
+    {
+      "value": 128,
+      "y_end": 64,
+      "y_start": 0
+    },
+    {
+      "value": 129,
+      "y_end": 128,
+      "y_start": 64
+    },
+    {
+      "value": 66,
+      "y_end": 192,
+      "y_start": 128
+    },
+    {
+      "value": 71,
+      "y_end": 256,
+      "y_start": 192
+    }
+  ]
+}

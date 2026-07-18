@@ -1,0 +1,122 @@
+extends Node3D
+
+## Cámara de presentación local: MMB para orbitar y rueda para zoom.
+
+@export var distance := 7.5
+@export var minimum_distance := 2.5
+@export var maximum_distance := 16.0
+@export var yaw_radians := deg_to_rad(35.0)
+@export var pitch_radians := deg_to_rad(32.0)
+@export var minimum_pitch_radians := deg_to_rad(8.0)
+@export var maximum_pitch_radians := deg_to_rad(72.0)
+@export var focus_height := 1.25
+@export var orbit_radians_per_pixel := 0.006
+@export var zoom_step := 0.85
+@export var follow_smoothing := 18.0
+
+var target: Node3D
+var _camera: Camera3D
+var _smoothed_focus := Vector3.ZERO
+var _has_smoothed_focus := false
+
+
+func _ready() -> void:
+	_camera = get_node_or_null("Camera3D") as Camera3D
+	if _camera == null:
+		_camera = Camera3D.new()
+		_camera.name = "Camera3D"
+		add_child(_camera)
+	_camera.current = true
+	_camera.near = 0.08
+	_camera.far = 2500.0
+	distance = clamp_distance(distance, minimum_distance, maximum_distance)
+	pitch_radians = clamp_pitch(
+		pitch_radians,
+		minimum_pitch_radians,
+		maximum_pitch_radians
+	)
+	_update_camera(1.0)
+
+
+func _process(delta: float) -> void:
+	_update_camera(delta)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		var motion := event as InputEventMouseMotion
+		if motion.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+			orbit_by_pixels(motion.relative)
+	elif event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if not button.pressed:
+			return
+		if button.button_index == MOUSE_BUTTON_WHEEL_UP:
+			zoom_by_steps(-1.0)
+		elif button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom_by_steps(1.0)
+
+
+func set_target(new_target: Node3D) -> void:
+	target = new_target
+	_has_smoothed_focus = false
+	_update_camera(1.0)
+
+
+func get_camera() -> Camera3D:
+	return _camera
+
+
+func orbit_by_pixels(relative_motion: Vector2) -> void:
+	yaw_radians = wrapf(
+		yaw_radians - relative_motion.x * orbit_radians_per_pixel,
+		-PI,
+		PI
+	)
+	pitch_radians = clamp_pitch(
+		pitch_radians - relative_motion.y * orbit_radians_per_pixel,
+		minimum_pitch_radians,
+		maximum_pitch_radians
+	)
+
+
+func zoom_by_steps(steps: float) -> void:
+	distance = clamp_distance(
+		distance + steps * zoom_step,
+		minimum_distance,
+		maximum_distance
+	)
+
+
+func _update_camera(delta: float) -> void:
+	if _camera == null:
+		return
+	var desired_focus := global_position + Vector3.UP * focus_height
+	if target != null and is_instance_valid(target):
+		desired_focus = target.global_position + Vector3.UP * focus_height
+	if not _has_smoothed_focus:
+		_smoothed_focus = desired_focus
+		_has_smoothed_focus = true
+	else:
+		var weight := 1.0 - exp(-follow_smoothing * maxf(delta, 0.0))
+		_smoothed_focus = _smoothed_focus.lerp(desired_focus, weight)
+
+	var horizontal_radius := cos(pitch_radians) * distance
+	var offset := Vector3(
+		sin(yaw_radians) * horizontal_radius,
+		sin(pitch_radians) * distance,
+		cos(yaw_radians) * horizontal_radius
+	)
+	_camera.global_position = _smoothed_focus + offset
+	_camera.look_at(_smoothed_focus, Vector3.UP)
+
+
+static func clamp_distance(value: float, minimum: float, maximum: float) -> float:
+	var lower := minf(minimum, maximum)
+	var upper := maxf(minimum, maximum)
+	return clampf(value, lower, upper)
+
+static func clamp_pitch(value: float, minimum: float, maximum: float) -> float:
+	var lower := minf(minimum, maximum)
+	var upper := maxf(minimum, maximum)
+	return clampf(value, lower, upper)
