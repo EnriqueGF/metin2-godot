@@ -26,7 +26,62 @@ func _run_all() -> void:
 	_test_protocol_trust_boundary()
 	_test_character_state_bounds()
 	_test_attack_range_and_all_kingdom_travel()
+	_test_metin_stone_is_destructible()
 	_test_full_authoritative_traversal()
+
+
+func _test_metin_stone_is_destructible() -> void:
+	var world := AuthoritativeGameplay.new()
+	var hero = GameplayCharacterState.create_warrior(701, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world.add_character(hero).ok, "metin-test Warrior joins")
+	var metin_vnum: int = GameplayCatalog.METIN_STONE_VNUMS[0]
+	var stone_position: Vector2i = hero.position + Vector2i(100, 0)
+	_check(
+		world.spawn_mob(100_008_001, metin_vnum, 1, stone_position).ok,
+		"a canonical Metin stone spawns as a destructible mob"
+	)
+	_check_equal(
+		world.mobs[100_008_001].max_hp,
+		GameplayCatalog.ALPHA_PLACEHOLDER_METIN_STONE_MAX_HP,
+		"the Metin stone carries its high Alpha HP"
+	)
+	_check(world.process_command(_command(
+		GameplayProtocolV1.SELECT_TARGET,
+		hero.character_id,
+		1,
+		{"target_entity_id": 100_008_001}
+	)).ok, "the Metin stone is a selectable target")
+	var hp_before: int = world.mobs[100_008_001].hp
+	var damage_result := world.process_command(
+		_command(GameplayProtocolV1.ATTACK, hero.character_id, 2)
+	)
+	_check(damage_result.ok, "attacking the Metin stone lands authoritative damage")
+	_check(
+		world.mobs[100_008_001].hp < hp_before,
+		"the Metin stone loses HP like any mob"
+	)
+
+	var sequence := 3
+	var safety := 0
+	var drop_id := 0
+	while world.mobs[100_008_001].alive and safety < 400:
+		world.advance_ticks(GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS)
+		var strike := world.process_command(
+			_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence)
+		)
+		sequence += 1
+		safety += 1
+		if strike.ok and strike.data.killed:
+			drop_id = strike.data.drop_entity_id
+	_check(not world.mobs[100_008_001].alive, "the Metin stone can be broken")
+	_check(safety < 400, "breaking the stone terminates within a deterministic bound")
+	_check(drop_id > 0, "breaking the Metin stone yields a drop")
+	if drop_id > 0:
+		_check_equal(
+			world.drops[drop_id].vnum,
+			GameplayCatalog.ITEM_RED_POTION_SMALL,
+			"the Metin stone drops its Alpha item"
+		)
 
 
 func _test_protocol_trust_boundary() -> void:
