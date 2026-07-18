@@ -1,11 +1,18 @@
 extends SceneTree
-# Verifica el contrato de la ventana de SISTEMA (SystemWindow): la sección VIAJE
-# apunta al mapa emparejado correcto y su botón emite travel(dest); los sliders
-# de audio emiten set_music_volume/set_sfx_volume; el botón de salir emite
-# return_to_select; y la ayuda describe girar la cámara con el botón derecho.
+# Verifica el contrato de la ventana de SISTEMA recompuesta (SystemWindow sobre
+# LegacyBoard con el catálogo de assets legacy real):
+# - la ventana mide 200x258 y la columna de botones XLarge_Button (180x25) arranca
+#   en (10,17) con los y canónicos de uiscript/uiscript/systemdialog.py,
+# - los sliders de audio están en (110,50) y (110,75) (systemoptiondialog.py) y
+#   emiten set_sfx_volume / set_music_volume,
+# - la sección VIAJE ("Reiniciar en el pueblo") apunta al mapa emparejado y emite
+#   travel(dest); sin par válido se deshabilita (fail-closed),
+# - el botón "Volver a selección" (change_button) emite return_to_select,
+# - la ayuda describe girar la cámara con el botón derecho.
 
 const SystemWindow = preload("res://client/online/ui/windows/system_window.gd")
 const OnlineClientState = preload("res://client/online/online_client_state.gd")
+const Catalog = preload("res://client/online/ui/legacy_ui_asset_catalog.gd")
 
 var _checks := 0
 var _failures: Array[String] = []
@@ -24,13 +31,29 @@ func _init() -> void:
 
 
 func _run() -> void:
+	var catalog := Catalog.load_catalog(Catalog.default_root())
+	if not bool(catalog.ok):
+		_failures.append("catálogo UI no carga: %s" % str(catalog.get("code", "")))
+		return
+
 	var layer := CanvasLayer.new()
 	get_root().add_child(layer)
-	var window := SystemWindow.new()
+	var window := SystemWindow.new(catalog.textures)
 	layer.add_child(window)
 
 	_check(not window.visible, "la ventana arranca oculta")
-	_check(window.content_root != null, "expone content_root")
+	_check(window.content != null, "expone content (LegacyBoard)")
+
+	# 1) Geometría canónica de systemdialog.py.
+	_check(window.size == Vector2(200.0, 258.0), "la ventana mide 200x258 (systemdialog.py)")
+	_check(window._travel_button.position == Vector2(10.0, 87.0), "el botón de viaje ocupa el slot canónico (10,87)")
+	_check(window._travel_button.size == Vector2(180.0, 25.0), "los botones XLarge miden 180x25")
+	_check(window._return_button.position == Vector2(10.0, 117.0), "change_button en (10,117)")
+	_check(window._exit_button.position == Vector2(10.0, 177.0), "exit_button en (10,177)")
+	_check(window._exit_button.disabled, "exit_button es un placeholder honesto (deshabilitado)")
+	# Sliders de audio en sus coords canónicas de systemoptiondialog.py.
+	_check(window._sfx_slider.position == Vector2(110.0, 50.0), "sound_volume_controller en (110,50)")
+	_check(window._music_slider.position == Vector2(110.0, 75.0), "music_volume_controller en (110,75)")
 
 	# Estado en City1 (Shinsoo, id 1); el destino emparejado debe ser City2 (id 3).
 	var state := OnlineClientState.new()
@@ -63,10 +86,9 @@ func _run() -> void:
 	window._travel_button.pressed.emit()
 	_check(travel_ids.is_empty(), "sin par válido pulsar no emite travel")
 
-	# Audio: mover cada slider emite el porcentaje entero correspondiente. En
-	# Godot 4.7 Range suprime value_changed en asignaciones antes del primer
-	# frame procesado; reproducimos el gesto del usuario fijando el valor y
-	# emitiendo value_changed como hace el motor durante un arrastre real.
+	# Audio: mover cada slider emite el porcentaje entero correspondiente. En Godot
+	# 4.7 Range suprime value_changed en asignaciones antes del primer frame; se
+	# reproduce el gesto del usuario fijando el valor y emitiendo value_changed.
 	var music_values: Array[int] = []
 	var sfx_values: Array[int] = []
 	window.set_music_volume.connect(func(percent: int) -> void: music_values.append(percent))
@@ -78,11 +100,11 @@ func _run() -> void:
 	window._sfx_slider.value_changed.emit(window._sfx_slider.value)
 	_check(sfx_values == [25], "mover el slider de efectos emite set_sfx_volume(25)")
 
-	# Salir: el botón emite return_to_select.
+	# Volver a selección: el change_button emite return_to_select.
 	var return_count := [0]
 	window.return_to_select.connect(func() -> void: return_count[0] += 1)
-	window._exit_button.pressed.emit()
-	_check(return_count[0] == 1, "el botón de salir emite return_to_select una vez")
+	window._return_button.pressed.emit()
+	_check(return_count[0] == 1, "el botón 'Volver a selección' emite return_to_select una vez")
 
 	# Ayuda: describe girar la cámara con el botón derecho.
 	var help := window._help_label.text

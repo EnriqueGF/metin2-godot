@@ -1,14 +1,19 @@
 extends SceneTree
-# Verifica el contrato de la ventana de TIENDA (ShopWindow):
-# - se instancia sobre CanvasLayer y expone una fila por item comprable,
-# - render() muestra el oro y los items con su precio (yang),
-# - pulsar "Comprar" en la poción emite buy_item(entity_id_del_NPC, vnum, 1),
-# - con oro insuficiente o sin NPC tienda seleccionado los botones se deshabilitan,
-# - la sección de VENTA es un placeholder honesto (sin botón funcional falso).
+# Verifica el contrato de la ventana de TIENDA recompuesta 1:1 (ShopWindow sobre
+# LegacyBoard con el catálogo de assets legacy real):
+# - la ventana mide 184x328 y expone la rejilla ItemSlot de 40 celdas (5x8) en
+#   (12,34) con paso 32, y los botones Comprar/Vender de 61x21 en (21,295)/(104,295),
+#   con las coords EXACTAS de uiscript/uiscript/shopdialog.py,
+# - render() llena los primeros slots con la oferta (poción 27001, espada 10) y su
+#   precio en yang aparece en el tooltip (como el SetShopItem del uishop original),
+# - pulsar el slot de la poción en modo COMPRA emite buy_item(entity_id_del_NPC, 27001, 1),
+# - con oro insuficiente o sin NPC tienda seleccionado las celdas se deshabilitan,
+# - en modo VENTA pulsar una celda no emite (el servidor aún no soporta vender).
 
 const ShopWindow = preload("res://client/online/ui/windows/shop_window.gd")
 const OnlineClientState = preload("res://client/online/online_client_state.gd")
 const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
+const Catalog = preload("res://client/online/ui/legacy_ui_asset_catalog.gd")
 
 const SHOP_NPC_ENTITY_ID := 900
 
@@ -31,25 +36,39 @@ func _init() -> void:
 
 
 func _run() -> void:
+	var catalog := Catalog.load_catalog(Catalog.default_root())
+	if not bool(catalog.ok):
+		_failures.append("catálogo UI no carga: %s" % str(catalog.get("code", "")))
+		return
+
 	var layer := CanvasLayer.new()
 	get_root().add_child(layer)
-	var window := ShopWindow.new()
+	var window := ShopWindow.new(catalog.textures)
 	layer.add_child(window)
 
 	# Precios canónicos de la Tienda General (fuente de verdad: GameplayCatalog).
 	var potion_vnum := GameplayCatalog.ITEM_RED_POTION_SMALL
 	var sword_vnum := GameplayCatalog.ITEM_SWORD_PLUS_0
-	var potion_price := GameplayCatalog.shop_price(
-		GameplayCatalog.NPC_GENERAL_STORE, potion_vnum
-	)
-	var sword_price := GameplayCatalog.shop_price(
-		GameplayCatalog.NPC_GENERAL_STORE, sword_vnum
-	)
+	var potion_price := GameplayCatalog.shop_price(GameplayCatalog.NPC_GENERAL_STORE, potion_vnum)
+	var sword_price := GameplayCatalog.shop_price(GameplayCatalog.NPC_GENERAL_STORE, sword_vnum)
 	_check(potion_price == 32, "el catálogo cobra 32 yang por la poción 27001")
 	_check(sword_price == 100, "el catálogo cobra 100 yang por la espada 10")
 
-	# Estado de prueba: oro suficiente y un NPC Tienda General seleccionado
-	# (entity_id 900, role "shop"), como en un snapshot real.
+	# 1) Geometría canónica de shopdialog.py.
+	_check(window.size == Vector2(184.0, 328.0), "la ventana mide 184x328 (shopdialog.py)")
+	_check(window._slots.size() == 40, "la rejilla ItemSlot expone 40 celdas (5x8)")
+	var first_slot: Button = window._slots[0]
+	_check(first_slot.position == Vector2(12.0, 34.0), "el primer slot arranca en (12,34)")
+	_check(first_slot.size == Vector2(32.0, 32.0), "cada slot mide 32x32")
+	# Segundo slot de la fila 0 -> paso 32 en x.
+	_check(window._slots[1].position == Vector2(44.0, 34.0), "el paso horizontal de la rejilla es 32")
+	# Primera celda de la fila 1 -> paso 32 en y.
+	_check(window._slots[5].position == Vector2(12.0, 66.0), "el paso vertical de la rejilla es 32")
+	_check(window._buy_button.position == Vector2(21.0, 295.0), "BuyButton en (21,295)")
+	_check(window._buy_button.size == Vector2(61.0, 21.0), "BuyButton mide 61x21")
+	_check(window._sell_button.position == Vector2(104.0, 295.0), "SellButton en (104,295)")
+
+	# Estado de prueba: oro suficiente y un NPC Tienda General seleccionado.
 	var state := OnlineClientState.new()
 	state.gold = 500
 	state.selected_entity = {
@@ -68,46 +87,41 @@ func _run() -> void:
 
 	window.render(state)
 
-	# 1) Existe una fila comprable por cada item de la oferta.
-	_check(window._rows.has(potion_vnum), "la oferta incluye la poción 27001")
-	_check(window._rows.has(sword_vnum), "la oferta incluye la espada 10")
-	_check(window._rows.size() == 2, "la oferta expone exactamente 2 items")
+	# 2) La oferta llena los primeros slots con la poción y la espada.
+	var potion_slot_index := window.slot_index_for_vnum(potion_vnum)
+	var sword_slot_index := window.slot_index_for_vnum(sword_vnum)
+	_check(potion_slot_index == 0, "la poción 27001 ocupa el primer slot")
+	_check(sword_slot_index == 1, "la espada 10 ocupa el segundo slot")
 
-	# 2) Cada fila muestra nombre y precio (yang).
-	var potion_row: HBoxContainer = window.get_node("WindowColumn/WindowBody/Content/OfferList/Offer%d" % potion_vnum)
-	var potion_name: Label = potion_row.get_node("Name")
-	var potion_price_label: Label = potion_row.get_node("Price")
-	_check(potion_name.text.contains("Poción"), "la fila de la poción muestra su nombre")
-	_check(potion_price_label.text.contains("32"), "la fila de la poción muestra el precio 32")
+	# 3) Cada slot ocupado lleva el precio en yang en su tooltip.
+	var potion_slot: Button = window._slots[potion_slot_index]
+	var sword_slot: Button = window._slots[sword_slot_index]
+	_check(potion_slot.tooltip_text.contains("Poción"), "el tooltip de la poción muestra su nombre")
+	_check(potion_slot.tooltip_text.contains("32"), "el tooltip de la poción muestra el precio 32")
+	_check(sword_slot.tooltip_text.contains("Espada"), "el tooltip de la espada muestra su nombre")
+	_check(sword_slot.tooltip_text.contains("100"), "el tooltip de la espada muestra el precio 100")
 
-	var sword_row: HBoxContainer = window.get_node("WindowColumn/WindowBody/Content/OfferList/Offer%d" % sword_vnum)
-	var sword_name: Label = sword_row.get_node("Name")
-	var sword_price_label: Label = sword_row.get_node("Price")
-	_check(sword_name.text.contains("Espada"), "la fila de la espada muestra su nombre")
-	_check(sword_price_label.text.contains("100"), "la fila de la espada muestra el precio 100")
+	# 4) Con NPC tienda y oro suficiente, las celdas ocupadas están habilitadas y las
+	# vacías deshabilitadas.
+	_check(not potion_slot.disabled, "slot de la poción habilitado con oro y NPC")
+	_check(not sword_slot.disabled, "slot de la espada habilitado con oro y NPC")
+	_check(window._slots[39].disabled, "los slots vacíos quedan deshabilitados")
 
-	# 3) El oro (yang) se muestra en la cabecera.
-	_check(window._gold_label.text.contains("500"), "la cabecera muestra el oro del jugador")
-
-	# 4) Con NPC tienda y oro suficiente, los botones "Comprar" están habilitados.
-	var potion_button: Button = window._rows[potion_vnum].button
-	var sword_button: Button = window._rows[sword_vnum].button
-	_check(not potion_button.disabled, "Comprar poción habilitado con oro y NPC")
-	_check(not sword_button.disabled, "Comprar espada habilitado con oro y NPC")
-
-	# 5) Pulsar "Comprar" en la poción emite buy_item(900, 27001, 1).
-	potion_button.pressed.emit()
-	_check(purchases.size() == 1, "pulsar Comprar emite una compra")
+	# 5) Pulsar el slot de la poción en modo COMPRA emite buy_item(900, 27001, 1).
+	potion_slot.pressed.emit()
+	_check(purchases.size() == 1, "pulsar el slot de la poción emite una compra")
 	if purchases.size() == 1:
 		_check(purchases[0][0] == SHOP_NPC_ENTITY_ID, "la compra apunta al entity_id del NPC (900)")
 		_check(purchases[0][1] == potion_vnum, "la compra usa el vnum de la poción (27001)")
 		_check(purchases[0][2] == 1, "la compra pide cantidad 1")
 
-	# 6) La sección de VENTA es un placeholder honesto (sin botón funcional).
-	var sell_label: Label = window.get_node("WindowColumn/WindowBody/Content/SellPlaceholderLabel")
-	_check(sell_label.text.contains("próximamente"), "la sección de venta es un placeholder honesto")
+	# 6) En modo VENTA pulsar una celda no compra (el servidor no soporta vender).
+	window._sell_button.button_pressed = true
+	potion_slot.pressed.emit()
+	_check(purchases.size() == 1, "en modo VENTA pulsar el slot no emite compra")
+	window._buy_button.button_pressed = true
 
-	# 7) Oro insuficiente: con menos yang que el item más barato, "Comprar" se
+	# 7) Oro insuficiente: con menos yang que el item más barato, la celda se
 	# deshabilita y no emite (fail-closed).
 	var poor_state := OnlineClientState.new()
 	poor_state.gold = potion_price - 1
@@ -118,23 +132,23 @@ func _run() -> void:
 		"role": "shop",
 	}
 	window.render(poor_state)
-	_check(potion_button.disabled, "sin oro suficiente Comprar poción queda deshabilitado")
-	_check(sword_button.disabled, "sin oro suficiente Comprar espada queda deshabilitado")
-	potion_button.pressed.emit()
-	_check(purchases.size() == 1, "sin oro suficiente pulsar Comprar no emite")
+	_check(potion_slot.disabled, "sin oro suficiente el slot de la poción queda deshabilitado")
+	_check(sword_slot.disabled, "sin oro suficiente el slot de la espada queda deshabilitado")
+	potion_slot.pressed.emit()
+	_check(purchases.size() == 1, "sin oro suficiente pulsar el slot no emite")
 
-	# 8) Sin NPC tienda seleccionado: los botones se deshabilitan aunque sobre oro.
+	# 8) Sin NPC tienda seleccionado: las celdas se deshabilitan aunque sobre oro.
 	var no_npc_state := OnlineClientState.new()
 	no_npc_state.gold = 10000
 	window.render(no_npc_state)
-	_check(potion_button.disabled, "sin NPC tienda Comprar poción queda deshabilitado")
-	_check(sword_button.disabled, "sin NPC tienda Comprar espada queda deshabilitado")
-	potion_button.pressed.emit()
-	_check(purchases.size() == 1, "sin NPC tienda pulsar Comprar no emite")
+	_check(potion_slot.disabled, "sin NPC tienda el slot de la poción queda deshabilitado")
+	_check(sword_slot.disabled, "sin NPC tienda el slot de la espada queda deshabilitado")
+	potion_slot.pressed.emit()
+	_check(purchases.size() == 1, "sin NPC tienda pulsar el slot no emite")
 
 	# 9) render() es idempotente: volver al estado válido rehabilita la compra.
 	window.render(state)
-	_check(not potion_button.disabled, "render idempotente rehabilita Comprar con NPC y oro")
+	_check(not potion_slot.disabled, "render idempotente rehabilita el slot con NPC y oro")
 
 	window.free()
 	layer.free()

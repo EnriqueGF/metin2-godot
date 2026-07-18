@@ -24,8 +24,6 @@ cd -- "${PROJECT_ROOT}"
 "${GODOT_BIN}" --headless --path godot \
   --script res://client/online/tests/run_audio_manager_tests.gd
 "${GODOT_BIN}" --headless --path godot \
-  --script res://client/online/tests/run_ui_windows_tests.gd
-"${GODOT_BIN}" --headless --path godot \
   --script res://client/online/ui/windows/tests/run_legacy_board_tests.gd
 "${GODOT_BIN}" --headless --path godot \
   --script res://client/online/ui/windows/tests/run_inventory_window_tests.gd

@@ -105,8 +105,8 @@ var _shop_window: Control
 var _system_window: Control
 var _inventory_modal: InventoryWindow
 var _character_modal: CharacterWindow
-var _shop_modal: LegacyWindow
-var _system_modal: LegacyWindow
+var _shop_modal: ShopWindow
+var _system_modal: SystemWindow
 var _chat_input_row: Control
 var _travel_destination_map_id := 0
 var _selected_npc_entity_id := 0
@@ -1299,8 +1299,8 @@ func _build_world_windows() -> void:
 	_build_modular_windows()
 
 
-# Ventanas modulares arrastrables (LegacyWindow). Sustituyen la presentación de
-# los paneles fijos anteriores, que quedan ocultos como respaldo del render.
+# Ventanas del mundo recreadas 1:1 desde uiscript sobre LegacyBoard (marco
+# 9-slice de root/ui.py). Sustituyen los paneles fijos anteriores.
 func _build_modular_windows() -> void:
 	# Ventanas fieles recreadas desde uiscript (LegacyBoard); posición canónica.
 	_inventory_modal = InventoryWindow.new(_ui_textures)
@@ -1326,7 +1326,7 @@ func _build_modular_windows() -> void:
 		func(equipment_slot: String) -> void: unequip_item_requested.emit(equipment_slot)
 	)
 
-	_shop_modal = ShopWindow.new()
+	_shop_modal = ShopWindow.new(_ui_textures)
 	_shop_modal.position = Vector2(480.0, 150.0)
 	_world_panel.add_child(_shop_modal)
 	_shop_modal.buy_item.connect(
@@ -1334,7 +1334,7 @@ func _build_modular_windows() -> void:
 			shop_buy_requested.emit(npc, vnum, count)
 	)
 
-	_system_modal = SystemWindow.new()
+	_system_modal = SystemWindow.new(_ui_textures)
 	_system_modal.position = Vector2(480.0, 300.0)
 	_world_panel.add_child(_system_modal)
 	_system_modal.travel.connect(
