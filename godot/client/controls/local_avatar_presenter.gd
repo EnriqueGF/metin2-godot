@@ -14,10 +14,11 @@ signal authoritative_snapshot_applied(
 )
 
 # Debe coincidir con la velocidad autoritativa del servidor
-# (AuthoritativeWorld.DEFAULT_MOVE_SPEED_UNITS_PER_SECOND / 100 = 3 m/s). Si no
-# coincide, la predicción se adelanta y el servidor tira del avatar hacia atrás
-# cada tick (rubber-banding).
-@export var preview_speed := 3.0
+# (AuthoritativeWorld.DEFAULT_MOVE_SPEED_UNITS_PER_SECOND / 100 = 4.4 m/s, la
+# velocidad de carrera canónica del guerrero del run.msa). Si no coincide, la
+# predicción se adelanta y el servidor tira del avatar hacia atrás (rubber-band).
+# A esta velocidad la animación de correr ya casa con el suelo (sin foot-sliding).
+@export var preview_speed := 4.4
 @export var target_acceptance_radius := 0.12
 @export var hard_snap_distance := 4.0
 @export var reconciliation_rate := 9.0

@@ -4,13 +4,15 @@ const ProtocolV1 = preload("res://shared/protocol/protocol_v1.gd")
 const CityMapRules = preload("res://shared/domain/city_map_rules.gd")
 const PlayerState = preload("res://shared/domain/player_state.gd")
 
-# The legacy server rejects destinations farther than 25 m on foot and falls
-# back to a 300-unit motion speed when animation data is absent. Protocol v1 is
-# intentionally stricter: clients send axes, not destinations. 300 source
-# units/s (3 m/s) is provisional until an actor fixture proves class/run speed.
+# Velocidad de carrera canónica del guerrero, derivada del root motion de su
+# animación: bin/pack/.../pc/warrior/general/run.msa → Accumulation 300 unidades
+# en MotionDuration 0.666667 s = 450 u/s = 4.5 m/s. A 20 Hz eso serían 22.5
+# u/tick (fraccionario); usamos 440 u/s = 22 u/tick exacto (~4.4 m/s, <2% del
+# canónico, imperceptible) para casar la animación de correr con el suelo y
+# evitar el foot-sliding, manteniendo aritmética entera por tick.
 const TICK_RATE_HZ := 20
 const FIXED_DELTA_SECONDS := 1.0 / TICK_RATE_HZ
-const DEFAULT_MOVE_SPEED_UNITS_PER_SECOND := 300
+const DEFAULT_MOVE_SPEED_UNITS_PER_SECOND := 440
 const MOVE_UNITS_PER_TICK := float(DEFAULT_MOVE_SPEED_UNITS_PER_SECOND) / TICK_RATE_HZ
 const MAX_PLAYERS := 128
 const MAX_PLAYER_ENTITY_ID := 999_999
