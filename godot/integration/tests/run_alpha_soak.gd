@@ -23,6 +23,7 @@ const NETWORK_WAIT_DELTA := 0.01
 const LOOP_SLEEP_SECONDS := 0.01
 const MOVE_INTERVAL_SECONDS := 0.20
 const CHAT_INTERVAL_SECONDS := 0.75
+const MAX_SNAPSHOT_GAP_MSEC := 2_000
 const TEST_ACCOUNTS := [
 	{"username": "alpha_test", "password": "alpha-pass-01"},
 	{"username": "beta_test", "password": "beta-pass-02"},
@@ -54,6 +55,10 @@ var _command_errors := 0
 var _max_inbox_size := 0
 var _client_rejections := 0
 var _client_drops := 0
+var _last_movement_snapshot_msec: Dictionary = {}
+var _last_gameplay_snapshot_msec: Dictionary = {}
+var _max_movement_snapshot_gap_msec := 0
+var _max_gameplay_snapshot_gap_msec := 0
 
 
 func _init() -> void:
@@ -150,11 +155,12 @@ func _run() -> void:
 			chat_serial += 1
 			next_chat += CHAT_INTERVAL_SECONDS
 
-		for client in _clients:
+		for client_index in range(_clients.size()):
+			var client = _clients[client_index]
 			_max_inbox_size = maxi(_max_inbox_size, int(client.inbox_size()))
 			if client.inbox_size() > EnetGameClient.MAX_INBOX_PACKETS:
 				_fail("client inbox exceeded hard bound")
-			_consume_packets(client)
+			_consume_packets(client, client_index)
 		_check_live_invariants()
 
 		if (
@@ -176,8 +182,9 @@ func _run() -> void:
 		var stop_result: Dictionary = client.send_move(0, 0)
 		_check(stop_result.ok, "final soak stop intent sends")
 	await _pump_for_frames(12)
-	for client in _clients:
-		_consume_packets(client)
+	for client_index in range(_clients.size()):
+		_consume_packets(_clients[client_index], client_index)
+	_check_snapshot_delivery_gaps()
 	var expected_positions: Dictionary = {}
 	for character_id in _character_ids:
 		var movement = _coordinator.player_for_character(character_id)
@@ -212,6 +219,14 @@ func _run() -> void:
 	_check(_chats_sent > 0 and _chat_events_seen > 0, "soak exchanged map chat")
 	_check(_movement_snapshots_seen > 0, "soak observed movement snapshots")
 	_check(_gameplay_snapshots_seen > 0, "soak observed gameplay snapshots")
+	_check(
+		_max_movement_snapshot_gap_msec <= MAX_SNAPSHOT_GAP_MSEC,
+		"movement snapshot gap remains within two seconds",
+	)
+	_check(
+		_max_gameplay_snapshot_gap_msec <= MAX_SNAPSHOT_GAP_MSEC,
+		"gameplay snapshot gap remains within two seconds",
+	)
 	_check(_reconnects >= 1, "soak completed at least one periodic reconnect")
 	_check(int(metrics.successes) >= 2, "soak completed forced/final autosaves")
 	_check_equal(int(metrics.failures), 0, "soak autosave has no failures")
@@ -323,19 +338,58 @@ func _reconnect_client(client_index: int) -> bool:
 	return true
 
 
-func _consume_packets(client) -> void:
+func _consume_packets(client, client_index: int) -> void:
 	for packet in client.drain_packets(EnetGameClient.MAX_INBOX_PACKETS):
 		match str(packet.get("type", "")):
 			MovementProtocolV1.WORLD_SNAPSHOT:
 				_movement_snapshots_seen += 1
+				_record_snapshot_gap(_last_movement_snapshot_msec, client_index, true)
 				_validate_movement_snapshot(packet)
 			GameplayProtocolV1.GAMEPLAY_SNAPSHOT:
 				_gameplay_snapshots_seen += 1
+				_record_snapshot_gap(_last_gameplay_snapshot_msec, client_index, false)
 				_validate_gameplay_snapshot(packet)
 			SessionProtocolV1.CHAT_EVENT:
 				_chat_events_seen += 1
 			SessionProtocolV1.COMMAND_ERROR:
 				_command_errors += 1
+
+
+func _record_snapshot_gap(last_seen: Dictionary, client_index: int, movement: bool) -> void:
+	var now_msec := Time.get_ticks_msec()
+	var previous_msec := int(last_seen.get(client_index, 0))
+	if previous_msec > 0:
+		var gap_msec := now_msec - previous_msec
+		if movement:
+			_max_movement_snapshot_gap_msec = maxi(
+				_max_movement_snapshot_gap_msec,
+				gap_msec,
+			)
+		else:
+			_max_gameplay_snapshot_gap_msec = maxi(
+				_max_gameplay_snapshot_gap_msec,
+				gap_msec,
+			)
+	last_seen[client_index] = now_msec
+
+
+func _check_snapshot_delivery_gaps() -> void:
+	var now_msec := Time.get_ticks_msec()
+	for client_index in range(_clients.size()):
+		var movement_seen := int(_last_movement_snapshot_msec.get(client_index, 0))
+		var gameplay_seen := int(_last_gameplay_snapshot_msec.get(client_index, 0))
+		_check(movement_seen > 0, "client %d observed movement snapshots" % client_index)
+		_check(gameplay_seen > 0, "client %d observed gameplay snapshots" % client_index)
+		if movement_seen > 0:
+			_max_movement_snapshot_gap_msec = maxi(
+				_max_movement_snapshot_gap_msec,
+				now_msec - movement_seen,
+			)
+		if gameplay_seen > 0:
+			_max_gameplay_snapshot_gap_msec = maxi(
+				_max_gameplay_snapshot_gap_msec,
+				now_msec - gameplay_seen,
+			)
 
 
 func _validate_movement_snapshot(packet: Dictionary) -> void:
@@ -473,7 +527,8 @@ func _finish() -> void:
 			(
 				"METIN2_ALPHA_SOAK_OK seconds=%.3f moves=%d chats=%d chat_events=%d "
 				+ "movement_snapshots=%d gameplay_snapshots=%d reconnects=%d "
-				+ "autosaves=%s max_inbox=%d"
+				+ "autosaves=%s max_inbox=%d max_movement_gap_ms=%d "
+				+ "max_gameplay_gap_ms=%d"
 			)
 			% [
 				_soak_seconds,
@@ -485,6 +540,8 @@ func _finish() -> void:
 				_reconnects,
 				metrics.get("successes", 0),
 				_max_inbox_size,
+				_max_movement_snapshot_gap_msec,
+				_max_gameplay_snapshot_gap_msec,
 			]
 		)
 		quit(0)
