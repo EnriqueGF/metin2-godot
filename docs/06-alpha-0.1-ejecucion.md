@@ -288,9 +288,12 @@ navegación con ratón físico que esta sesión no puede sintetizar).
 - El jugador local, el remoto y las pantallas select/create usan el Guerrero
   canónico skinned (75 huesos) con animaciones muestreadas de los GR2
   originales: intro wait/selected/not_selected, wait, walk, run, attack,
-  damage, dead y pick_up. El perro salvaje (117 mobs), la tendera y el
-  guardián usan igualmente sus modelos canónicos animados, con locomoción
-  walk/run y muerte.
+  damage, dead y pick_up.
+- Las ciudades están pobladas con contenido autoritativo canónico: 117 perros
+  salvajes, 75 NPCs (tiendas de armas/armaduras/general, hoteleros, herrero,
+  ancianos, alquimista, aldeanos y las 24 patrullas de guardia con lanza, una
+  tanda por reino) y las 65 piedras Metin destructibles (vnums 8001-8007). Cada
+  uno usa su modelo canónico animado extraído del cliente.
 - Terreno con splat canónico (tile.raw + textureset + shadowmap horneado),
   agua real por sector, niebla/luz del `.msenv` y cénit del gradiente
   canónico del SkyBox por mapa.
