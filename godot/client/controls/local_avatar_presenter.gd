@@ -22,7 +22,10 @@ signal authoritative_snapshot_applied(
 @export var target_acceptance_radius := 0.12
 @export var hard_snap_distance := 4.0
 @export var reconciliation_rate := 9.0
-@export var rotation_smoothing := 12.0
+
+# Velocidad de giro canónica del cliente original (grados/s).
+const MAX_TURN_SPEED_DEGREES := 1200.0
+const FINE_TURN_SPEED_DEGREES := 500.0
 
 var last_authoritative_position := Vector3.ZERO
 var last_acknowledged_sequence := 0
@@ -137,11 +140,26 @@ func _aim_yaw(yaw_radians: float) -> void:
 		rotation.y = yaw_radians
 
 
+# Giro a velocidad angular CONSTANTE hacia la dirección de avance, como el
+# cliente original (InstanceBase.cpp:17 c_fDefaultRotationSpeed=1200°/s; giro
+# fino = 1200*5/12 = 500°/s cuando el error < 45°). El personaje avanza mientras
+# gira y nunca hace strafe. Esto quita la sensación "trabada" del lerp blando.
 func _update_facing(delta: float) -> void:
 	if not _has_target_yaw:
 		return
-	var weight := 1.0 - exp(-rotation_smoothing * maxf(delta, 0.0))
-	rotation.y = lerp_angle(rotation.y, _target_yaw, weight)
+	var diff := wrapf(_target_yaw - rotation.y, -PI, PI)
+	if is_zero_approx(diff):
+		rotation.y = _target_yaw
+		return
+	var turn_speed := deg_to_rad(
+		MAX_TURN_SPEED_DEGREES if absf(diff) > deg_to_rad(45.0)
+		else FINE_TURN_SPEED_DEGREES
+	)
+	var step := turn_speed * maxf(delta, 0.0)
+	if step >= absf(diff):
+		rotation.y = _target_yaw
+	else:
+		rotation.y = wrapf(rotation.y + signf(diff) * step, -PI, PI)
 
 
 func play_attack() -> void:
