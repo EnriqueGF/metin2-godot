@@ -37,9 +37,9 @@ La UI del cliente original está definida por datos + lógica:
 
 | Bug | Causa | Fix | Provenance |
 | --- | --- | --- | --- |
-| Clic derecho no gira cámara | Los `Control` a pantalla completa del HUD tenían `mouse_filter=STOP` y comían el ratón antes de `_unhandled_input` | `full` y `_world_panel` a `MOUSE_FILTER_IGNORE` | Convención Godot; cámara estilo Metin2 (RMB orbita) |
-| Puñetazo suena a espada | `play_attack` reproducía siempre el swing de espada | Se silencia sin arma; sonido de puño canónico pendiente | `sound/common/swing/*` (espada); puño en `sound/pc/…` (auditando) |
-| Movimiento lateral trabado / anim mal | Foot-sliding: run animado a ~4.5 m/s (root motion `run.msa`) pero servidor mueve a 3 m/s | Recrear velocidad real por `.msa` + selección de animación del original (auditando) | `pc/warrior/general/run.msa` (Accumulation), `GameLib/RaceMotionData.cpp` |
+| Clic derecho no gira cámara | Los `Control` a pantalla completa del HUD tenían `mouse_filter=STOP` y comían el ratón antes de `_unhandled_input` | `full` y `_world_panel` a `MOUSE_FILTER_IGNORE` (commit 8d54308) | Convención Godot; cámara estilo Metin2 (RMB orbita) |
+| Puñetazo suena a espada | `play_attack` reproducía siempre el swing de espada | Mitigado: sin arma no suena (8d54308). Fiel: puño=`hand_*.wav`, espada=`w_1h_c_*.wav`, azar, 1×/golpe (en curso) | Puño: `Sound/sound/common/swing/hand_1..4.wav` (via `sound_m/.../warrior/general/attack*.mss`). Espada 1h: `w_1h_c_1..4.wav`. Trigger 1×: `MilesLib/SoundManager.cpp:157-168` (frame exacto). El ítem `.msm` HitSound NO se usa en el cliente. |
+| Movimiento lateral trabado / anim mal | Foot-sliding (run a 4.5 m/s vs server 3 m/s) + giro exponencial blando (no gira a mirar la dirección críspamente) | Velocidad server+cliente a 440 u/s ≈4.4 m/s (5df75db); giro a velocidad angular constante 1200°/500°/s (f59c003) | Velocidad: `pc/<clase>/general/run.msa` Accumulation 300u/0.6667s=450 u/s (todas las clases). Giro: `InstanceBase.cpp:17` 1200°/s, fino 500°/s; `InstanceBaseMovement.cpp:135-147`, `PythonPlayerInputKeyboard.cpp:91-130`. Root motion: `ActorInstance.cpp:460-472`. NUNCA strafe. |
 
 ## Mecánicas — provenance (ya portadas)
 
