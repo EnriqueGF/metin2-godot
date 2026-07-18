@@ -28,7 +28,46 @@ func _run_all() -> void:
 	_test_attack_range_and_all_kingdom_travel()
 	_test_metin_stone_is_destructible()
 	_test_experience_and_level_progression()
+	_test_v1_schema_migration()
 	_test_full_authoritative_traversal()
+
+
+func _test_v1_schema_migration() -> void:
+	# Un personaje guardado con el esquema v1 (sin EXP/DX/IQ/puntos/SP) debe
+	# migrar y cargar bajo el esquema actual sin perder su estado. Reproduce el
+	# fallo real de entrar al mundo con un save previo a la progresión.
+	var state = GameplayCharacterState.create_warrior(910, GameplayCatalog.EMPIRE_SHINSOO)
+	var v1_record: Dictionary = state.to_persisted_dict()
+	for new_field in ["experience", "dexterity", "intelligence", "stat_points", "max_sp", "sp"]:
+		v1_record.erase(new_field)
+	v1_record["schema_version"] = 1
+	var migrated := GameplayCharacterState.from_persisted_dict(v1_record)
+	_check(migrated.ok, "legacy v1 character migrates and loads")
+	var restored: Variant = migrated.value
+	_check_equal(restored.experience, 0, "migrated v1 character starts with no experience")
+	_check_equal(
+		restored.dexterity,
+		GameplayCatalog.WARRIOR_DEXTERITY,
+		"migrated v1 character gets base dexterity"
+	)
+	_check_equal(
+		restored.intelligence,
+		GameplayCatalog.WARRIOR_INTELLIGENCE,
+		"migrated v1 character gets base intelligence"
+	)
+	_check_equal(restored.stat_points, 0, "migrated v1 character has no unspent stat points")
+	_check_equal(
+		restored.max_sp,
+		GameplayCatalog.max_sp_for(1, GameplayCatalog.WARRIOR_INTELLIGENCE),
+		"migrated v1 character gets derived max SP"
+	)
+	_check_equal(restored.sp, restored.max_sp, "migrated v1 character starts with full SP")
+	_check_equal(restored.max_hp, state.max_hp, "migration preserves persisted HP")
+	_check_equal(
+		int(restored.to_persisted_dict().schema_version),
+		GameplayCharacterState.SCHEMA_VERSION,
+		"migrated character re-persists under current schema"
+	)
 
 
 func _test_experience_and_level_progression() -> void:

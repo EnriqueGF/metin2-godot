@@ -96,7 +96,37 @@ static func create_warrior(character_id_value: int, empire_id_value: int):
 	return state
 
 
+# Migra registros persistidos de esquemas antiguos al esquema actual.
+# Los personajes v1 (sin EXP/DX/IQ/puntos/SP) se actualizan rellenando los
+# campos nuevos con los valores base del Warrior; el resto se conserva intacto.
+# Fail-closed: si el registro no es un v1 reconocible, se devuelve sin tocar y
+# la validación posterior decidirá si es válido.
+static func _migrate_persisted(data: Variant) -> Variant:
+	if typeof(data) != TYPE_DICTIONARY:
+		return data
+	if int(data.get("schema_version", 0)) != 1:
+		return data
+	if data.has("experience") or data.has("dexterity"):
+		return data
+	var migrated: Dictionary = data.duplicate(true)
+	var level := 1
+	if _integer_in_range(data.get("level", 1), 1, 120):
+		level = int(data.get("level", 1))
+	migrated["experience"] = 0
+	migrated["dexterity"] = GameplayCatalog.WARRIOR_DEXTERITY
+	migrated["intelligence"] = GameplayCatalog.WARRIOR_INTELLIGENCE
+	migrated["stat_points"] = 0
+	var migrated_max_sp := GameplayCatalog.max_sp_for(
+		level, GameplayCatalog.WARRIOR_INTELLIGENCE
+	)
+	migrated["max_sp"] = migrated_max_sp
+	migrated["sp"] = migrated_max_sp
+	migrated["schema_version"] = SCHEMA_VERSION
+	return migrated
+
+
 static func from_persisted_dict(data: Variant) -> Dictionary:
+	data = _migrate_persisted(data)
 	if typeof(data) != TYPE_DICTIONARY or not _has_exact_fields(data, PERSISTED_FIELDS):
 		return _failure("INVALID_GAMEPLAY_RECORD")
 	if not _integer_in_range(data.schema_version, SCHEMA_VERSION, SCHEMA_VERSION):
