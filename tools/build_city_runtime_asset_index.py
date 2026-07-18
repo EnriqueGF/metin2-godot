@@ -150,6 +150,31 @@ def validate_glb(path: Path, context: str) -> None:
         raise AssetIndexError(f"{context}: GLB JSON does not declare glTF 2.0")
 
 
+def validated_speedtree_triangles(metadata: dict[str, Any], context: str) -> int:
+    if metadata.get("coordinate_policy") != "raw_speedtree":
+        raise AssetIndexError(f"{context}: speedtree metadata must be raw_speedtree")
+    branches: dict[str, Any] = metadata.get("branches", {})
+    fronds: dict[str, Any] = metadata.get("fronds", {})
+    leaves: dict[str, Any] = metadata.get("leaves", {})
+    triangles = (
+        len(branches.get("indices", [])) // 3
+        + len(fronds.get("indices", [])) // 3
+        + 2 * int(leaves.get("leaf_count", 0))
+    )
+    if triangles <= 0:
+        raise AssetIndexError(f"{context}: speedtree payload has no geometry")
+    return triangles
+
+
+def identity_initial_placement() -> dict[str, Any]:
+    return {
+        "flags": 0,
+        "orientation": [0.0, 0.0, 0.0, 1.0],
+        "position": [0.0, 0.0, 0.0],
+        "scale_shear": [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+    }
+
+
 def validated_initial_placement(metadata: dict[str, Any], context: str) -> dict[str, Any]:
     if metadata.get("coordinate_policy") != "raw_granny":
         raise AssetIndexError(f"{context}: extractor coordinate_policy must be raw_granny")
@@ -357,8 +382,20 @@ def build_index(
         )
         validate_glb(glb_path, f"asset {asset_id}")
         metadata = load_json(metadata_path, f"asset {asset_id} extractor metadata")
-        initial_placement = validated_initial_placement(metadata, f"asset {asset_id}")
-        model = metadata["models"][0]
+        if metadata.get("kind") == "speedtree":
+            # Los árboles SpeedTree no llevan InitialPlacement: solo la
+            # transformación de área más el cambio de base crudo→Godot.
+            triangles_total = validated_speedtree_triangles(
+                metadata, f"asset {asset_id}"
+            )
+            initial_placement = identity_initial_placement()
+            model = {"name": asset_id}
+        else:
+            initial_placement = validated_initial_placement(
+                metadata, f"asset {asset_id}"
+            )
+            model = metadata["models"][0]
+            triangles_total = int(metadata["totals"]["triangles"])
         counts = {
             map_name: placement_counts.get(resource, {}).get(map_name, 0)
             for map_name in map_names
@@ -380,7 +417,7 @@ def build_index(
                 },
                 "placements": {"by_map": counts, "total": placement_total},
                 "resource": resource,
-                "triangles": int(metadata["totals"]["triangles"]),
+                "triangles": triangles_total,
             }
         )
         seen_ids.add(asset_id)

@@ -1,0 +1,224 @@
+{
+  "assets": [
+    {
+      "expected_placements": 168,
+      "id": "b3_beech_rt3",
+      "resource": "ymir work/tree/b3_beech_rt3.spt",
+      "source_physical": "Tree/ymir work/tree/b3_beech_rt3.spt",
+      "source_sha256": "09c12d2bf8ef2c5ada7d54323b7b11816bebc56cc3fddd7373aba4eed7d3527e"
+    },
+    {
+      "expected_placements": 131,
+      "id": "b1_beech_rt4",
+      "resource": "ymir work/tree/b1_beech_rt4.spt",
+      "source_physical": "Tree/ymir work/tree/b1_beech_rt4.spt",
+      "source_sha256": "25d677d269f8cfc38ca1cd3f692810cb293ab13db46b576b278cc695f7cf3f16"
+    },
+    {
+      "expected_placements": 110,
+      "id": "b1_pagodatree_rt",
+      "resource": "ymir work/tree/b1_pagodatree_rt.spt",
+      "source_physical": "Tree/ymir work/tree/b1_pagodatree_rt.spt",
+      "source_sha256": "2851666e8f3556aa6606642bcd529672ab45b0f8db1304d6fbb4466900a2ca5a"
+    },
+    {
+      "expected_placements": 104,
+      "id": "b1_beech_rt2",
+      "resource": "ymir work/tree/b1_beech_rt2.spt",
+      "source_physical": "Tree/ymir work/tree/b1_beech_rt2.spt",
+      "source_sha256": "cdb81537efcda4c26781463a6018d59c42edcb12ca3d5b724c029810bf434de9"
+    },
+    {
+      "expected_placements": 104,
+      "id": "b1_pagodatree_rt2",
+      "resource": "ymir work/tree/b1_pagodatree_rt2.spt",
+      "source_physical": "Tree/ymir work/tree/b1_pagodatree_rt2.spt",
+      "source_sha256": "d35194db82fe4ca4a7668f95d5d95f116ab6b08c326b7baf0c0ab074276db953"
+    },
+    {
+      "expected_placements": 98,
+      "id": "b1_pagodatree_rt3",
+      "resource": "ymir work/tree/b1_pagodatree_rt3.spt",
+      "source_physical": "Tree/ymir work/tree/b1_pagodatree_rt3.spt",
+      "source_sha256": "a566eff0304a67971167e4e7d3bf254ab0c7a33478fcd657cec613c16058e900"
+    },
+    {
+      "expected_placements": 95,
+      "id": "b1_montereycypress_rt3",
+      "resource": "ymir work/tree/b1_montereycypress_rt3.spt",
+      "source_physical": "Tree/ymir work/tree/b1_montereycypress_rt3.spt",
+      "source_sha256": "f6691c8b816eea9bc8c49189d7f780f531ed9ec82d432fbba3a847d0776c27db"
+    },
+    {
+      "expected_placements": 87,
+      "id": "b1_sassafras_rt_fall",
+      "resource": "ymir work/tree/b1_sassafras_rt_fall.spt",
+      "source_physical": "Tree/ymir work/tree/b1_sassafras_rt_fall.spt",
+      "source_sha256": "1bc5e65c0e4efcb60f7ea930f683b80001b8dd97762b6d25281946a295685149"
+    },
+    {
+      "expected_placements": 84,
+      "id": "b1_montereycypress_rt",
+      "resource": "ymir work/tree/b1_montereycypress_rt.spt",
+      "source_physical": "Tree/ymir work/tree/b1_montereycypress_rt.spt",
+      "source_sha256": "66392538f04a55d484f9c92cdc9d19d21341f499f30162d288e75812669f1f04"
+    },
+    {
+      "expected_placements": 79,
+      "id": "b1_montereycypress_rt4",
+      "resource": "ymir work/tree/b1_montereycypress_rt4.spt",
+      "source_physical": "Tree/ymir work/tree/b1_montereycypress_rt4.spt",
+      "source_sha256": "d7ca320772595a77c28856c45a36674e18918b9e7bc5101cd5cb8cdf12de27e1"
+    },
+    {
+      "expected_placements": 78,
+      "id": "b1_montereycypress_rt2",
+      "resource": "ymir work/tree/b1_montereycypress_rt2.spt",
+      "source_physical": "Tree/ymir work/tree/b1_montereycypress_rt2.spt",
+      "source_sha256": "0b90a99d6480452b12b5f78a9b61e453180ec4a83f4246bdf1b91c02b949f4e8"
+    },
+    {
+      "expected_placements": 76,
+      "id": "b1_beech_rt",
+      "resource": "ymir work/tree/b1_beech_rt.spt",
+      "source_physical": "Tree/ymir work/tree/b1_beech_rt.spt",
+      "source_sha256": "de17c0c13f956cf75d92997063a12c5dbca1a26234ad14a5f868a03362a11b48"
+    },
+    {
+      "expected_placements": 75,
+      "id": "b3_umbrellathorn_rt_flowers3",
+      "resource": "ymir work/tree/b3_umbrellathorn_rt_flowers3.spt",
+      "source_physical": "Tree/ymir work/tree/b3_umbrellathorn_rt_flowers3.spt",
+      "source_sha256": "a6592779c9460b004be7956123a13f439bef0669dbfdad4bd330b78c44b100d2"
+    },
+    {
+      "expected_placements": 71,
+      "id": "b3_umbrellathorn_rt_flowers",
+      "resource": "ymir work/tree/b3_umbrellathorn_rt_flowers.spt",
+      "source_physical": "Tree/ymir work/tree/b3_umbrellathorn_rt_flowers.spt",
+      "source_sha256": "0e8ab0197ee0db8e3a40e4b8d6c5c8f0b291284d2ccb7e13cee41d0f0792cc6f"
+    },
+    {
+      "expected_placements": 68,
+      "id": "b3_umbrellathorn_rt_flowers4",
+      "resource": "ymir work/tree/b3_umbrellathorn_rt_flowers4.spt",
+      "source_physical": "Tree/ymir work/tree/b3_umbrellathorn_rt_flowers4.spt",
+      "source_sha256": "44ec99e53b3158a6619ec7a5cb4110bfb67ff9943224b068a8bc99fa1d92c0d0"
+    },
+    {
+      "expected_placements": 67,
+      "id": "b1_montereycypress_rt5",
+      "resource": "ymir work/tree/b1_montereycypress_rt5.spt",
+      "source_physical": "Tree/ymir work/tree/b1_montereycypress_rt5.spt",
+      "source_sha256": "cb9102770aca71a6e269e806c6e6e74e5d4cb8096abbf078180ab27c8e1367c3"
+    },
+    {
+      "expected_placements": 64,
+      "id": "b1_sassafras_rt_fall2",
+      "resource": "ymir work/tree/b1_sassafras_rt_fall2.spt",
+      "source_physical": "Tree/ymir work/tree/b1_sassafras_rt_fall2.spt",
+      "source_sha256": "5c6dabb419b86756136240a32b532746d6f86759c8e744f1701c24bcb840262a"
+    },
+    {
+      "expected_placements": 63,
+      "id": "b3_beech_rt2",
+      "resource": "ymir work/tree/b3_beech_rt2.spt",
+      "source_physical": "Tree/ymir work/tree/b3_beech_rt2.spt",
+      "source_sha256": "65846f0ea0ac8ace155a11cc6a41631d3330e6db25ba9a9c8b8171b96fdfde67"
+    },
+    {
+      "expected_placements": 62,
+      "id": "b3_umbrellathorn_rt_flowers2",
+      "resource": "ymir work/tree/b3_umbrellathorn_rt_flowers2.spt",
+      "source_physical": "Tree/ymir work/tree/b3_umbrellathorn_rt_flowers2.spt",
+      "source_sha256": "3c5c75535819e405b61cd21c89d514a8d2b0e6afdd75428cc0687745a3314cfe"
+    },
+    {
+      "expected_placements": 60,
+      "id": "b3_beech_rt",
+      "resource": "ymir work/tree/b3_beech_rt.spt",
+      "source_physical": "Tree/ymir work/tree/b3_beech_rt.spt",
+      "source_sha256": "eace2fb1af759da813559a33d38690596a066397983994cfea75232441ca3086"
+    },
+    {
+      "expected_placements": 54,
+      "id": "b3_beech_rt_fall2",
+      "resource": "ymir work/tree/b3_beech_rt_fall2.spt",
+      "source_physical": "Tree/ymir work/tree/b3_beech_rt_fall2.spt",
+      "source_sha256": "8aaf7a77ff61d8dd3828057df396ae27a6471faa7db94a6f2c93c0522ce22aa0"
+    },
+    {
+      "expected_placements": 41,
+      "id": "b3_shingleoak_rt2",
+      "resource": "ymir work/tree/b3_shingleoak_rt2.spt",
+      "source_physical": "Tree/ymir work/tree/b3_shingleoak_rt2.spt",
+      "source_sha256": "d59d8a429a63272bcd21b403cd581556b57a140f5cdc65c7af329d30b6770d26"
+    },
+    {
+      "expected_placements": 40,
+      "id": "b3_beech_rt_fall",
+      "resource": "ymir work/tree/b3_beech_rt_fall.spt",
+      "source_physical": "Tree/ymir work/tree/b3_beech_rt_fall.spt",
+      "source_sha256": "e622c7689d6525c09b22244a9a112ce9448c1c189cbe7f0468da9de82b8d9c36"
+    },
+    {
+      "expected_placements": 38,
+      "id": "b3_pagodatree_rt_winter",
+      "resource": "ymir work/tree/b3_pagodatree_rt_winter.spt",
+      "source_physical": "Tree/ymir work/tree/b3_pagodatree_rt_winter.spt",
+      "source_sha256": "6600b5cae4c4f473b5cea7e9d90614ffeb3559807d4605d6d729ab7b3182eb77"
+    },
+    {
+      "expected_placements": 38,
+      "id": "b3_shingleoak_rt3",
+      "resource": "ymir work/tree/b3_shingleoak_rt3.spt",
+      "source_physical": "Tree/ymir work/tree/b3_shingleoak_rt3.spt",
+      "source_sha256": "2bec6d9317e3947386c56c4183db454fe629af9fa87de759324928e681eb5742"
+    },
+    {
+      "expected_placements": 35,
+      "id": "b3_shingleoak_rt4",
+      "resource": "ymir work/tree/b3_shingleoak_rt4.spt",
+      "source_physical": "Tree/ymir work/tree/b3_shingleoak_rt4.spt",
+      "source_sha256": "0a15ca2a0809cc74e6d72ed48b137906f02f0e44994228fa9f840d76a6ca52cc"
+    },
+    {
+      "expected_placements": 34,
+      "id": "b3_pagodatree_rt_winter2",
+      "resource": "ymir work/tree/b3_pagodatree_rt_winter2.spt",
+      "source_physical": "Tree/ymir work/tree/b3_pagodatree_rt_winter2.spt",
+      "source_sha256": "ea34cd93e320c38e79837ab348022ea6cab4a62b295fd20a54c7a4a9688129f5"
+    },
+    {
+      "expected_placements": 34,
+      "id": "b3_shingleoak_rt",
+      "resource": "ymir work/tree/b3_shingleoak_rt.spt",
+      "source_physical": "Tree/ymir work/tree/b3_shingleoak_rt.spt",
+      "source_sha256": "e03e7c40dd56befae1804550d90f114a1496f7a5c0fa18ae111de5a19372639b"
+    },
+    {
+      "expected_placements": 31,
+      "id": "b3_shingleoak_rt5",
+      "resource": "ymir work/tree/b3_shingleoak_rt5.spt",
+      "source_physical": "Tree/ymir work/tree/b3_shingleoak_rt5.spt",
+      "source_sha256": "dbc300acb7356f4f51e897a2e248a2883241ea570d5d8cded218b31401206534"
+    },
+    {
+      "expected_placements": 2,
+      "id": "b1_baobab_rt2",
+      "resource": "ymir work/tree/b1_baobab_rt2.spt",
+      "source_physical": "Tree/ymir work/tree/b1_baobab_rt2.spt",
+      "source_sha256": "9e5b696ab020cd18232e18c866454c5d52deb1076998db0a1fbf8703d1599741"
+    },
+    {
+      "expected_placements": 1,
+      "id": "b1_baobab_rt",
+      "resource": "ymir work/tree/b1_baobab_rt.spt",
+      "source_physical": "Tree/ymir work/tree/b1_baobab_rt.spt",
+      "source_sha256": "1d20b68d50ce007b4814da28936b1992ccb399f1c264df3a5dcaa8b92de5be5e"
+    }
+  ],
+  "expected_additional_placements": 2092,
+  "schema": "metin2.city_spt_batch",
+  "schema_version": 1
+}

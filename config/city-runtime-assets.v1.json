@@ -1421,6 +1421,192 @@
       "glb_path": "generated/gr2-spike/rigid-city-batch3/portable/c1-017/model.glb",
       "id": "c1-017",
       "resource": "ymir work/zone/c/building/c1-017.gr2"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b3_beech_rt3/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b3_beech_rt3/model.glb",
+      "id": "b3_beech_rt3",
+      "resource": "ymir work/tree/b3_beech_rt3.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b1_beech_rt4/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b1_beech_rt4/model.glb",
+      "id": "b1_beech_rt4",
+      "resource": "ymir work/tree/b1_beech_rt4.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b1_pagodatree_rt/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b1_pagodatree_rt/model.glb",
+      "id": "b1_pagodatree_rt",
+      "resource": "ymir work/tree/b1_pagodatree_rt.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b1_beech_rt2/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b1_beech_rt2/model.glb",
+      "id": "b1_beech_rt2",
+      "resource": "ymir work/tree/b1_beech_rt2.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b1_pagodatree_rt2/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b1_pagodatree_rt2/model.glb",
+      "id": "b1_pagodatree_rt2",
+      "resource": "ymir work/tree/b1_pagodatree_rt2.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b1_pagodatree_rt3/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b1_pagodatree_rt3/model.glb",
+      "id": "b1_pagodatree_rt3",
+      "resource": "ymir work/tree/b1_pagodatree_rt3.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b1_montereycypress_rt3/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b1_montereycypress_rt3/model.glb",
+      "id": "b1_montereycypress_rt3",
+      "resource": "ymir work/tree/b1_montereycypress_rt3.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b1_sassafras_rt_fall/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b1_sassafras_rt_fall/model.glb",
+      "id": "b1_sassafras_rt_fall",
+      "resource": "ymir work/tree/b1_sassafras_rt_fall.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b1_montereycypress_rt/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b1_montereycypress_rt/model.glb",
+      "id": "b1_montereycypress_rt",
+      "resource": "ymir work/tree/b1_montereycypress_rt.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b1_montereycypress_rt4/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b1_montereycypress_rt4/model.glb",
+      "id": "b1_montereycypress_rt4",
+      "resource": "ymir work/tree/b1_montereycypress_rt4.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b1_montereycypress_rt2/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b1_montereycypress_rt2/model.glb",
+      "id": "b1_montereycypress_rt2",
+      "resource": "ymir work/tree/b1_montereycypress_rt2.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b1_beech_rt/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b1_beech_rt/model.glb",
+      "id": "b1_beech_rt",
+      "resource": "ymir work/tree/b1_beech_rt.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b3_umbrellathorn_rt_flowers3/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b3_umbrellathorn_rt_flowers3/model.glb",
+      "id": "b3_umbrellathorn_rt_flowers3",
+      "resource": "ymir work/tree/b3_umbrellathorn_rt_flowers3.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b3_umbrellathorn_rt_flowers/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b3_umbrellathorn_rt_flowers/model.glb",
+      "id": "b3_umbrellathorn_rt_flowers",
+      "resource": "ymir work/tree/b3_umbrellathorn_rt_flowers.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b3_umbrellathorn_rt_flowers4/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b3_umbrellathorn_rt_flowers4/model.glb",
+      "id": "b3_umbrellathorn_rt_flowers4",
+      "resource": "ymir work/tree/b3_umbrellathorn_rt_flowers4.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b1_montereycypress_rt5/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b1_montereycypress_rt5/model.glb",
+      "id": "b1_montereycypress_rt5",
+      "resource": "ymir work/tree/b1_montereycypress_rt5.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b1_sassafras_rt_fall2/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b1_sassafras_rt_fall2/model.glb",
+      "id": "b1_sassafras_rt_fall2",
+      "resource": "ymir work/tree/b1_sassafras_rt_fall2.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b3_beech_rt2/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b3_beech_rt2/model.glb",
+      "id": "b3_beech_rt2",
+      "resource": "ymir work/tree/b3_beech_rt2.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b3_umbrellathorn_rt_flowers2/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b3_umbrellathorn_rt_flowers2/model.glb",
+      "id": "b3_umbrellathorn_rt_flowers2",
+      "resource": "ymir work/tree/b3_umbrellathorn_rt_flowers2.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b3_beech_rt/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b3_beech_rt/model.glb",
+      "id": "b3_beech_rt",
+      "resource": "ymir work/tree/b3_beech_rt.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b3_beech_rt_fall2/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b3_beech_rt_fall2/model.glb",
+      "id": "b3_beech_rt_fall2",
+      "resource": "ymir work/tree/b3_beech_rt_fall2.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b3_shingleoak_rt2/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b3_shingleoak_rt2/model.glb",
+      "id": "b3_shingleoak_rt2",
+      "resource": "ymir work/tree/b3_shingleoak_rt2.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b3_beech_rt_fall/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b3_beech_rt_fall/model.glb",
+      "id": "b3_beech_rt_fall",
+      "resource": "ymir work/tree/b3_beech_rt_fall.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b3_pagodatree_rt_winter/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b3_pagodatree_rt_winter/model.glb",
+      "id": "b3_pagodatree_rt_winter",
+      "resource": "ymir work/tree/b3_pagodatree_rt_winter.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b3_shingleoak_rt3/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b3_shingleoak_rt3/model.glb",
+      "id": "b3_shingleoak_rt3",
+      "resource": "ymir work/tree/b3_shingleoak_rt3.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b3_shingleoak_rt4/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b3_shingleoak_rt4/model.glb",
+      "id": "b3_shingleoak_rt4",
+      "resource": "ymir work/tree/b3_shingleoak_rt4.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b3_pagodatree_rt_winter2/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b3_pagodatree_rt_winter2/model.glb",
+      "id": "b3_pagodatree_rt_winter2",
+      "resource": "ymir work/tree/b3_pagodatree_rt_winter2.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b3_shingleoak_rt/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b3_shingleoak_rt/model.glb",
+      "id": "b3_shingleoak_rt",
+      "resource": "ymir work/tree/b3_shingleoak_rt.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b3_shingleoak_rt5/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b3_shingleoak_rt5/model.glb",
+      "id": "b3_shingleoak_rt5",
+      "resource": "ymir work/tree/b3_shingleoak_rt5.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b1_baobab_rt2/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b1_baobab_rt2/model.glb",
+      "id": "b1_baobab_rt2",
+      "resource": "ymir work/tree/b1_baobab_rt2.spt"
+    },
+    {
+      "extractor_metadata_path": "generated/gr2-spike/spt-city-batch/raw/b1_baobab_rt/run-1/output.json",
+      "glb_path": "generated/gr2-spike/spt-city-batch/portable/b1_baobab_rt/model.glb",
+      "id": "b1_baobab_rt",
+      "resource": "ymir work/tree/b1_baobab_rt.spt"
     }
   ],
   "schema_version": 1
