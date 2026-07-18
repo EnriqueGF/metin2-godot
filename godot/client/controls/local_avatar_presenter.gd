@@ -13,7 +13,11 @@ signal authoritative_snapshot_applied(
 	hard_snap: bool
 )
 
-@export var preview_speed := 5.5
+# Debe coincidir con la velocidad autoritativa del servidor
+# (AuthoritativeWorld.DEFAULT_MOVE_SPEED_UNITS_PER_SECOND / 100 = 3 m/s). Si no
+# coincide, la predicción se adelanta y el servidor tira del avatar hacia atrás
+# cada tick (rubber-banding).
+@export var preview_speed := 3.0
 @export var target_acceptance_radius := 0.12
 @export var hard_snap_distance := 4.0
 @export var reconciliation_rate := 9.0
@@ -150,8 +154,10 @@ func _update_motion_animation() -> void:
 	# No pisar la animación de ataque mientras dura.
 	if _actor.has_method("is_attacking") and bool(_actor.call("is_attacking")):
 		return
+	# El único paso autoritativo es de 3 m/s, así que el desplazamiento normal
+	# es "correr"; los valores intermedios solo aparecen por la reconciliación.
 	var planar_speed := Vector3(velocity.x, 0.0, velocity.z).length()
-	if planar_speed > 4.0:
+	if planar_speed > 2.0:
 		_actor.call("play_motion", "general_run")
 	elif planar_speed > 0.1:
 		_actor.call("play_motion", "general_walk")

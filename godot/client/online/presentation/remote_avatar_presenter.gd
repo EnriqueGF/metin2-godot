@@ -59,7 +59,9 @@ func _process(delta: float) -> void:
 			).length()
 			/ delta
 		)
-		if planar_speed > 4.0:
+		# 3 m/s autoritativos = correr; el umbral alto anterior hacía que los
+		# avatares remotos animaran siempre andando aunque fueran a tope.
+		if planar_speed > 2.0:
 			_actor.call("play_motion", "general_run")
 		elif planar_speed > 0.15:
 			_actor.call("play_motion", "general_walk")
