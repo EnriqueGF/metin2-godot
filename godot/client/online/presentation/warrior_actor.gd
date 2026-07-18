@@ -1,12 +1,12 @@
 class_name WarriorActor
 extends Node3D
 
-## Actor 3D del Guerrero canónico (warrior_novice.gr2 convertido a GLB skinned).
-## Reutilizable en select/create, jugador local, jugadores remotos y, cuando
-## corresponda, NPC/mobs humanoides. Si el GLB no está generado, el fallo es
-## explícito y visible; nunca un fallback silencioso.
+## Actor 3D de personajes canónicos convertidos a GLB skinned (Guerrero,
+## NPC y mobs extraídos con el pipeline de personajes). Reutilizable en
+## select/create, jugadores, NPC y mobs. Si el GLB no está generado, el fallo
+## es explícito y visible; nunca un fallback silencioso.
 
-const MODEL_RELATIVE_PATH := "res://../generated/gr2-spike/warrior-character/portable/model.glb"
+const DEFAULT_CHARACTER := "warrior_m"
 const LOOPING_MOTIONS: Array[String] = [
 	"intro_wait",
 	"intro_not_selected",
@@ -15,55 +15,69 @@ const LOOPING_MOTIONS: Array[String] = [
 	"general_run",
 ]
 
-static var _cached_model: Dictionary = {}
+static var _cached_models: Dictionary = {}
 
+var character_id := DEFAULT_CHARACTER
 var status: Dictionary = {}
 var _player: AnimationPlayer
 var _current_motion := ""
 
 
-static func load_model() -> Dictionary:
-	if not _cached_model.is_empty():
-		return _cached_model
-	var absolute_path := ProjectSettings.globalize_path(MODEL_RELATIVE_PATH).simplify_path()
+static func model_path_for(target_character: String) -> String:
+	var directory := (
+		"warrior-character"
+		if target_character == DEFAULT_CHARACTER
+		else "%s-character" % target_character
+	)
+	return ProjectSettings.globalize_path(
+		"res://../generated/gr2-spike/%s/portable/model.glb" % directory
+	).simplify_path()
+
+
+static func load_model(target_character: String = DEFAULT_CHARACTER) -> Dictionary:
+	if _cached_models.has(target_character):
+		return _cached_models[target_character]
+	var absolute_path := model_path_for(target_character)
+	var result: Dictionary
 	if not FileAccess.file_exists(absolute_path):
-		_cached_model = {
+		result = {
 			"ok": false,
-			"code": "WARRIOR_GLB_MISSING",
+			"code": "CHARACTER_GLB_MISSING",
 			"detail": absolute_path,
 		}
-		return _cached_model
-	var document := GLTFDocument.new()
-	var state := GLTFState.new()
-	var load_error := document.append_from_file(absolute_path, state)
-	if load_error != OK:
-		_cached_model = {
-			"ok": false,
-			"code": "WARRIOR_GLB_INVALID",
-			"detail": "%s error=%d" % [absolute_path, load_error],
-		}
-		return _cached_model
-	var scene := document.generate_scene(state)
-	if scene == null:
-		_cached_model = {
-			"ok": false,
-			"code": "WARRIOR_GLB_EMPTY_SCENE",
-			"detail": absolute_path,
-		}
-		return _cached_model
-	_own_recursive(scene, scene)
-	var packed := PackedScene.new()
-	var pack_error := packed.pack(scene)
-	scene.free()
-	if pack_error != OK:
-		_cached_model = {
-			"ok": false,
-			"code": "WARRIOR_GLB_PACK_FAILED",
-			"detail": "%s error=%d" % [absolute_path, pack_error],
-		}
-		return _cached_model
-	_cached_model = {"ok": true, "scene": packed, "detail": absolute_path}
-	return _cached_model
+	else:
+		var document := GLTFDocument.new()
+		var state := GLTFState.new()
+		var load_error := document.append_from_file(absolute_path, state)
+		if load_error != OK:
+			result = {
+				"ok": false,
+				"code": "CHARACTER_GLB_INVALID",
+				"detail": "%s error=%d" % [absolute_path, load_error],
+			}
+		else:
+			var scene := document.generate_scene(state)
+			if scene == null:
+				result = {
+					"ok": false,
+					"code": "CHARACTER_GLB_EMPTY_SCENE",
+					"detail": absolute_path,
+				}
+			else:
+				_own_recursive(scene, scene)
+				var packed := PackedScene.new()
+				var pack_error := packed.pack(scene)
+				scene.free()
+				if pack_error != OK:
+					result = {
+						"ok": false,
+						"code": "CHARACTER_GLB_PACK_FAILED",
+						"detail": "%s error=%d" % [absolute_path, pack_error],
+					}
+				else:
+					result = {"ok": true, "scene": packed, "detail": absolute_path}
+	_cached_models[target_character] = result
+	return result
 
 
 static func _own_recursive(node: Node, owner_node: Node) -> void:
@@ -73,7 +87,7 @@ static func _own_recursive(node: Node, owner_node: Node) -> void:
 
 
 func _ready() -> void:
-	status = load_model()
+	status = load_model(character_id)
 	if not bool(status.get("ok", false)):
 		_build_explicit_failure()
 		return
@@ -150,8 +164,12 @@ func _build_explicit_failure() -> void:
 	add_child(body)
 	var label := Label3D.new()
 	label.text = (
-		"WARRIOR GLB AUSENTE\n%s\n%s"
-		% [str(status.get("code", "")), str(status.get("detail", ""))]
+		"GLB DE PERSONAJE AUSENTE (%s)\n%s\n%s"
+		% [
+			character_id,
+			str(status.get("code", "")),
+			str(status.get("detail", "")),
+		]
 	)
 	label.font_size = 24
 	label.outline_size = 5

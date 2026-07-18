@@ -1,0 +1,26 @@
+{
+  "animations": [
+    {
+      "id": "general_wait",
+      "resource": "ymir work/npc/guard_leader/wait.gr2",
+      "source_physical": "NPC/ymir work/npc/guard_leader/wait.gr2",
+      "source_sha256": "8854fe733674d6f2e0a12cfffccf1173c735878f49992f4574230d3fd5425cd9"
+    },
+    {
+      "id": "general_walk",
+      "resource": "ymir work/npc/guard_leader/walk.gr2",
+      "source_physical": "NPC/ymir work/npc/guard_leader/walk.gr2",
+      "source_sha256": "b0948928baaba61c6a6103d5c72dd713a6c2e4b0c99e581c845289031b2192d5"
+    }
+  ],
+  "character_id": "guard_leader",
+  "model": {
+    "id": "guard_leader",
+    "resource": "ymir work/npc/guard_leader/guard_leader.gr2",
+    "source_physical": "NPC/ymir work/npc/guard_leader/guard_leader.gr2",
+    "source_sha256": "7f01c861d2078284827edbdde84fc529e60cd00f27f6de3cbc10dfe250de3bee"
+  },
+  "sample_rate_hz": 30,
+  "schema": "metin2.character_gr2_batch",
+  "schema_version": 1
+}

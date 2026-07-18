@@ -1,6 +1,16 @@
 class_name OnlineWorldEntityPresenter
 extends Node3D
 
+const WarriorActor = preload("res://client/online/presentation/warrior_actor.gd")
+
+# Personajes canónicos ya extraídos por vnum; el resto conserva el
+# placeholder geométrico explícito.
+const CHARACTER_BY_VNUM := {
+	101: "stray_dog",
+	9003: "goods",
+	20354: "guard_leader",
+}
+
 var entity_kind := ""
 var entity_id := 0
 var vnum := 0
@@ -12,6 +22,8 @@ var _body: StaticBody3D
 var _material: StandardMaterial3D
 var _base_color := Color.WHITE
 var _selected := false
+var _actor: Node3D
+var _actor_character := ""
 
 
 func configure(new_record: Dictionary) -> bool:
@@ -32,8 +44,24 @@ func configure(new_record: Dictionary) -> bool:
 	set_meta("kind", entity_kind)
 	set_meta("entity_id", entity_id)
 	set_meta("vnum", vnum)
+	_maybe_attach_actor()
 	_update_label_and_color()
 	return true
+
+
+func _maybe_attach_actor() -> void:
+	var target_character := str(CHARACTER_BY_VNUM.get(vnum, ""))
+	if target_character.is_empty() or _actor_character == target_character:
+		return
+	if _actor != null:
+		_actor.queue_free()
+	_actor = WarriorActor.new()
+	_actor.set("character_id", target_character)
+	_actor.name = "CharacterActor"
+	add_child(_actor)
+	_actor_character = target_character
+	if _mesh != null:
+		_mesh.visible = false
 
 
 func apply_authoritative_record(new_record: Dictionary, position: Vector3) -> bool:
@@ -156,6 +184,11 @@ func _update_label_and_color() -> void:
 				int(record.get("count", 1)),
 				"" if bool(record.get("pickup_allowed", false)) else " · reservado",
 			]
+	if _actor != null and _actor.has_method("play_motion"):
+		if entity_kind == "mob" and not bool(record.get("alive", false)):
+			_actor.call("play_motion", "general_dead")
+		else:
+			_actor.call("play_motion", "general_wait")
 	_apply_color()
 
 

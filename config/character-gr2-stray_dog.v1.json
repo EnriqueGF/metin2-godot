@@ -1,0 +1,50 @@
+{
+  "animations": [
+    {
+      "id": "general_wait",
+      "resource": "ymir work/monster/stray_dog/00.gr2",
+      "source_physical": "Monster/ymir work/monster/stray_dog/00.gr2",
+      "source_sha256": "2be927f0f2c9db7f6e64cd5f34d8df068ca444b455cb2c5c28c51aec7e371583"
+    },
+    {
+      "id": "general_walk",
+      "resource": "ymir work/monster/stray_dog/02.gr2",
+      "source_physical": "Monster/ymir work/monster/stray_dog/02.gr2",
+      "source_sha256": "e9490b155e6f5db98820d22744240f390f284165c688c9420a0ff82233d414ca"
+    },
+    {
+      "id": "general_run",
+      "resource": "ymir work/monster/stray_dog/03.gr2",
+      "source_physical": "Monster/ymir work/monster/stray_dog/03.gr2",
+      "source_sha256": "96ff3664fe823f81cd8fbcd212fee1bee4a0a095643517063ae3119a637f0109"
+    },
+    {
+      "id": "general_attack",
+      "resource": "ymir work/monster/stray_dog/20.gr2",
+      "source_physical": "Monster/ymir work/monster/stray_dog/20.gr2",
+      "source_sha256": "2288d76489a80cf9c94b335a80816d1d565acd71c53bc565ce5c7dd01a6185aa"
+    },
+    {
+      "id": "general_damage",
+      "resource": "ymir work/monster/stray_dog/30.gr2",
+      "source_physical": "Monster/ymir work/monster/stray_dog/30.gr2",
+      "source_sha256": "2eb7cfdfff2973a0f6accc1b0f5c506c0eb0d3c5ac653030aa70e74c0fb50e3f"
+    },
+    {
+      "id": "general_dead",
+      "resource": "ymir work/monster/stray_dog/31.gr2",
+      "source_physical": "Monster/ymir work/monster/stray_dog/31.gr2",
+      "source_sha256": "06c97c075349942e0e2a8a1b706dd540ea3a0cb824866a8308e3276367dba6b2"
+    }
+  ],
+  "character_id": "stray_dog",
+  "model": {
+    "id": "stray_dog",
+    "resource": "ymir work/monster/stray_dog/stray_dog.gr2",
+    "source_physical": "Monster/ymir work/monster/stray_dog/stray_dog.gr2",
+    "source_sha256": "ca5a1c9773c579554581cc4259d19b677a4c3ffdd25a0fc5e4aa8a0f95a3eb62"
+  },
+  "sample_rate_hz": 30,
+  "schema": "metin2.character_gr2_batch",
+  "schema_version": 1
+}

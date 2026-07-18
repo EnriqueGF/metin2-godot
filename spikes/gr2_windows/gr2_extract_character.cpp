@@ -226,6 +226,21 @@ MeshInfo ReadMesh(granny_mesh* mesh, int mesh_index) {
     if (index_count > 0) {
         GrannyCopyMeshIndices(mesh, 4, result.indices.data());
     }
+    if (result.rigid) {
+        // Las mallas rígidas no traen pesos; cuelgan por entero de su primer
+        // bone binding, igual que las trata el runtime original.
+        if (result.bone_bindings.empty()) {
+            std::ostringstream error;
+            error << "mesh " << mesh_index << " is rigid but has no bone bindings";
+            throw std::runtime_error(error.str());
+        }
+        for (SkinnedVertex& vertex : result.vertices) {
+            vertex.BoneWeights[0] = 255;
+            vertex.BoneWeights[1] = vertex.BoneWeights[2] = vertex.BoneWeights[3] = 0;
+            vertex.BoneIndices[0] = 0;
+            vertex.BoneIndices[1] = vertex.BoneIndices[2] = vertex.BoneIndices[3] = 0;
+        }
+    }
 
     for (int vertex_index = 0; vertex_index < vertex_count; ++vertex_index) {
         const SkinnedVertex& vertex = result.vertices[static_cast<std::size_t>(vertex_index)];
@@ -668,8 +683,9 @@ int main(int argc, char** argv) {
             }
         }
         if (!any_deformable) {
-            throw std::runtime_error(
-                "character extractor expects at least one deformable mesh");
+            // Algunos NPC animan mallas rígidas colgadas de huesos; sigue
+            // siendo un personaje válido con esqueleto y animaciones.
+            std::cerr << "note: character has only rigid meshes bound to bones\n";
         }
 
         std::vector<AnimationSample> animations;

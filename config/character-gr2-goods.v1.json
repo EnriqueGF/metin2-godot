@@ -1,0 +1,20 @@
+{
+  "animations": [
+    {
+      "id": "general_wait",
+      "resource": "ymir work/npc/goods/wait.gr2",
+      "source_physical": "NPC/ymir work/npc/goods/wait.gr2",
+      "source_sha256": "af018afe6fa50ae03511a99e98673dc57ef57eec7062d66e58949656086a34c7"
+    }
+  ],
+  "character_id": "goods",
+  "model": {
+    "id": "goods",
+    "resource": "ymir work/npc/goods/goods.gr2",
+    "source_physical": "NPC/ymir work/npc/goods/goods.gr2",
+    "source_sha256": "e7a3226d48e74ef55167e03d57d7a3f38c01185a1f0ce216d5e796149c0d0567"
+  },
+  "sample_rate_hz": 30,
+  "schema": "metin2.character_gr2_batch",
+  "schema_version": 1
+}

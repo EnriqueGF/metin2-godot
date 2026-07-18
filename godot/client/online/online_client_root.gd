@@ -37,6 +37,8 @@ var avatar_registry: Node3D
 var entity_registry: Node3D
 var hud: CanvasLayer
 var _auto_flow_name := ""
+var _auto_flow_username := ""
+var _auto_flow_password := ""
 var _auto_flow_step := ""
 var _auto_flow_attempts := 0
 var _camera_rig: Node3D
@@ -58,7 +60,12 @@ func configure(
 	build_object_visuals = create_object_visuals
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--auto-flow="):
-			_auto_flow_name = argument.trim_prefix("--auto-flow=").strip_edges()
+			# --auto-flow=Nombre[:usuario:contraseña]
+			var parts := argument.trim_prefix("--auto-flow=").strip_edges().split(":")
+			_auto_flow_name = parts[0]
+			if parts.size() >= 3:
+				_auto_flow_username = parts[1]
+				_auto_flow_password = parts[2]
 	set_transport(new_transport)
 
 
@@ -341,14 +348,13 @@ func _advance_auto_flow() -> void:
 		OnlineClientState.Phase.LOGIN:
 			if _auto_flow_step == "":
 				_auto_flow_step = "login"
-				request_login(
-					str(hud.get("_username").text)
-					if hud.get("_username") != null
-					else "alpha_test",
-					str(hud.get("_password").text)
-					if hud.get("_password") != null
-					else "alpha-pass-01",
-				)
+				var username := _auto_flow_username
+				var password := _auto_flow_password
+				if username.is_empty() and hud.get("_username") != null:
+					username = str(hud.get("_username").text)
+				if password.is_empty() and hud.get("_password") != null:
+					password = str(hud.get("_password").text)
+				request_login(username, password)
 		OnlineClientState.Phase.CHARACTER_LIST:
 			if _auto_flow_step == "login" or _auto_flow_step == "create":
 				if state.characters.is_empty():
