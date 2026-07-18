@@ -139,8 +139,16 @@ func _update_facing(delta: float) -> void:
 	rotation.y = lerp_angle(rotation.y, _target_yaw, weight)
 
 
+func play_attack() -> void:
+	if _actor != null and _actor.has_method("play_attack"):
+		_actor.call("play_attack")
+
+
 func _update_motion_animation() -> void:
 	if _actor == null or not _actor.has_method("play_motion"):
+		return
+	# No pisar la animación de ataque mientras dura.
+	if _actor.has_method("is_attacking") and bool(_actor.call("is_attacking")):
 		return
 	var planar_speed := Vector3(velocity.x, 0.0, velocity.z).length()
 	if planar_speed > 4.0:

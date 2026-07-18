@@ -21,6 +21,7 @@ var character_id := DEFAULT_CHARACTER
 var status: Dictionary = {}
 var _player: AnimationPlayer
 var _current_motion := ""
+var _attacking := false
 
 
 static func model_path_for(target_character: String) -> String:
@@ -116,6 +117,8 @@ func _ready() -> void:
 			if LOOPING_MOTIONS.has(String(animation_name))
 			else Animation.LOOP_NONE
 		)
+	if not _player.animation_finished.is_connected(_on_animation_finished):
+		_player.animation_finished.connect(_on_animation_finished)
 	play_motion("general_wait")
 
 
@@ -132,6 +135,26 @@ func play_motion(motion: String) -> bool:
 	_current_motion = motion
 	_player.play(motion, MOTION_BLEND_SECONDS)
 	return true
+
+
+## Reproduce el golpe una vez; is_attacking() bloquea que la animación de
+## locomoción lo pise hasta que termina (animation_finished).
+func play_attack() -> bool:
+	if _player == null or not _player.has_animation("general_attack"):
+		return false
+	_attacking = true
+	_current_motion = "general_attack"
+	_player.play("general_attack", MOTION_BLEND_SECONDS)
+	return true
+
+
+func is_attacking() -> bool:
+	return _attacking
+
+
+func _on_animation_finished(animation_name: StringName) -> void:
+	if String(animation_name) == "general_attack":
+		_attacking = false
 
 
 func current_motion() -> String:

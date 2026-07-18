@@ -139,6 +139,10 @@ func request_select_target(target_entity_id: int) -> int:
 
 
 func request_attack() -> int:
+	# Predicción visual inmediata del golpe; el servidor decide el resultado.
+	var local_avatar: Variant = avatar_registry.get("local_avatar")
+	if local_avatar != null and local_avatar.has_method("play_attack"):
+		local_avatar.call("play_attack")
 	return _submit(OnlineCommands.ATTACK, {})
 
 
