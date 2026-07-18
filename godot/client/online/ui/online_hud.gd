@@ -5,6 +5,15 @@ const OnlineClientState = preload("res://client/online/online_client_state.gd")
 const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
 const CityMapRules = preload("res://shared/domain/city_map_rules.gd")
 const SessionProtocolV1 = preload("res://shared/protocol/session_protocol_v1.gd")
+const LegacyUiAssetCatalog = preload(
+	"res://client/online/ui/legacy_ui_asset_catalog.gd"
+)
+
+enum CharacterScreenMode {
+	UNSET,
+	SELECT,
+	CREATE,
+}
 
 signal login_requested(username: String, password: String)
 signal refresh_characters_requested
@@ -23,12 +32,22 @@ signal travel_requested(destination_map_id: int)
 var _login_panel: Control
 var _character_panel: Control
 var _world_panel: Control
+var _server_board: Control
+var _ui_textures: Dictionary = {}
+var _ui_asset_error := ""
 var _username: LineEdit
 var _password: LineEdit
 var _character_name: LineEdit
 var _kingdom_options: OptionButton
 var _character_options: OptionButton
 var _create_button: Button
+var _select_button: Button
+var _character_select_controls: Control
+var _character_create_controls: Control
+var _character_class_label: TextureRect
+var _character_display_name: Label
+var _character_empire_name: Label
+var _character_flag: TextureRect
 var _character_feedback_label: Label
 var _hp_label: Label
 var _map_label: Label
@@ -56,6 +75,7 @@ var _create_pending := false
 var _last_character_count := -1
 var _create_feedback_override := ""
 var _create_feedback_is_error := false
+var _character_screen_mode := CharacterScreenMode.UNSET
 
 
 func _ready() -> void:
@@ -79,84 +99,561 @@ func render(state: RefCounted) -> void:
 		_last_character_count = -1
 		_create_feedback_override = ""
 		_create_feedback_is_error = false
+		_character_screen_mode = CharacterScreenMode.UNSET
 		_update_character_create_form()
 
 
 func _build_ui() -> void:
 	var full := Control.new()
+	full.name = "LegacyInterface"
 	full.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(full)
+	var font := SystemFont.new()
+	font.font_names = PackedStringArray(["Tahoma", "DejaVu Sans"])
+	full.add_theme_font_override("font", font)
+	full.add_theme_font_size_override("font_size", 12)
 
-	_error_label = Label.new()
-	_error_label.position = Vector2(18.0, 8.0)
-	_error_label.modulate = Color(1.0, 0.42, 0.35)
-	full.add_child(_error_label)
+	var catalog_result := LegacyUiAssetCatalog.load_catalog(
+		LegacyUiAssetCatalog.default_root()
+	)
+	if bool(catalog_result.ok):
+		_ui_textures = catalog_result.textures
+	else:
+		_ui_asset_error = "%s · %s" % [
+			str(catalog_result.code), str(catalog_result.detail),
+		]
 
-	_login_panel = _panel_at(full, Vector2(390.0, 150.0), Vector2(500.0, 350.0))
-	var login_box := VBoxContainer.new()
-	_login_panel.add_child(login_box)
-	_add_title(login_box, "METIN2 GODOT · ALPHA 0.1 ONLINE")
-	var contract := Label.new()
-	contract.text = "Estado autoritativo · cuenta real de prueba visible"
-	contract.modulate = Color(0.72, 0.86, 1.0)
-	login_box.add_child(contract)
-	_username = LineEdit.new()
-	_username.placeholder_text = "Usuario"
-	_username.text = "alpha_test"
-	login_box.add_child(_username)
-	_password = LineEdit.new()
-	_password.placeholder_text = "Contraseña"
-	_password.secret = true
-	_password.text = "alpha-pass-01"
-	login_box.add_child(_password)
-	var credentials := Label.new()
-	credentials.text = "Credenciales Alpha: alpha_test / alpha-pass-01"
-	credentials.modulate = Color(0.84, 0.84, 0.72)
-	login_box.add_child(credentials)
-	var login_button := Button.new()
-	login_button.text = "Entrar"
-	login_button.pressed.connect(_on_login_pressed)
-	login_box.add_child(login_button)
-
-	_character_panel = _panel_at(full, Vector2(355.0, 100.0), Vector2(570.0, 485.0))
-	var character_box := VBoxContainer.new()
-	_character_panel.add_child(character_box)
-	_add_title(character_box, "PERSONAJES")
-	_character_options = OptionButton.new()
-	character_box.add_child(_character_options)
-	var select_button := Button.new()
-	select_button.text = "Entrar con personaje seleccionado"
-	select_button.pressed.connect(_on_select_pressed)
-	character_box.add_child(select_button)
-	character_box.add_child(HSeparator.new())
-	_character_name = LineEdit.new()
-	_character_name.placeholder_text = "Nombre del nuevo Warrior"
-	_character_name.text_changed.connect(_on_character_name_changed)
-	character_box.add_child(_character_name)
-	_kingdom_options = OptionButton.new()
-	for kingdom in [1, 2, 3]:
-		_kingdom_options.add_item("Reino %d" % kingdom, kingdom)
-	_kingdom_options.select(0)
-	_kingdom_options.item_selected.connect(_on_kingdom_selected)
-	character_box.add_child(_kingdom_options)
-	_create_button = Button.new()
-	_create_button.text = "Crear Warrior en reino seleccionado"
-	_create_button.pressed.connect(_on_create_pressed)
-	character_box.add_child(_create_button)
-	_character_feedback_label = Label.new()
-	_character_feedback_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_character_feedback_label.custom_minimum_size = Vector2(530.0, 42.0)
-	character_box.add_child(_character_feedback_label)
-	var refresh_button := Button.new()
-	refresh_button.text = "Actualizar lista"
-	refresh_button.pressed.connect(func() -> void: refresh_characters_requested.emit())
-	character_box.add_child(refresh_button)
-	_update_character_create_form()
+	_build_login_intro(full)
+	_build_character_intro(full)
 
 	_world_panel = Control.new()
+	_world_panel.name = "WorldInterface"
 	_world_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	full.add_child(_world_panel)
 	_build_world_hud()
+
+	_error_label = Label.new()
+	_error_label.name = "AuthoritativeError"
+	_error_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_error_label.offset_left = -300.0
+	_error_label.offset_top = 8.0
+	_error_label.offset_right = 300.0
+	_error_label.offset_bottom = 36.0
+	_error_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_error_label.modulate = Color(1.0, 0.42, 0.35)
+	_error_label.z_index = 100
+	full.add_child(_error_label)
+	if not _ui_asset_error.is_empty():
+		var asset_error := Label.new()
+		asset_error.name = "ExplicitLegacyAssetError"
+		asset_error.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		asset_error.offset_left = -510.0
+		asset_error.offset_top = 40.0
+		asset_error.offset_right = 510.0
+		asset_error.offset_bottom = 82.0
+		asset_error.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		asset_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		asset_error.text = (
+			"ASSETS UI ORIGINALES NO PREPARADOS · %s · "
+			+ "ejecuta scripts/prepare_alpha_content.sh"
+		) % _ui_asset_error
+		asset_error.modulate = Color(1.0, 0.35, 0.25)
+		asset_error.z_index = 100
+		full.add_child(asset_error)
+
+
+func _build_login_intro(parent: Control) -> void:
+	_login_panel = Control.new()
+	_login_panel.name = "LoginIntro"
+	_login_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	parent.add_child(_login_panel)
+	_add_intro_background(_login_panel, "login_background")
+
+	var server_bar := Panel.new()
+	server_bar.name = "SelectedServer"
+	server_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	server_bar.offset_left = -104.0
+	server_bar.offset_top = -445.0
+	server_bar.offset_right = 104.0
+	server_bar.offset_bottom = -415.0
+	server_bar.add_theme_stylebox_override("panel", _thinboard_style())
+	_login_panel.add_child(server_bar)
+	var server_label := Label.new()
+	server_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	server_label.offset_left = 15.0
+	server_label.offset_right = -58.0
+	server_label.text = "Alpha LAN · CH 1"
+	server_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	server_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	server_label.modulate = Color(0.86, 0.86, 0.86)
+	server_bar.add_child(server_label)
+	var change_server := _legacy_button("small", "Cambiar")
+	change_server.name = "ChangeServerButton"
+	change_server.position = Vector2(150.0, 4.0)
+	change_server.pressed.connect(func() -> void: _server_board.visible = true)
+	server_bar.add_child(change_server)
+
+	var board := TextureRect.new()
+	board.name = "LoginBoard"
+	board.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	board.offset_left = -104.0
+	board.offset_top = -410.0
+	board.offset_right = 104.0
+	board.offset_bottom = -313.0
+	board.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	board.stretch_mode = TextureRect.STRETCH_SCALE
+	board.texture = _texture("login_board")
+	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_login_panel.add_child(board)
+
+	_username = LineEdit.new()
+	_username.name = "ID_EditLine"
+	_username.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_username.offset_left = -27.0
+	_username.offset_top = -394.0
+	_username.offset_right = 93.0
+	_username.offset_bottom = -376.0
+	_username.max_length = 16
+	_username.text = "alpha_test"
+	_username.add_theme_color_override("font_color", Color.WHITE)
+	_username.text_submitted.connect(func(_value: String) -> void: _password.grab_focus())
+	_make_line_edit_transparent(_username)
+	_login_panel.add_child(_username)
+
+	_password = LineEdit.new()
+	_password.name = "Password_EditLine"
+	_password.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_password.offset_left = -27.0
+	_password.offset_top = -367.0
+	_password.offset_right = 93.0
+	_password.offset_bottom = -349.0
+	_password.max_length = 16
+	_password.secret = true
+	_password.text = "alpha-pass-01"
+	_password.add_theme_color_override("font_color", Color.WHITE)
+	_password.text_submitted.connect(func(_value: String) -> void: _on_login_pressed())
+	_make_line_edit_transparent(_password)
+	_login_panel.add_child(_password)
+
+	var login_button := _legacy_button("large", "Conectar")
+	login_button.name = "LoginButton"
+	login_button.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	login_button.offset_left = -89.0
+	login_button.offset_top = -345.0
+	login_button.offset_right = -1.0
+	login_button.offset_bottom = -324.0
+	login_button.pressed.connect(_on_login_pressed)
+	_login_panel.add_child(login_button)
+
+	var exit_button := _legacy_button("large", "Salir")
+	exit_button.name = "LoginExitButton"
+	exit_button.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	exit_button.offset_left = 1.0
+	exit_button.offset_top = -345.0
+	exit_button.offset_right = 89.0
+	exit_button.offset_bottom = -324.0
+	exit_button.pressed.connect(func() -> void: get_tree().quit(0))
+	_login_panel.add_child(exit_button)
+	_build_server_board()
+
+
+func _build_server_board() -> void:
+	_server_board = Panel.new()
+	_server_board.name = "ServerBoard"
+	_server_board.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_server_board.offset_left = -187.5
+	_server_board.offset_top = -472.0
+	_server_board.offset_right = 187.5
+	_server_board.offset_bottom = -72.0
+	_server_board.add_theme_stylebox_override("panel", _thinboard_style())
+	_server_board.visible = false
+	_server_board.z_index = 20
+	_login_panel.add_child(_server_board)
+	var title := Label.new()
+	title.position = Vector2(10.0, 12.0)
+	title.size = Vector2(355.0, 20.0)
+	title.text = "Elegir servidor"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_server_board.add_child(title)
+
+	var servers := ItemList.new()
+	servers.name = "ServerList"
+	servers.position = Vector2(10.0, 40.0)
+	servers.size = Vector2(232.0, 351.0)
+	servers.add_item("Alpha LAN privado")
+	servers.select(0)
+	_server_board.add_child(servers)
+	var channels := ItemList.new()
+	channels.name = "ChannelList"
+	channels.position = Vector2(255.0, 40.0)
+	channels.size = Vector2(109.0, 300.0)
+	channels.add_item("CH 1")
+	channels.select(0)
+	_server_board.add_child(channels)
+	var accept := _legacy_button("large", "Aceptar")
+	accept.name = "AcceptServerButton"
+	accept.position = Vector2(267.0, 351.0)
+	accept.pressed.connect(func() -> void: _server_board.visible = false)
+	_server_board.add_child(accept)
+	var close := _legacy_button("large", "Salir")
+	close.name = "CloseServerButton"
+	close.position = Vector2(267.0, 373.0)
+	close.pressed.connect(func() -> void: _server_board.visible = false)
+	_server_board.add_child(close)
+
+
+func _build_character_intro(parent: Control) -> void:
+	_character_panel = Control.new()
+	_character_panel.name = "CharacterIntro"
+	_character_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	parent.add_child(_character_panel)
+	_add_intro_background(_character_panel, "select_background")
+
+	var board := Control.new()
+	board.name = "CharacterBoard"
+	board.anchor_left = 65.0 / 800.0
+	board.anchor_right = 65.0 / 800.0
+	board.anchor_top = 220.0 / 600.0
+	board.anchor_bottom = 220.0 / 600.0
+	board.offset_right = 208.0
+	board.offset_bottom = 323.0
+	_character_panel.add_child(board)
+
+	var board_background := Panel.new()
+	board_background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	board_background.add_theme_stylebox_override("panel", _thinboard_style())
+	board.add_child(board_background)
+
+	_character_class_label = TextureRect.new()
+	_character_class_label.name = "WarriorLabel"
+	_character_class_label.position = Vector2(-27.0, -149.0)
+	_character_class_label.size = Vector2(256.0, 146.0)
+	_character_class_label.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_character_class_label.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_character_class_label.texture = _texture("warrior_label")
+	_character_class_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	board.add_child(_character_class_label)
+
+	_character_flag = TextureRect.new()
+	_character_flag.name = "EmpireFlag"
+	_character_flag.position = Vector2(21.0, 12.0)
+	_character_flag.size = Vector2(64.0, 40.0)
+	_character_flag.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_character_flag.stretch_mode = TextureRect.STRETCH_SCALE
+	_character_flag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	board.add_child(_character_flag)
+
+	_character_empire_name = _intro_value_label(board, Vector2(100.0, 12.0), Vector2(91.0, 17.0))
+	_character_empire_name.name = "EmpireName"
+	var guild := _intro_value_label(board, Vector2(100.0, 33.0), Vector2(91.0, 17.0))
+	guild.name = "GuildName"
+	guild.text = "Sin gremio"
+
+	_character_options = OptionButton.new()
+	_character_options.name = "CharacterRosterModel"
+	_character_options.visible = false
+	board.add_child(_character_options)
+
+	_build_character_select_controls(board)
+	_build_character_create_controls(board)
+	_update_character_mode_visibility()
+	_update_character_create_form()
+
+
+func _build_character_select_controls(board: Control) -> void:
+	_character_select_controls = Control.new()
+	_character_select_controls.name = "SelectControls"
+	_character_select_controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	board.add_child(_character_select_controls)
+
+	_character_display_name = _intro_parameter_row(
+		_character_select_controls, "Nombre", 63.0, ""
+	)
+	_intro_parameter_row(_character_select_controls, "Nivel", 89.0, "1")
+	_intro_parameter_row(_character_select_controls, "Tiempo", 115.0, "0 min")
+	_intro_stat_row(_character_select_controls, "HP", 141.0, 4, Color("c56969"))
+	_intro_stat_row(_character_select_controls, "INT", 167.0, 3, Color("c568a4"))
+	_intro_stat_row(_character_select_controls, "STR", 193.0, 6, Color("9068c5"))
+	_intro_stat_row(_character_select_controls, "DEX", 219.0, 3, Color("6893c5"))
+
+	_select_button = _legacy_button("xlarge", "Empezar")
+	_select_button.name = "StartCharacterButton"
+	_select_button.position = Vector2(14.0, 249.0)
+	_select_button.pressed.connect(_on_select_pressed)
+	_character_select_controls.add_child(_select_button)
+
+	var open_create := _legacy_button("large", "Crear")
+	open_create.name = "OpenCreateButton"
+	open_create.position = Vector2(14.0, 284.0)
+	open_create.pressed.connect(_on_open_create_pressed)
+	_character_select_controls.add_child(open_create)
+	var refresh := _legacy_button("large", "Actualizar")
+	refresh.name = "RefreshCharactersButton"
+	refresh.position = Vector2(105.0, 284.0)
+	refresh.pressed.connect(func() -> void: refresh_characters_requested.emit())
+	_character_select_controls.add_child(refresh)
+
+	var left := _legacy_button("xlarge", "◀")
+	left.name = "PreviousCharacterButton"
+	left.anchor_left = 0.48
+	left.anchor_right = 0.48
+	left.anchor_top = 0.84167
+	left.anchor_bottom = 0.84167
+	left.offset_right = 180.0
+	left.offset_bottom = 25.0
+	left.pressed.connect(_cycle_character.bind(-1))
+	_character_panel.add_child(left)
+	var right := _legacy_button("xlarge", "▶")
+	right.name = "NextCharacterButton"
+	right.anchor_left = 0.6975
+	right.anchor_right = 0.6975
+	right.anchor_top = 0.84167
+	right.anchor_bottom = 0.84167
+	right.offset_right = 180.0
+	right.offset_bottom = 25.0
+	right.pressed.connect(_cycle_character.bind(1))
+	_character_panel.add_child(right)
+
+
+func _build_character_create_controls(board: Control) -> void:
+	_character_create_controls = Control.new()
+	_character_create_controls.name = "CreateControls"
+	_character_create_controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	board.add_child(_character_create_controls)
+
+	var description_panel := Panel.new()
+	description_panel.position = Vector2(8.0, 10.0)
+	description_panel.size = Vector2(189.0, 122.0)
+	description_panel.clip_contents = true
+	var description_style := StyleBoxFlat.new()
+	description_style.bg_color = Color(0.04, 0.04, 0.04, 0.78)
+	description_style.border_width_left = 1
+	description_style.border_width_top = 1
+	description_style.border_width_right = 1
+	description_style.border_width_bottom = 1
+	description_style.border_color = Color("aaa6a1")
+	description_panel.add_theme_stylebox_override("panel", description_style)
+	_character_create_controls.add_child(description_panel)
+	var description := Label.new()
+	description.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	description.offset_left = 8.0
+	description.offset_top = 8.0
+	description.offset_right = -8.0
+	description.offset_bottom = -8.0
+	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	description.add_theme_font_size_override("font_size", 12)
+	description.text = (
+		"GUERRERO\n\nEspecialista en combate cuerpo a cuerpo. "
+		+ "Gran fuerza, resistencia y manejo de espada."
+	)
+	description_panel.add_child(description)
+
+	_intro_create_stat(_character_create_controls, "HP", 138.0, 4, Color("c56969"))
+	_intro_create_stat(_character_create_controls, "INT", 157.0, 3, Color("c568a4"))
+	_intro_create_stat(_character_create_controls, "STR", 176.0, 6, Color("9068c5"))
+	_intro_create_stat(_character_create_controls, "DEX", 195.0, 3, Color("6893c5"))
+
+	var name_label := Label.new()
+	name_label.position = Vector2(15.0, 218.0)
+	name_label.text = "Nombre"
+	_character_create_controls.add_child(name_label)
+	_character_name = LineEdit.new()
+	_character_name.name = "CharacterNameInput"
+	_character_name.position = Vector2(65.0, 216.0)
+	_character_name.size = Vector2(125.0, 20.0)
+	_character_name.max_length = 12
+	_character_name.text_changed.connect(_on_character_name_changed)
+	_character_create_controls.add_child(_character_name)
+
+	var kingdom_label := Label.new()
+	kingdom_label.position = Vector2(15.0, 247.0)
+	kingdom_label.text = "Reino"
+	_character_create_controls.add_child(kingdom_label)
+	_kingdom_options = OptionButton.new()
+	_kingdom_options.name = "KingdomOptions"
+	_kingdom_options.position = Vector2(65.0, 242.0)
+	_kingdom_options.size = Vector2(125.0, 24.0)
+	for kingdom: int in [1, 2, 3]:
+		_kingdom_options.add_item(_empire_name(kingdom), kingdom)
+	_kingdom_options.select(0)
+	_kingdom_options.item_selected.connect(_on_kingdom_selected)
+	_character_create_controls.add_child(_kingdom_options)
+
+	_create_button = _legacy_button("large", "Crear")
+	_create_button.name = "CreateCharacterButton"
+	_create_button.position = Vector2(11.0, 294.0)
+	_create_button.pressed.connect(_on_create_pressed)
+	_character_create_controls.add_child(_create_button)
+	var cancel := _legacy_button("large", "Cancelar")
+	cancel.name = "CancelCreateButton"
+	cancel.position = Vector2(109.0, 294.0)
+	cancel.pressed.connect(_on_cancel_create_pressed)
+	_character_create_controls.add_child(cancel)
+
+	_character_feedback_label = Label.new()
+	_character_feedback_label.name = "CharacterCreateFeedback"
+	_character_feedback_label.position = Vector2(0.0, 330.0)
+	_character_feedback_label.size = Vector2(260.0, 58.0)
+	_character_feedback_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_character_create_controls.add_child(_character_feedback_label)
+
+
+func _add_intro_background(parent: Control, asset_id: String) -> void:
+	var fallback := ColorRect.new()
+	fallback.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fallback.color = Color(0.025, 0.02, 0.02)
+	fallback.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(fallback)
+	var texture := _texture(asset_id)
+	if texture == null:
+		return
+	var background := TextureRect.new()
+	background.name = asset_id.to_pascal_case()
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	background.stretch_mode = TextureRect.STRETCH_SCALE
+	background.texture = texture
+	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(background)
+
+
+func _legacy_button(size_name: String, text: String) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.size = {
+		"small": Vector2(43.0, 21.0),
+		"middle": Vector2(61.0, 21.0),
+		"large": Vector2(88.0, 21.0),
+		"xlarge": Vector2(180.0, 25.0),
+	}.get(size_name, Vector2(88.0, 21.0))
+	button.add_theme_font_size_override("font_size", 11)
+	for state: String in ["normal", "hover", "pressed"]:
+		var suffix: String = {"normal": "01", "hover": "02", "pressed": "03"}[state]
+		var texture := _texture("button_%s_%s" % [size_name, suffix])
+		if texture == null:
+			continue
+		var style := StyleBoxTexture.new()
+		style.texture = texture
+		button.add_theme_stylebox_override(state, style)
+	var normal_style: StyleBox = button.get_theme_stylebox("normal")
+	button.add_theme_stylebox_override("disabled", normal_style)
+	button.add_theme_color_override("font_disabled_color", Color(0.52, 0.52, 0.52))
+	return button
+
+
+func _thinboard_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.0, 0.0, 0.0, 0.51)
+	style.border_width_left = 1
+	style.border_width_top = 1
+	style.border_width_right = 1
+	style.border_width_bottom = 1
+	style.border_color = Color(0.32, 0.30, 0.28, 0.95)
+	style.corner_radius_top_left = 3
+	style.corner_radius_top_right = 3
+	style.corner_radius_bottom_left = 3
+	style.corner_radius_bottom_right = 3
+	return style
+
+
+func _make_line_edit_transparent(line_edit: LineEdit) -> void:
+	var empty := StyleBoxEmpty.new()
+	line_edit.add_theme_stylebox_override("normal", empty)
+	line_edit.add_theme_stylebox_override("focus", empty)
+	line_edit.add_theme_font_size_override("font_size", 12)
+	line_edit.caret_blink = true
+
+
+func _intro_value_label(parent: Control, position: Vector2, size: Vector2) -> Label:
+	var slot := Panel.new()
+	slot.position = position
+	slot.size = size
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.02, 0.02, 0.02, 0.68)
+	style.border_width_left = 1
+	style.border_width_top = 1
+	style.border_width_right = 1
+	style.border_width_bottom = 1
+	style.border_color = Color(0.27, 0.25, 0.23)
+	slot.add_theme_stylebox_override("panel", style)
+	parent.add_child(slot)
+	var label := Label.new()
+	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 10)
+	slot.add_child(label)
+	return label
+
+
+func _intro_parameter_row(parent: Control, title: String, y: float, value: String) -> Label:
+	var title_label := Label.new()
+	title_label.position = Vector2(17.0, y)
+	title_label.text = title
+	parent.add_child(title_label)
+	var value_label := _intro_value_label(parent, Vector2(60.0, y - 2.0), Vector2(130.0, 17.0))
+	value_label.text = value
+	return value_label
+
+
+func _intro_stat_row(
+	parent: Control,
+	title: String,
+	y: float,
+	value: int,
+	color: Color
+) -> void:
+	var title_label := Label.new()
+	title_label.position = Vector2(17.0, y)
+	title_label.text = title
+	parent.add_child(title_label)
+	var gauge := ProgressBar.new()
+	gauge.position = Vector2(47.0, y + 4.0)
+	gauge.size = Vector2(100.0, 8.0)
+	gauge.max_value = 90.0
+	gauge.value = float(value * 10)
+	gauge.show_percentage = false
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = color
+	gauge.add_theme_stylebox_override("fill", fill)
+	var background := StyleBoxFlat.new()
+	background.bg_color = Color(0.03, 0.03, 0.03, 0.9)
+	gauge.add_theme_stylebox_override("background", background)
+	parent.add_child(gauge)
+	var value_label := _intro_value_label(parent, Vector2(151.0, y - 2.0), Vector2(39.0, 17.0))
+	value_label.text = str(value)
+
+
+func _intro_create_stat(
+	parent: Control,
+	title: String,
+	y: float,
+	value: int,
+	color: Color
+) -> void:
+	var title_label := Label.new()
+	title_label.position = Vector2(15.0, y)
+	title_label.text = title
+	parent.add_child(title_label)
+	var gauge := ProgressBar.new()
+	gauge.position = Vector2(45.0, y + 4.0)
+	gauge.size = Vector2(120.0, 8.0)
+	gauge.max_value = 16.0
+	gauge.value = float(value)
+	gauge.show_percentage = false
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = color
+	gauge.add_theme_stylebox_override("fill", fill)
+	var background := StyleBoxFlat.new()
+	background.bg_color = Color(0.03, 0.03, 0.03, 0.9)
+	gauge.add_theme_stylebox_override("background", background)
+	parent.add_child(gauge)
+	var value_label := _intro_value_label(parent, Vector2(169.0, y - 2.0), Vector2(24.0, 17.0))
+	value_label.text = str(value)
+
+
+func _texture(asset_id: String) -> Texture2D:
+	return _ui_textures.get(asset_id) as Texture2D
 
 
 func _build_world_hud() -> void:
@@ -286,9 +783,18 @@ func _render_characters(characters: Array) -> void:
 		_character_options.set_item_metadata(index, int(character.character_id))
 		if int(character.character_id) == previous_id:
 			_character_options.select(index)
-	if _character_options.item_count == 0:
-		_character_options.add_item("Sin personajes: crea un Warrior")
-		_character_options.set_item_disabled(0, true)
+	if _character_options.item_count > 0 and _character_options.selected < 0:
+		_character_options.select(0)
+	if _character_screen_mode == CharacterScreenMode.UNSET:
+		_character_screen_mode = (
+			CharacterScreenMode.CREATE
+			if characters.is_empty()
+			else CharacterScreenMode.SELECT
+		)
+	elif characters.is_empty():
+		_character_screen_mode = CharacterScreenMode.CREATE
+	_update_selected_character_details()
+	_update_character_mode_visibility()
 
 
 func _render_character_create_state(characters: Array, last_error: String) -> void:
@@ -299,6 +805,7 @@ func _render_character_create_state(characters: Array, last_error: String) -> vo
 		if character_count > _last_character_count:
 			_create_pending = false
 			_character_name.clear()
+			_character_screen_mode = CharacterScreenMode.SELECT
 			_set_character_create_feedback(
 				"Personaje creado y añadido al roster.",
 				false,
@@ -311,6 +818,7 @@ func _render_character_create_state(characters: Array, last_error: String) -> vo
 			)
 	_last_character_count = character_count
 	_update_character_create_form()
+	_update_character_mode_visibility()
 
 
 func _update_character_create_form() -> void:
@@ -342,13 +850,13 @@ func _update_character_create_form() -> void:
 		_character_feedback_label.modulate = Color(0.84, 0.84, 0.72)
 	elif display_name.is_empty():
 		_character_feedback_label.text = (
-			"Escribe un nombre de 2–24 caracteres ASCII "
+			"Escribe un nombre de 2–12 caracteres ASCII "
 			+ "(letras, números o _)."
 		)
 		_character_feedback_label.modulate = Color(0.84, 0.84, 0.72)
 	elif not valid_name:
 		_character_feedback_label.text = (
-			"Nombre inválido: usa 2–24 caracteres ASCII, "
+			"Nombre inválido: usa 2–12 caracteres ASCII, "
 			+ "solo letras, números o _."
 		)
 		_character_feedback_label.modulate = Color(1.0, 0.42, 0.35)
@@ -362,6 +870,93 @@ func _update_character_create_form() -> void:
 func _set_character_create_feedback(message: String, is_error: bool) -> void:
 	_create_feedback_override = message
 	_create_feedback_is_error = is_error
+
+
+func _update_character_mode_visibility() -> void:
+	if _character_select_controls == null or _character_create_controls == null:
+		return
+	var selecting := _character_screen_mode == CharacterScreenMode.SELECT
+	_character_select_controls.visible = selecting
+	_character_create_controls.visible = not selecting
+	_character_class_label.visible = true
+	_character_class_label.texture = _texture("warrior_label")
+	for node_name: String in ["PreviousCharacterButton", "NextCharacterButton"]:
+		var arrow := _character_panel.get_node_or_null(node_name) as Control
+		if arrow != null:
+			arrow.visible = selecting
+	if selecting:
+		_update_selected_character_details()
+	else:
+		_update_character_header(
+			_kingdom_options.get_item_id(_kingdom_options.selected)
+			if _kingdom_options != null and _kingdom_options.selected >= 0
+			else 1,
+			"Nuevo personaje",
+		)
+
+
+func _update_selected_character_details() -> void:
+	if (
+		_character_options == null
+		or _character_options.item_count == 0
+		or _character_options.selected < 0
+	):
+		_update_character_header(1, "Sin personaje")
+		if _select_button != null:
+			_select_button.disabled = true
+		return
+	var selected_index := _character_options.selected
+	var metadata: Variant = _character_options.get_item_metadata(selected_index)
+	var selected_id := int(metadata) if typeof(metadata) in [TYPE_INT, TYPE_FLOAT] else 0
+	var selected_character: Dictionary = {}
+	# El texto del OptionButton es solo el modelo interno; la cabecera visible
+	# se deriva del roster ya normalizado por OnlineClientState.
+	var roster_text := _character_options.get_item_text(selected_index)
+	var components := roster_text.split(" · ", false)
+	var display_name := components[0] if not components.is_empty() else "Guerrero"
+	var kingdom := 1
+	if components.size() >= 3:
+		var raw_kingdom := components[2].trim_prefix("Reino ")
+		if raw_kingdom.is_valid_int():
+			kingdom = raw_kingdom.to_int()
+	selected_character = {
+		"character_id": selected_id,
+		"display_name": display_name,
+		"kingdom": kingdom,
+	}
+	_update_character_header(
+		int(selected_character.kingdom), str(selected_character.display_name)
+	)
+	if _select_button != null:
+		_select_button.disabled = selected_id <= 0
+
+
+func _update_character_header(kingdom: int, display_name: String) -> void:
+	if _character_display_name != null:
+		_character_display_name.text = display_name
+	if _character_empire_name != null:
+		_character_empire_name.text = _empire_name(kingdom)
+	if _character_flag != null:
+		_character_flag.texture = _texture({
+			1: "empire_flag_a",
+			2: "empire_flag_b",
+			3: "empire_flag_c",
+		}.get(kingdom, "empire_flag_a"))
+
+
+func _cycle_character(direction: int) -> void:
+	if _character_options == null or _character_options.item_count < 2:
+		return
+	var next_index := posmod(
+		_character_options.selected + direction,
+		_character_options.item_count,
+	)
+	_character_options.select(next_index)
+	_update_selected_character_details()
+
+
+func _empire_name(kingdom: int) -> String:
+	return str({1: "Shinsoo", 2: "Chunjo", 3: "Jinno"}.get(kingdom, "Shinsoo"))
 
 
 func _render_world(state: RefCounted) -> void:
@@ -585,7 +1180,7 @@ func _on_create_pressed() -> void:
 		return
 	if not SessionProtocolV1.is_valid_display_name(display_name):
 		_set_character_create_feedback(
-			"Nombre inválido: usa 2–24 caracteres ASCII, "
+			"Nombre inválido: usa 2–12 caracteres ASCII, "
 			+ "solo letras, números o _.",
 			true,
 		)
@@ -613,7 +1208,40 @@ func _on_character_name_changed(_new_text: String) -> void:
 func _on_kingdom_selected(_index: int) -> void:
 	if not _create_pending:
 		_create_feedback_override = ""
+	if _kingdom_options.selected >= 0:
+		_update_character_header(
+			_kingdom_options.get_item_id(_kingdom_options.selected),
+			"Nuevo personaje",
+		)
 	_update_character_create_form()
+
+
+func _on_open_create_pressed() -> void:
+	if _last_character_count >= SessionProtocolV1.MAX_CHARACTERS_PER_ACCOUNT:
+		_set_character_create_feedback(
+			"No se puede crear: la cuenta ya tiene 4 personajes.",
+			true,
+		)
+		return
+	_character_screen_mode = CharacterScreenMode.CREATE
+	_create_feedback_override = ""
+	_update_character_mode_visibility()
+	_update_character_create_form()
+	_character_name.grab_focus()
+
+
+func _on_cancel_create_pressed() -> void:
+	if _create_pending:
+		return
+	if _last_character_count > 0:
+		_character_screen_mode = CharacterScreenMode.SELECT
+		_update_character_mode_visibility()
+	else:
+		_set_character_create_feedback(
+			"La cuenta no tiene personajes; crea un Guerrero para continuar.",
+			true,
+		)
+		_update_character_create_form()
 
 
 func _on_select_pressed() -> void:

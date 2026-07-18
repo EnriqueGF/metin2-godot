@@ -36,4 +36,5 @@ cd -- "${PROJECT_ROOT}"
   --server-host=127.0.0.1 \
   --server-port="${REAL_UI_PORT}" \
   --server-data-root="${TEST_DATA_ROOT}" \
-  --content-root="${CONTENT_ROOT}"
+  --content-root="${CONTENT_ROOT}" \
+  "$@"

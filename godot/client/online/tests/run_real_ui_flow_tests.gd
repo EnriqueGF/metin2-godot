@@ -62,7 +62,7 @@ func _run() -> void:
 
 	await _wait_until(func() -> bool: return wire_client.connected)
 	_assert(wire_client.connected, "real ENet peer connects")
-	var login_button := _find_button(client.hud, "Entrar")
+	var login_button := _find_button(client.hud, "Conectar")
 	_assert(login_button != null, "real login button exists")
 	if login_button != null:
 		login_button.pressed.emit()
@@ -78,10 +78,13 @@ func _run() -> void:
 		"login and automatic roster reach character UI",
 	)
 	_assert(client.state.last_error.is_empty(), "login/roster have no reducer error")
-
-	var create_button := _find_button(
-		client.hud, "Crear Warrior en reino seleccionado"
+	await _capture_if_requested(
+		arguments,
+		"--capture-create-screen=",
+		"create_screen",
 	)
+
+	var create_button: Button = client.hud._create_button
 	_assert(create_button != null, "real create button exists")
 	_assert(
 		client.hud._kingdom_options.get_item_id(
@@ -146,15 +149,18 @@ func _run() -> void:
 		"creado" in client.hud._character_feedback_label.text.to_lower(),
 		"successful create is confirmed beside the form",
 	)
+	await _capture_if_requested(
+		arguments,
+		"--capture-select-screen=",
+		"select_screen",
+	)
 	if client.state.characters.size() == 1:
 		_assert(
 			int(client.state.characters[0].kingdom) == 2,
 			"selected kingdom crosses UI and wire",
 		)
 
-	var select_button := _find_button(
-		client.hud, "Entrar con personaje seleccionado"
-	)
+	var select_button: Button = client.hud._select_button
 	_assert(select_button != null, "real select button exists")
 	if select_button != null:
 		select_button.pressed.emit()
@@ -182,6 +188,33 @@ func _wait_until(predicate: Callable) -> void:
 	while elapsed < TIMEOUT_SECONDS and not bool(predicate.call()):
 		await create_timer(POLL_SECONDS).timeout
 		elapsed += POLL_SECONDS
+
+
+func _capture_if_requested(
+	arguments: PackedStringArray,
+	prefix: String,
+	label: String,
+) -> void:
+	var requested_path := _argument_value(arguments, prefix)
+	if requested_path.is_empty():
+		return
+	var absolute_path := ProjectSettings.globalize_path(requested_path).simplify_path()
+	var directory_error := DirAccess.make_dir_recursive_absolute(
+		absolute_path.get_base_dir()
+	)
+	_assert(directory_error == OK, "%s capture directory is writable" % label)
+	if directory_error != OK:
+		return
+	# En modo --script no siempre se emite frame_post_draw; dos frames del
+	# SceneTree garantizan que layout y render hayan recibido la fase actual.
+	await process_frame
+	await process_frame
+	var capture_error := root.get_viewport().get_texture().get_image().save_png(
+		absolute_path
+	)
+	_assert(capture_error == OK, "%s screenshot is written" % label)
+	if capture_error == OK:
+		print("METIN2_REAL_UI_CAPTURE label=%s path=%s" % [label, absolute_path])
 
 
 func _command_seen(command: String) -> bool:
