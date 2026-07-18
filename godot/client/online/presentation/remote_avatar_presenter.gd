@@ -59,12 +59,10 @@ func _process(delta: float) -> void:
 			).length()
 			/ delta
 		)
-		# 3 m/s autoritativos = correr; el umbral alto anterior hacía que los
-		# avatares remotos animaran siempre andando aunque fueran a tope.
-		if planar_speed > 2.0:
+		# Fiel al original: por defecto se corre (no hay modo andar en el port).
+		# Moverse = correr; quieto = wait.
+		if planar_speed > 0.3:
 			_actor.call("play_motion", "general_run")
-		elif planar_speed > 0.15:
-			_actor.call("play_motion", "general_walk")
 		else:
 			_actor.call("play_motion", "general_wait")
 

@@ -178,13 +178,12 @@ func _update_motion_animation() -> void:
 	# No pisar la animación de ataque mientras dura.
 	if _actor.has_method("is_attacking") and bool(_actor.call("is_attacking")):
 		return
-	# El único paso autoritativo es de 3 m/s, así que el desplazamiento normal
-	# es "correr"; los valores intermedios solo aparecen por la reconciliación.
+	# Fiel al original: andar vs correr es un toggle de servidor (WALKMODE), no un
+	# umbral de velocidad, y por defecto se CORRE (ActorInstance.cpp:544). El port
+	# no implementa el modo andar todavía, así que moverse = correr; quieto = wait.
 	var planar_speed := Vector3(velocity.x, 0.0, velocity.z).length()
-	if planar_speed > 2.0:
+	if planar_speed > 0.3:
 		_actor.call("play_motion", "general_run")
-	elif planar_speed > 0.1:
-		_actor.call("play_motion", "general_walk")
 	else:
 		_actor.call("play_motion", "general_wait")
 
