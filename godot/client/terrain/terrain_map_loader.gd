@@ -85,18 +85,89 @@ func load_map(content_root: String, map_name: String, build_mesh: bool) -> int:
 			add_child(tile_mesh)
 		loaded_tiles += 1
 
+	var water_strips := 0
+	if build_mesh:
+		water_strips = _build_water(map_root)
+
 	var seams: Dictionary = heightfield.get("seams", {})
 	print(
-		"METIN2_TERRAIN_OK map=%s tiles=%d mesh=%s splat=%s seam_differences=%d"
+		"METIN2_TERRAIN_OK map=%s tiles=%d mesh=%s splat=%s water=%d seam_differences=%d"
 		% [
 			map_name,
 			loaded_tiles,
 			build_mesh,
 			splat_layers_active,
+			water_strips,
 			int(seams.get("mismatch_samples", 0)),
 		]
 	)
 	return OK
+
+
+func _build_water(map_root: String) -> int:
+	var water_path := map_root.path_join("water.json")
+	var water_file := FileAccess.open(water_path, FileAccess.READ)
+	if water_file == null:
+		push_warning("METIN2_WATER_MISSING root=%s" % map_root)
+		return 0
+	var parsed: Variant = JSON.parse_string(water_file.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		push_error("water.json inválido: %s" % water_path)
+		return 0
+	var document: Dictionary = parsed
+	if str(document.get("schema", "")) != "metin2.city_water":
+		push_error("schema de agua no soportado: %s" % water_path)
+		return 0
+	var strips: Array = document.get("strips", [])
+	if strips.is_empty():
+		return 0
+
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for strip_variant: Variant in strips:
+		var strip: Dictionary = strip_variant
+		var x0 := float(strip.get("x0", 0.0))
+		var x1 := float(strip.get("x1", 0.0))
+		var z_near := float(strip.get("z_near", 0.0))
+		var z_far := float(strip.get("z_far", 0.0))
+		var height := float(strip.get("height", 0.0))
+		var base := vertices.size()
+		vertices.append(Vector3(x0, height, z_near))
+		vertices.append(Vector3(x1, height, z_near))
+		vertices.append(Vector3(x1, height, z_far))
+		vertices.append(Vector3(x0, height, z_far))
+		for _corner in 4:
+			normals.append(Vector3.UP)
+		uvs.append(Vector2(x0 * 0.25, z_near * 0.25))
+		uvs.append(Vector2(x1 * 0.25, z_near * 0.25))
+		uvs.append(Vector2(x1 * 0.25, z_far * 0.25))
+		uvs.append(Vector2(x0 * 0.25, z_far * 0.25))
+		indices.append_array(PackedInt32Array([
+			base, base + 2, base + 1, base, base + 3, base + 2,
+		]))
+
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var material := StandardMaterial3D.new()
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(0.16, 0.34, 0.48, 0.62)
+	material.metallic = 0.25
+	material.roughness = 0.08
+	material.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+	mesh.surface_set_material(0, material)
+	var instance := MeshInstance3D.new()
+	instance.name = "Water"
+	instance.mesh = mesh
+	add_child(instance)
+	return strips.size()
 
 
 func _build_splat_material(

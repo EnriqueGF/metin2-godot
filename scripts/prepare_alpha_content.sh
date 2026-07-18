@@ -24,6 +24,7 @@ python3 tools/audit_city_asset_dependencies.py \
 python3 tools/prepare_legacy_ui_assets.py
 python3 tools/convert_city_terrain.py --output-root "${CONTENT_ROOT}"
 python3 tools/convert_city_terrain_layers.py --output-root "${CONTENT_ROOT}"
+python3 tools/convert_city_water.py --output-root "${CONTENT_ROOT}"
 python3 tools/convert_city_objects.py --output-root "${CONTENT_ROOT}"
 python3 tools/build_city_runtime_asset_index.py --objects-root "${CONTENT_ROOT}"
 python3 tools/convert_city_attributes.py --output-root "${CONTENT_ROOT}"
