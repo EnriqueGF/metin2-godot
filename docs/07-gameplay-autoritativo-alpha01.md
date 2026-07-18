@@ -1,31 +1,77 @@
-# Dominio de gameplay autoritativo Alpha 0.1
+# Gameplay autoritativo Alpha 0.1
 
-Estado: implementado y probado como módulo independiente. Todavía no está conectado a `server_runtime.gd`, `client_runtime.gd`, transporte ENet ni al repositorio JSON de personajes. Por tanto, este hito no afirma que el recorrido sea ya jugable desde dos clientes.
+Estado: implementado, conectado al runtime real, transporte ENet, sesiones y
+repositorio agregado. El servidor de red compone colisión, catálogo de contenido,
+coordinador, persistencia y gateway; el cliente real consume selección y
+snapshots privados mediante el adaptador online.
 
-## Superficie implementada
+Este estado de integración no aprueba por sí solo la release. El recorrido E2E
+completo y el soak de 30 minutos siguen pendientes de evidencia aceptada. Para
+preparar contenido, arrancar procesos y consultar todos los gates, véase el
+[runbook de la Alpha 0.1](06-alpha-0.1-ejecucion.md).
 
-- `godot/shared/gameplay/gameplay_catalog.gd`: IDs originales y ajustes temporales explícitos.
-- `godot/shared/gameplay/gameplay_protocol_v1.gd`: comandos discretos JSON-safe con campos exactos y límites.
-- `godot/shared/gameplay/gameplay_character_state.gd`: estado de Guerrero serializable con esquema 1.
-- `godot/server/gameplay/authoritative_gameplay.gd`: reglas, IA, combate, drops, inventario, tienda, misión, viaje, muerte y respawn.
-- `godot/server/tests/run_gameplay_domain_tests.gd`: recorrido headless determinista de extremo a extremo dentro del dominio.
+## Composición en ejecución
 
-El movimiento no se duplica aquí: sigue perteneciendo a `shared/protocol/protocol_v1.gd` y `server/world/authoritative_world.gd`. `set_character_position_from_movement()` es una costura confiable para integrar ambos mundos; no es un comando de cliente.
+En modo `--server-network`, `ServerRuntime` construye:
 
-## Contrato autoritativo
+1. `JsonFileAccountRepository` y cuentas Alpha explícitas;
+2. `JsonFileCharacterAggregateRepository`;
+3. `CollisionRegistry` y `CityContentCatalog` para las seis ciudades;
+4. `AuthoritativeGameCoordinator`, que posee movimiento y gameplay;
+5. `EnetGameServer.new(coordinator, account_repository)`.
 
-El cliente solo puede solicitar una acción. Nunca envía daño, HP, oro, precio, posición de drop, resultado de misión ni destino arbitrario. El servidor decide:
+`EnetGameServer.pump(delta)` es el único dueño del tick del coordinador, los
+snapshots y el autosave. El runtime no hace un segundo tick. En cliente,
+`ClientRuntime` construye `EnetGameClient`, `EnetOnlineTransportAdapter` y
+`OnlineClientRoot`; este último bombea el transporte una sola vez por frame.
 
-- objetivo válido, mapa, distancia, cooldown y daño;
-- adquisición y consumo de objetos;
-- precio y contenido de la tienda;
-- propiedad y existencia del drop;
-- progreso de misión;
-- pareja de mapas permitida por reino;
+Superficie principal:
+
+- `godot/shared/gameplay/gameplay_catalog.gd`: vnums originales y placeholders
+  Alpha explícitos.
+- `godot/shared/gameplay/gameplay_protocol_v1.gd`: comandos, ACK y snapshot
+  gameplay JSON estricto.
+- `godot/shared/gameplay/gameplay_character_state.gd`: estado persistible de
+  Warrior con inventario, equipo, quest, combate y secuencia.
+- `godot/server/gameplay/authoritative_gameplay.gd`: IA, combate, drops,
+  inventario, tienda, misión, viaje, muerte y respawn.
+- `godot/server/gameplay/authoritative_game_coordinator.gd`: agregado vivo que
+  sincroniza movimiento/gameplay y genera vistas por personaje.
+- `godot/server/persistence/json_file_character_aggregate_repository.gd`:
+  persistencia atómica de ambas proyecciones.
+- `godot/server/session/session_service.gd`: login, roster, ownership, rebind,
+  ledger de creación y chat por mapa.
+- `godot/server/network/enet_game_server.gd`: gateway, canales, snapshots
+  privados y autosave.
+- `godot/client/online/`: correlación, reducer monotónico, presentación, HUD y
+  comandos reales.
+
+El movimiento no se duplica en gameplay: continúa en
+`shared/protocol/protocol_v1.gd` y `server/world/authoritative_world.gd`. El
+coordinador sincroniza mapa/posición entre ambas proyecciones después de
+movimiento, viaje, muerte y respawn.
+
+## Límite de autoridad y contrato de red
+
+El cliente solicita una acción. Nunca envía daño, HP, oro, precio, posición de
+drop, progreso de misión ni resultado final. El servidor decide:
+
+- objetivo, mapa, distancia, cooldown y daño;
+- adquisición, consumo y equipo de objetos;
+- precio y contenido de tienda;
+- propiedad, existencia y alcance de drops;
+- progreso de misión y recompensa;
+- pareja City1/City2 permitida por reino;
 - aggro, movimiento, ataque, muerte y respawn de mobs;
-- muerte y respawn del jugador en el `Town.txt` de su mapa actual.
+- muerte y respawn del jugador en el Town de su mapa.
 
-Cada comando contiene `protocol_version`, `type`, `character_id` y `sequence`. La secuencia debe ser exactamente la anterior más uno. Un comando estructuralmente válido y ordenado consume la secuencia aunque falle una precondición de dominio. Repeticiones se rechazan con `REPLAY_REJECTED`, y una recogida ya aplicada conserva además una lápida acotada que produce `DROP_ALREADY_CONSUMED`.
+Cada comando discreto contiene exactamente `protocol_version`, `type`,
+`request_id`, `character_id`, `sequence` y sus campos específicos. El paquete
+crudo conserva un máximo de 1024 bytes. Antes de llegar al dominio, el gateway
+comprueba que el peer está autenticado, mantiene una selección autoritativa y
+que esa selección coincide con `character_id`. Una revinculación a otro peer
+revoca de forma síncrona al anterior: ya no puede mutar, chatear ni recibir
+snapshots.
 
 Comandos v1:
 
@@ -41,31 +87,81 @@ Comandos v1:
 | `quest_interact` | `npc_entity_id` |
 | `travel` | `destination_map_id` |
 
-El paquete tiene máximo 1.024 bytes, el inventario 16 huecos, la compra 200 unidades, los drops activos 2.048, las lápidas de recogida 4.096 y el log diagnóstico 512 eventos.
+La secuencia debe ser exactamente la anterior más uno. Un comando
+estructuralmente válido y ordenado consume la secuencia aunque falle una
+precondición de dominio. Repeticiones se rechazan con `REPLAY_REJECTED`; una
+recogida ya aplicada conserva además una lápida acotada que produce
+`DROP_ALREADY_CONSUMED`. Si `last_gameplay_sequence` alcanza `MAX_INT`, la
+selección/reconexión sigue siendo válida con `next_gameplay_sequence = 0`:
+gameplay discreto queda agotado, pero movimiento, chat y snapshots continúan.
 
-Antes de llamar a `process_command()`, el futuro adaptador de red debe autenticar que el peer controla `character_id`. Este módulo no sustituye autenticación ni sesiones.
+`gameplay_command_response` es un ACK fiable y acotado: contiene correlación,
+tipo, personaje, secuencia, tick, `ok` y código, pero nunca estado privado. El
+estado llega en `gameplay_snapshot`, que contiene únicamente el `local_state`
+del destinatario y mobs/NPC/drops visibles en su mapa. Así un ACK fiable tardío
+no puede rebobinar un snapshot no fiable más nuevo.
 
-## Estado persistible
+ENet emplea:
 
-`GameplayCharacterState` serializa bajo `schema_version = 1`:
+- canal 0 fiable para órdenes, respuestas y chat;
+- canal 1 no fiable ordenado para snapshots coalescibles.
 
-- clase Guerrero, reino y mapa/posición;
-- nivel, fuerza, vitalidad, HP máximo/actual y oro;
+Las respuestas/snapshots están limitadas a 65 KiB. El cliente conserva hasta
+256 paquetes fiables y las dos snapshots más recientes; una snapshot nunca
+expulsa un ACK. Movimiento, contenido y chat usan interés por mapa. Chat admite
+240 caracteres/960 bytes y se difunde, incluido el emisor, solo entre
+selecciones activas del mismo mapa.
+
+## Estado agregado y persistencia
+
+`GameplayCharacterState`, bajo `schema_version = 1`, incluye:
+
+- Warrior, reino y mapa/posición;
+- nivel, fuerza, vitalidad, HP máximo/actual y Yang;
 - muerte y tick de respawn;
-- marca de secuencia y próximo tick de ataque;
-- inventario acotado con IDs de instancia únicos;
+- última secuencia gameplay y próximo tick de ataque;
+- inventario de 16 huecos con IDs de instancia únicos;
 - equipo `weapon`/`body` sin duplicar instancias;
 - flags cerradas de `main_quest_lv1`.
 
-La restauración exige campos exactos, tipos y rangos, consistencia entre muerte/HP y misión/flags, pertenencia del mapa al reino, posición dentro del mapa e IDs de objeto no repetidos. El diccionario resultante está preparado para anidarse en el registro de personaje existente; ese cambio de esquema del repositorio queda pendiente de integración.
+La restauración exige campos exactos, rangos, consistencia muerte/HP y
+quest/flags, pertenencia mapa/reino, posición válida e IDs no repetidos. El
+repositorio agregado guarda movimiento y gameplay en un único registro JSON,
+con temporal, `flush` y rename en el mismo directorio. No existe ya el antiguo
+pendiente de “anidar gameplay” en otro esquema.
+
+La creación coordina roster y agregado; si falla persistencia, revierte el
+roster. Un ledger por sesión, acotado a 64 entradas, devuelve la misma respuesta
+para un `request_id` y payload idénticos, y `REQUEST_ID_CONFLICT` si se reutiliza
+el ID con otra carga. Desconexión, reconexión y rebind conservan un solo agregado
+vivo sin clon. El gateway guarda cada 30 segundos, reintenta a los 5 segundos
+tras un fallo y ejecuta `save_all()` al cierre.
+
+## Contenido autoritativo cargado
+
+`CityContentCatalog` y `CollisionRegistry` cargan las seis ciudades y sus
+parejas de viaje:
+
+| Reino | Pareja |
+| ---: | --- |
+| Shinsoo, 1 | mapas `1 ↔ 3` |
+| Chunjo, 2 | mapas `21 ↔ 23` |
+| Jinno, 3 | mapas `41 ↔ 43` |
+
+El coordinador materializa 9 NPC de los manifiestos auditados y, como adaptación
+Alpha acotada, 117 Perros Salvajes, uno por regla fuente aplicable de City1. Los
+IDs estáticos ocupan namespaces separados de jugadores y drops. Tiendas,
+guardianes, mobs, Town y posiciones pasan el validador de colisión antes de
+entrar en el mundo.
 
 ## Datos originales verificados
 
-Las referencias son relativas a `/var/mnt/games/Metin2/source/server-0.4.1`:
+Las referencias son relativas a
+`/var/mnt/games/Metin2/source/server-0.4.1`:
 
 | Dato | Valor usado | Fuente |
 | --- | --- | --- |
-| Guerrero | `JOB_WARRIOR = 0`; ST 6, HT 4, HP base 600, 40 HP/HT | `src/game/src/constants.cpp`, `JobInitialPoints` |
+| Warrior | `JOB_WARRIOR = 0`; ST 6, HT 4, HP base 600, 40 HP/HT | `src/game/src/constants.cpp`, `JobInitialPoints` |
 | Perro Salvaje | vnum 101; HP 126; daño 20–24; alcance 175 | `gamefiles/conf/mob_proto.txt`, vnum 101 |
 | Espada +0 | vnum 10; `WEAPON_SWORD`; daño 15–19 | `gamefiles/conf/item_proto.txt`, vnum 10 |
 | Poción Roja (P) | vnum 27001; cura 300 | `gamefiles/conf/item_proto.txt`, vnum 27001 |
@@ -73,46 +169,63 @@ Las referencias son relativas a `/var/mnt/games/Metin2/source/server-0.4.1`:
 | Guardián de la Ciudad | vnum 20354 | `mob_proto.txt` y `mob_names_es.txt` |
 | Ciudades por reino | 1↔3, 21↔23, 41↔43 | settings/Town auditados en `CityMapRules` |
 
-`common_drop_item.txt` incluye la poción 27001 entre drops tempranos. El texto localizado de `main_quest_lv1` dirige al Guardia de la Ciudad y recomienda cazar Perros Salvajes. Esas evidencias justifican los elementos elegidos, pero no prueban la tabla exacta de probabilidad ni una misión de “mata uno”.
+`common_drop_item.txt` incluye la poción 27001 entre drops tempranos. El texto
+localizado de `main_quest_lv1` dirige al Guardián de la Ciudad y recomienda
+cazar Perros Salvajes. Estas evidencias justifican los elementos elegidos, pero
+no prueban la probabilidad exacta ni una misión original de “mata uno”.
 
 ## Placeholders explícitos
 
-Todos viven con prefijo `ALPHA_PLACEHOLDER_` en el catálogo:
+Las reglas provisionales viven con prefijo `ALPHA_PLACEHOLDER_`:
 
-- oro inicial 500;
-- daño base de jugador 10, alcance 250 y cooldown 5 ticks;
-- Wild Dog agresivo en radio 800, leash 2.400, avance 35 por tick y cooldown 20 ticks;
-- respawn de mob 40 ticks y de jugador 30 ticks;
-- interacción 300 y selección 3.000;
-- ownership de drop 1.200 ticks;
+- Yang inicial 500;
+- daño base 10, alcance 250 y cooldown 5 ticks;
+- Wild Dog agresivo en radio 800, leash 2400, avance 35 por tick y cooldown 20;
+- respawn de mob 40 ticks y de jugador 30;
+- interacción 300 y selección 3000;
+- ownership de drop 1200 ticks;
 - caída determinista de una poción por Wild Dog muerto;
-- tienda 9003 ofrece espada por 100 y poción por 32;
+- tienda 9003 con espada a 100 y poción a 32;
 - recompensa introductoria de 50 Yang;
-- adaptación Alpha de la misión: hablar con 20354, matar un 101, completar (`ALPHA_PLACEHOLDER_INTRO_REQUIRED_WILD_DOGS`).
+- misión adaptada: hablar con 20354, matar un 101 y completar uno requerido.
 
-Con el tick servidor previsto de 20 Hz, estos tiempos equivalen respectivamente a 2 s, 1,5 s y 60 s donde aplica. No se presentan como balance original. La disponibilidad/precio de tienda, probabilidad real de drop, fórmula de daño completa, tablas de nivel y semántica exacta de quest se deben importar desde datos autoritativos antes de retirar las etiquetas.
+A 20 Hz, 40 ticks son 2 s, 30 ticks son 1,5 s y 1200 ticks son 60 s. Estos
+valores no se presentan como balance original. También son placeholders la
+presentación geométrica de avatar/mobs/NPC/drops y parte del click-to-move.
 
-## Recorrido probado
+## Evidencia automatizada actual
 
-```bash
-godot --headless --path godot \
-  --script res://server/tests/run_gameplay_domain_tests.gd
-```
-
-Resultado esperado en Godot 4.7:
+Los runners aceptados que inciden directamente en este sistema son:
 
 ```text
-METIN2_GAMEPLAY_DOMAIN_TESTS_OK checks=117
+aggregate repository   43 checks
+gameplay domain       117 checks
+coordinator           620 checks
+legacy ENet            74 checks
+coordinator gateway   133 checks
+online client         322 assertions
+runtime composition    26 checks
 ```
 
-La suite cubre límites del protocolo, inventario lleno, serialización inválida, selección y ataque fuera de alcance, cooldown, replay, IA/aggro, daño, muerte/respawn de mob, drop único, ownership, recogida fuera de alcance, doble recogida, uso, compra, equipar/desequipar, flags de misión, viaje ida/vuelta de los tres reinos, muerte de jugador y respawn Town.
+Los comandos completos, junto con Python, controles y foundation, están en el
+[runbook](06-alpha-0.1-ejecucion.md#evidencia-automatizada-aceptada). La suite de
+dominio cubre combate, IA, muerte/respawn, drops, inventario/equipo, tienda,
+quest y viajes. Coordinador/gateway añaden contenido real, agregado, interés por
+mapa, aislamiento privado, ataques cross-owner, rebind, secuencias, chat y
+autosave. Runtime prueba que la composición no hace doble tick.
 
-## Deuda de integración
+## Deuda restante
 
-1. Registrar mobs y NPC desde `city_content_catalog.gd`, conservando entity IDs estables y posiciones de manifiesto.
-2. Conectar el tick a `AuthoritativeWorld` y compartir la posición validada por colisión.
-3. Anidar el esquema de gameplay en la persistencia atómica y migrar registros existentes.
-4. Añadir mensajes/snapshots de salida acotados para HP, mobs, drops, inventario, equipo, quest y viaje.
-5. Adaptar UI y controles cliente a comandos discretos con confirmación/reconciliación.
-6. Sustituir cada `ALPHA_PLACEHOLDER_` por importadores y reglas originales verificadas.
-7. Probar dos procesos cliente, reconexión real y soak; esta suite de dominio no reemplaza esas puertas.
+1. Sustituir cada `ALPHA_PLACEHOLDER_` por reglas importadas y verificadas de
+   balance, drops, tienda, progresión y quest.
+2. Integrar modelos, materiales y animaciones definitivos para personajes,
+   mobs, NPC, drops y objetos de ciudad.
+3. Sustituir steering/click-to-move provisional por navegación autoritativa con
+   semántica final.
+4. Reducir o dividir snapshots poblados: se han observado datagramas gameplay
+   de unos 4,8 KiB frente a un MTU ENet de 1392 bytes, con fragmentación y mayor
+   riesgo de pérdida en el canal no fiable.
+5. Añadir seguridad de producción: transporte cifrado, KDF de contraseñas,
+   rate limiting, expiración de sesiones y backend transaccional.
+6. Ejecutar y conservar evidencia raíz del E2E completo y del soak de 30
+   minutos. Su mera existencia como runners no permite declararlos aprobados.
