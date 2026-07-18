@@ -40,6 +40,13 @@ func _initialize() -> void:
 		fail("expected exactly one tree canopy substitute group")
 		return
 	for child: Node in loader.get_children():
+		# Los efectos MSE se representan como nodos de partículas por
+		# instancia; el resto de placeholders siguen siendo MultiMesh.
+		if str(child.name).begins_with("TEMP_effect_"):
+			if not bool(child.get_meta("migration_placeholder", false)):
+				fail("effect substitute is missing its migration marker")
+				return
+			continue
 		if not child is MultiMeshInstance3D:
 			fail("placeholder group is not MultiMeshInstance3D")
 			return

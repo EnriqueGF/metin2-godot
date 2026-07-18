@@ -687,6 +687,9 @@ func _build_explicit_placeholders(instances: Array) -> void:
 	for property_type_variant: Variant in types:
 		var property_type := str(property_type_variant)
 		var type_instances: Array = grouped[property_type]
+		if property_type.to_lower() == "effect":
+			_add_effect_substitutes(type_instances)
+			continue
 		var multi_mesh := MultiMesh.new()
 		multi_mesh.transform_format = MultiMesh.TRANSFORM_3D
 		multi_mesh.use_colors = true
@@ -723,6 +726,162 @@ func _build_explicit_placeholders(instances: Array) -> void:
 		add_child(visible_group)
 		if property_type.to_lower() == "tree":
 			_add_tree_canopy_group(property_type, type_instances)
+
+
+func _add_effect_substitutes(type_instances: Array) -> void:
+	# Sustitutos registrados de los efectos MSE: fuego, puertas de viaje y
+	# hojas al viento como partículas GPU. La paridad exacta de partículas MSE
+	# sigue siendo deuda; esto elimina las esferas rosas conservando el
+	# significado de cada efecto.
+	var crc_resource: Dictionary = {}
+	for entry_variant: Variant in manifest.get("catalog", []):
+		if typeof(entry_variant) == TYPE_DICTIONARY:
+			var entry: Dictionary = entry_variant
+			crc_resource[int(entry.get("crc", -1))] = str(
+				entry.get("selected_resource", "")
+			)
+	for instance_variant: Variant in type_instances:
+		var instance: Dictionary = instance_variant
+		var source_position: Array = instance["godot_position_meters"]
+		var origin := Vector3(
+			float(source_position[0]),
+			float(source_position[1]),
+			float(source_position[2]),
+		)
+		var resource := str(crc_resource.get(int(instance.get("crc", -1)), ""))
+		var effect := Node3D.new()
+		effect.name = "TEMP_effect_%s" % str(instance.get("id", "fx"))
+		effect.set_meta("migration_placeholder", true)
+		effect.set_meta("mse_resource", resource)
+		effect.position = origin
+		add_child(effect)
+		var basename := resource.get_file().to_lower()
+		if basename.contains("warpgate"):
+			_build_warp_effect(effect)
+		elif basename.contains("fire") or basename.contains("charcoal") \
+				or basename.contains("campfire"):
+			_build_fire_effect(effect)
+		elif basename.contains("fall"):
+			_build_falling_leaves_effect(effect)
+		else:
+			_build_fire_effect(effect)
+
+
+func _particle_quad(size: float, color: Color) -> QuadMesh:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(size, size)
+	var material := StandardMaterial3D.new()
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	material.vertex_color_use_as_albedo = true
+	material.albedo_color = color
+	quad.material = material
+	return quad
+
+
+func _build_fire_effect(parent: Node3D) -> void:
+	var particles := GPUParticles3D.new()
+	particles.amount = 24
+	particles.lifetime = 0.9
+	var process := ParticleProcessMaterial.new()
+	process.direction = Vector3(0.0, 1.0, 0.0)
+	process.spread = 8.0
+	process.initial_velocity_min = 0.8
+	process.initial_velocity_max = 1.6
+	process.gravity = Vector3(0.0, 0.6, 0.0)
+	process.scale_min = 0.5
+	process.scale_max = 1.1
+	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	process.emission_sphere_radius = 0.14
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray([
+		Color(1.0, 0.85, 0.35, 0.9),
+		Color(1.0, 0.4, 0.08, 0.7),
+		Color(0.4, 0.08, 0.02, 0.0),
+	])
+	ramp.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	var ramp_texture := GradientTexture1D.new()
+	ramp_texture.gradient = ramp
+	process.color_ramp = ramp_texture
+	particles.process_material = process
+	particles.draw_pass_1 = _particle_quad(0.34, Color.WHITE)
+	parent.add_child(particles)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.6, 0.25)
+	light.light_energy = 1.5
+	light.omni_range = 7.0
+	light.position = Vector3(0.0, 0.7, 0.0)
+	parent.add_child(light)
+
+
+func _build_warp_effect(parent: Node3D) -> void:
+	var particles := GPUParticles3D.new()
+	particles.amount = 48
+	particles.lifetime = 1.8
+	var process := ParticleProcessMaterial.new()
+	process.direction = Vector3(0.0, 1.0, 0.0)
+	process.spread = 4.0
+	process.initial_velocity_min = 0.5
+	process.initial_velocity_max = 1.0
+	process.gravity = Vector3.ZERO
+	process.tangential_accel_min = 2.4
+	process.tangential_accel_max = 3.2
+	process.scale_min = 0.5
+	process.scale_max = 0.9
+	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	process.emission_ring_axis = Vector3(0.0, 1.0, 0.0)
+	process.emission_ring_radius = 1.2
+	process.emission_ring_inner_radius = 0.9
+	process.emission_ring_height = 0.2
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray([
+		Color(0.45, 0.75, 1.0, 0.85),
+		Color(0.25, 0.45, 1.0, 0.55),
+		Color(0.1, 0.15, 0.6, 0.0),
+	])
+	ramp.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	var ramp_texture := GradientTexture1D.new()
+	ramp_texture.gradient = ramp
+	process.color_ramp = ramp_texture
+	particles.process_material = process
+	particles.draw_pass_1 = _particle_quad(0.3, Color.WHITE)
+	parent.add_child(particles)
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.45, 0.65, 1.0)
+	light.light_energy = 1.2
+	light.omni_range = 6.0
+	light.position = Vector3(0.0, 1.2, 0.0)
+	parent.add_child(light)
+
+
+func _build_falling_leaves_effect(parent: Node3D) -> void:
+	var particles := GPUParticles3D.new()
+	particles.amount = 14
+	particles.lifetime = 6.0
+	particles.position = Vector3(0.0, 4.0, 0.0)
+	var process := ParticleProcessMaterial.new()
+	process.direction = Vector3(0.2, -1.0, 0.1)
+	process.spread = 25.0
+	process.initial_velocity_min = 0.2
+	process.initial_velocity_max = 0.5
+	process.gravity = Vector3(0.0, -0.35, 0.0)
+	process.scale_min = 0.4
+	process.scale_max = 0.7
+	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	process.emission_box_extents = Vector3(2.5, 0.2, 2.5)
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray([
+		Color(0.55, 0.5, 0.2, 0.9),
+		Color(0.45, 0.35, 0.12, 0.0),
+	])
+	ramp.offsets = PackedFloat32Array([0.0, 1.0])
+	var ramp_texture := GradientTexture1D.new()
+	ramp_texture.gradient = ramp
+	process.color_ramp = ramp_texture
+	particles.process_material = process
+	particles.draw_pass_1 = _particle_quad(0.16, Color.WHITE)
+	parent.add_child(particles)
 
 
 func _add_tree_canopy_group(property_type: String, type_instances: Array) -> void:
