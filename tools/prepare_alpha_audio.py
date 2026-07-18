@@ -12,6 +12,14 @@ Evidencia del mapeo BGM→mapa (cliente 0.4.1):
   defecto; no existe música por mapa en 0.4.1.
 - ``pack/root/introcreate.py`` y ``uisystemoption.py`` reproducen
   ``BGM/<archivo>`` vía ``snd.FadeInMusic``.
+
+Evidencia del swing de ataque del guerrero (cliente 0.4.1):
+- El sonido audible al atacar sale del ``.mss`` de la motion de ataque del MODO de
+  arma activo (no del ítem). Desarmado (modo ``general``) hay 2 motions de ataque
+  (``PC/ymir work/pc/warrior/general/attack{,_1}.msa``) que suenan ``hand_1``/``hand_2``;
+  con espada a una mano (modo ``onehand_sword``) hay 3 motions
+  (``attack{,_1,_2}.msa``) que suenan ``w_1h_c_1``/``w_1h_c_2``/``w_1h_c_3``. El cliente
+  elige una motion al azar por golpe (GetRandomMotionKey) y suena una sola vez.
 """
 
 from __future__ import annotations
@@ -119,23 +127,42 @@ CANONICAL_AUDIO_ASSETS: tuple[AudioAssetSpec, ...] = (
         "sound/common/walk_dirt_n.wav",
         evidence='sound_m/sound/pc/warrior/general/run.mss y walk.mss: SoundData "sound/common/walk_dirt_n.wav"',
     ),
+    # Swing de PUÑO (guerrero desarmado, modo "general"). El guerrero registra
+    # exactamente 2 motions de ataque normal desarmado
+    # (PC/ymir work/pc/warrior/general/attack.msa y attack_1.msa) y GetRandomMotionKey
+    # elige una al azar por golpe; cada motion suena en un frame concreto vía su .mss.
     AudioAssetSpec(
-        "sfx_attack_swing_1",
+        "sfx_attack_fist_1",
+        "sfx",
+        "sound/common/swing/hand_1.wav",
+        evidence='sound_m/sound/pc/warrior/general/attack.mss: "sound/common/swing/hand_1.wav" (puño, modo general)',
+    ),
+    AudioAssetSpec(
+        "sfx_attack_fist_2",
+        "sfx",
+        "sound/common/swing/hand_2.wav",
+        evidence='sound_m/sound/pc/warrior/general/attack_1.mss: "sound/common/swing/hand_2.wav" (puño, modo general)',
+    ),
+    # Swing de ESPADA a 1 mano (modo "onehand_sword"). El guerrero registra
+    # exactamente 3 motions de ataque normal con espada
+    # (PC/ymir work/pc/warrior/onehand_sword/attack.msa, attack_1.msa, attack_2.msa).
+    AudioAssetSpec(
+        "sfx_attack_sword1h_1",
         "sfx",
         "sound/common/swing/w_1h_c_1.wav",
-        evidence='sound_m/sound/pc/warrior/onehand_sword/attack_2.mss: "sound/common/swing/w_1h_c_1.wav"',
+        evidence='sound_m/sound/pc/warrior/onehand_sword/attack_2.mss: "sound/common/swing/w_1h_c_1.wav" (espada 1 mano)',
     ),
     AudioAssetSpec(
-        "sfx_attack_swing_2",
+        "sfx_attack_sword1h_2",
         "sfx",
         "sound/common/swing/w_1h_c_2.wav",
-        evidence='sound_m/sound/pc/warrior/onehand_sword/attack_1.mss: "sound/common/swing/w_1h_c_2.wav"',
+        evidence='sound_m/sound/pc/warrior/onehand_sword/attack_1.mss: "sound/common/swing/w_1h_c_2.wav" (espada 1 mano)',
     ),
     AudioAssetSpec(
-        "sfx_attack_swing_3",
+        "sfx_attack_sword1h_3",
         "sfx",
         "sound/common/swing/w_1h_c_3.wav",
-        evidence='sound_m/sound/pc/warrior/onehand_sword/attack.mss: "sound/common/swing/w_1h_c_3.wav"',
+        evidence='sound_m/sound/pc/warrior/onehand_sword/attack.mss: "sound/common/swing/w_1h_c_3.wav" (espada 1 mano)',
     ),
     AudioAssetSpec(
         "sfx_dog_attack",

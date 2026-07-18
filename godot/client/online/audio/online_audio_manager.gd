@@ -18,14 +18,21 @@ const REQUIRED_ASSETS := [
 	"bgm_field",
 	"ui_click",
 	"sfx_footstep_dirt",
-	"sfx_attack_swing_1",
-	"sfx_attack_swing_2",
-	"sfx_attack_swing_3",
+	"sfx_attack_fist_1",
+	"sfx_attack_fist_2",
+	"sfx_attack_sword1h_1",
+	"sfx_attack_sword1h_2",
+	"sfx_attack_sword1h_3",
 	"sfx_dog_damage_1",
 	"sfx_dog_damage_2",
 	"sfx_dog_dead",
 ]
-const ATTACK_ASSET_IDS := ["sfx_attack_swing_1", "sfx_attack_swing_2", "sfx_attack_swing_3"]
+# Dos sets de swing, uno por modo de arma del guerrero (como en la source: el
+# sonido sale de la motion de ataque del MODO activo, no del ítem). Sin arma suena
+# el puño (2 variantes); con arma a una mano, la espada (3 variantes). Se elige una
+# variante AL AZAR por golpe, como GetRandomMotionKey.
+const ATTACK_FIST_ASSET_IDS := ["sfx_attack_fist_1", "sfx_attack_fist_2"]
+const ATTACK_SWORD1H_ASSET_IDS := ["sfx_attack_sword1h_1", "sfx_attack_sword1h_2", "sfx_attack_sword1h_3"]
 const DAMAGE_ASSET_IDS := ["sfx_dog_damage_1", "sfx_dog_damage_2"]
 const DEATH_ASSET_ID := "sfx_dog_dead"
 const FOOTSTEP_ASSET_ID := "sfx_footstep_dirt"
@@ -37,7 +44,8 @@ var load_code := ""
 var _streams: Dictionary = {}
 var _bgm_asset_by_map_id: Dictionary = {}
 var _current_bgm_asset := ""
-var _attack_rotation := 0
+var _attack_rng := RandomNumberGenerator.new()
+var _last_attack_asset := ""
 var _damage_rotation := 0
 var _footsteps_active := false
 var _bgm_player: AudioStreamPlayer
@@ -52,6 +60,7 @@ static func default_root() -> String:
 
 
 func _ready() -> void:
+	_attack_rng.randomize()
 	_bgm_player = _create_player("BgmPlayer", BGM_VOLUME_DB)
 	_ui_player = _create_player("UiPlayer", 0.0)
 	_attack_player = _create_player("AttackPlayer", 0.0)
@@ -163,14 +172,31 @@ func play_ui_click() -> void:
 func play_attack(has_weapon: bool = true) -> void:
 	if not active:
 		return
-	# Los "swing" extraídos son de espada; no deben sonar al pegar con el puño.
-	# Hasta añadir el sonido de puño canónico, el golpe desarmado es silencioso.
-	if not has_weapon:
+	# Fiel a la source: el swing sale del MODO de arma activo. Con arma a una mano
+	# suena la espada (w_1h_c_*); sin arma, el puño (hand_*). Se elige UNA variante
+	# al azar por golpe y suena una sola vez.
+	var candidates: Array = ATTACK_SWORD1H_ASSET_IDS if has_weapon else ATTACK_FIST_ASSET_IDS
+	var asset_id := _pick_attack_variant(candidates)
+	# Fail-closed: nunca reproducir un swing parcial ni del set equivocado.
+	if asset_id.is_empty() or not _streams.has(asset_id):
 		return
-	var asset_id: String = ATTACK_ASSET_IDS[_attack_rotation % ATTACK_ASSET_IDS.size()]
-	_attack_rotation += 1
+	_last_attack_asset = asset_id
 	_attack_player.stream = _streams[asset_id]
 	_attack_player.play()
+
+
+func _pick_attack_variant(candidates: Array) -> String:
+	# Elige una variante al azar evitando repetir la misma dos golpes seguidos
+	# (como la rotación de GetRandomMotionKey en el cliente original).
+	if candidates.is_empty():
+		return ""
+	if candidates.size() == 1:
+		return str(candidates[0])
+	var choice: String = str(candidates[_attack_rng.randi_range(0, candidates.size() - 1)])
+	if choice == _last_attack_asset:
+		var next_index: int = (candidates.find(choice) + 1) % candidates.size()
+		choice = str(candidates[next_index])
+	return choice
 
 
 func play_damage(fatal := false) -> void:

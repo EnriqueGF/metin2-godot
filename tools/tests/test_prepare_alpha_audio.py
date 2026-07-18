@@ -65,6 +65,26 @@ class CatalogValidationTests(unittest.TestCase):
         )
         self.assertEqual(field.map_ids, (1, 3, 21, 23, 41, 43))
 
+    def test_canonical_catalog_has_faithful_attack_swing_sets(self):
+        # El swing sale del modo de arma: puño (hand_*) sin arma, espada 1 mano
+        # (w_1h_c_*) con arma. Cada id debe salir del wav canónico correspondiente.
+        by_id = {spec.asset_id: spec for spec in audio.CANONICAL_AUDIO_ASSETS}
+        expected = {
+            "sfx_attack_fist_1": "sound/common/swing/hand_1.wav",
+            "sfx_attack_fist_2": "sound/common/swing/hand_2.wav",
+            "sfx_attack_sword1h_1": "sound/common/swing/w_1h_c_1.wav",
+            "sfx_attack_sword1h_2": "sound/common/swing/w_1h_c_2.wav",
+            "sfx_attack_sword1h_3": "sound/common/swing/w_1h_c_3.wav",
+        }
+        for asset_id, resource in expected.items():
+            self.assertIn(asset_id, by_id, asset_id)
+            self.assertEqual(by_id[asset_id].resource, resource, asset_id)
+            self.assertEqual(by_id[asset_id].category, "sfx", asset_id)
+            self.assertTrue(by_id[asset_id].evidence, asset_id)
+        # No debe quedar el id de swing genérico anterior (solo espada).
+        for stale_id in ("sfx_attack_swing_1", "sfx_attack_swing_2", "sfx_attack_swing_3"):
+            self.assertNotIn(stale_id, by_id, stale_id)
+
     def test_rejects_invalid_catalog_entries(self):
         cases = {
             "empty": (),

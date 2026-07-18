@@ -112,15 +112,25 @@ func _test_sfx_event_api_selects_canonical_streams(manager: Node) -> void:
 		"play_ui_click reproduce el clic canónico",
 	)
 
-	# El ataque rota por los tres swings canónicos en orden.
-	for index: int in OnlineAudioManager.ATTACK_ASSET_IDS.size():
-		manager.play_attack()
-		var expected_id: String = OnlineAudioManager.ATTACK_ASSET_IDS[index]
-		_assert_equal(
-			manager._attack_player.stream,
-			manager._streams[expected_id],
-			"play_attack rota al swing '%s'" % expected_id,
-		)
+	# El swing respeta el modo de arma: sin arma suena el puño (hand_*), con arma la
+	# espada a una mano (w_1h_c_*). Se elige una variante al azar por golpe (una sola
+	# reproducción) sin repetir la misma dos golpes seguidos, y ambos sets nunca se
+	# cruzan. Se fija la semilla para que la cobertura sea determinista.
+	manager._attack_rng.seed = 1337
+	_assert_attack_set(
+		manager,
+		false,
+		OnlineAudioManager.ATTACK_FIST_ASSET_IDS,
+		OnlineAudioManager.ATTACK_SWORD1H_ASSET_IDS,
+		"puño",
+	)
+	_assert_attack_set(
+		manager,
+		true,
+		OnlineAudioManager.ATTACK_SWORD1H_ASSET_IDS,
+		OnlineAudioManager.ATTACK_FIST_ASSET_IDS,
+		"espada 1 mano",
+	)
 
 	# Daño no letal rota por las voces de daño; el letal usa la muerte canónica.
 	manager.play_damage(false)
@@ -142,6 +152,52 @@ func _test_sfx_event_api_selects_canonical_streams(manager: Node) -> void:
 	manager.play_footsteps(false)
 	_assert_true(not manager._footsteps_player.playing, "play_footsteps(false) detiene los pasos")
 	_assert_true(manager.active, "la reproducción de SFX no desactiva el manager")
+
+
+func _assert_attack_set(
+	manager: Node,
+	has_weapon: bool,
+	expected_ids: Array,
+	forbidden_ids: Array,
+	label: String,
+) -> void:
+	# Streams válidos (el set del modo activo) y prohibidos (el set contrario) para
+	# comprobar que play_attack nunca cruza puño y espada.
+	var expected_streams: Array = []
+	for asset_id: String in expected_ids:
+		expected_streams.append(manager._streams[asset_id])
+	var forbidden_streams: Array = []
+	for asset_id: String in forbidden_ids:
+		forbidden_streams.append(manager._streams[asset_id])
+
+	var covered: Dictionary = {}
+	var previous: AudioStream = null
+	for _iteration: int in 64:
+		manager.play_attack(has_weapon)
+		var stream: AudioStream = manager._attack_player.stream
+		_assert_true(
+			stream in expected_streams,
+			"play_attack(%s) reproduce un swing del set de %s" % [has_weapon, label],
+		)
+		_assert_true(
+			not (stream in forbidden_streams),
+			"play_attack(%s) nunca reproduce el set contrario" % has_weapon,
+		)
+		_assert_true(
+			stream != previous,
+			"play_attack(%s) no repite la misma variante dos golpes seguidos" % has_weapon,
+		)
+		_assert_true(
+			manager._attack_player.playing,
+			"play_attack(%s) deja una única reproducción en curso" % has_weapon,
+		)
+		covered[stream] = true
+		previous = stream
+	_assert_equal(
+		covered.size(),
+		expected_ids.size(),
+		"play_attack(%s) cubre al azar las %d variantes de %s" % [has_weapon, expected_ids.size(), label],
+	)
 
 
 func _test_missing_manifest_is_fail_closed(manager: Node) -> void:
