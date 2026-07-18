@@ -7,6 +7,9 @@ extends Node3D
 ## es explícito y visible; nunca un fallback silencioso.
 
 const DEFAULT_CHARACTER := "warrior_m"
+# Modelo de pelo del guerrero (GLB skinned aparte, malla anclada a Bip01 Head).
+# Se superpone al cuerpo y se anima en sincronía con él.
+const HAIR_CHARACTER := "warrior-hair"
 const LOOPING_MOTIONS: Array[String] = [
 	"intro_wait",
 	"intro_not_selected",
@@ -22,6 +25,7 @@ var status: Dictionary = {}
 var _player: AnimationPlayer
 var _current_motion := ""
 var _attacking := false
+var _hair_player: AnimationPlayer
 
 
 static func model_path_for(target_character: String) -> String:
@@ -119,7 +123,30 @@ func _ready() -> void:
 		)
 	if not _player.animation_finished.is_connected(_on_animation_finished):
 		_player.animation_finished.connect(_on_animation_finished)
+	if character_id == DEFAULT_CHARACTER:
+		_attach_hair(placement)
 	play_motion("general_wait")
+
+
+# Superpone el modelo de pelo del guerrero bajo el mismo nodo de placement y
+# guarda su AnimationPlayer para animarlo en sincronía con el cuerpo. El pelo
+# es opcional: si su GLB no está generado, el guerrero simplemente sale sin él.
+func _attach_hair(placement: Node3D) -> void:
+	var hair_status := load_model(HAIR_CHARACTER)
+	if not bool(hair_status.get("ok", false)):
+		return
+	var hair_instance: Node = (hair_status.scene as PackedScene).instantiate()
+	placement.add_child(hair_instance)
+	_hair_player = _find_animation_player(hair_instance)
+	if _hair_player == null:
+		return
+	for animation_name in _hair_player.get_animation_list():
+		var animation := _hair_player.get_animation(animation_name)
+		animation.loop_mode = (
+			Animation.LOOP_LINEAR
+			if LOOPING_MOTIONS.has(String(animation_name))
+			else Animation.LOOP_NONE
+		)
 
 
 ## Tiempo de fundido entre movimientos para que idle/andar/correr/atacar
@@ -134,6 +161,8 @@ func play_motion(motion: String) -> bool:
 		return true
 	_current_motion = motion
 	_player.play(motion, MOTION_BLEND_SECONDS)
+	if _hair_player != null and _hair_player.has_animation(motion):
+		_hair_player.play(motion, MOTION_BLEND_SECONDS)
 	return true
 
 
@@ -145,6 +174,8 @@ func play_attack() -> bool:
 	_attacking = true
 	_current_motion = "general_attack"
 	_player.play("general_attack", MOTION_BLEND_SECONDS)
+	if _hair_player != null and _hair_player.has_animation("general_attack"):
+		_hair_player.play("general_attack", MOTION_BLEND_SECONDS)
 	return true
 
 
