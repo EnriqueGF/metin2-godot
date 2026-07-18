@@ -1,0 +1,49 @@
+{
+  "assets": [
+    {
+      "expected_placements": 1,
+      "id": "sword_00020",
+      "resource": "ymir work/item/weapon/00020.gr2",
+      "source_physical": "item/ymir work/item/weapon/00020.gr2",
+      "source_sha256": "8f5af9fee1479c8c83633614812ed16694d90fa4b58d634b958bc28475d1dad6"
+    },
+    {
+      "expected_placements": 1,
+      "id": "sword_00030",
+      "resource": "ymir work/item/weapon/00030.gr2",
+      "source_physical": "item/ymir work/item/weapon/00030.gr2",
+      "source_sha256": "824b4c86ae866eeb750b83aa77369acd638d73adaef74915c2051dcdc269df0c"
+    },
+    {
+      "expected_placements": 1,
+      "id": "sword_00040",
+      "resource": "ymir work/item/weapon/00040.gr2",
+      "source_physical": "item/ymir work/item/weapon/00040.gr2",
+      "source_sha256": "a3ade6d852574d5da4a690ef79cc50a2ca28ae989df702146d8e3951a456e5e0"
+    },
+    {
+      "expected_placements": 1,
+      "id": "sword_00050",
+      "resource": "ymir work/item/weapon/00050.gr2",
+      "source_physical": "item/ymir work/item/weapon/00050.gr2",
+      "source_sha256": "23d213a46bbe0e83e3ae457dbe56c66a3091540b4468429c52489e7dc090a038"
+    },
+    {
+      "expected_placements": 1,
+      "id": "sword_00060",
+      "resource": "ymir work/item/weapon/00060.gr2",
+      "source_physical": "item/ymir work/item/weapon/00060.gr2",
+      "source_sha256": "fff09649751368857ae373151d0f9816ecb9a17e32e222c92a429b3312ec6988"
+    },
+    {
+      "expected_placements": 1,
+      "id": "sword_00070",
+      "resource": "ymir work/item/weapon/00070.gr2",
+      "source_physical": "item/ymir work/item/weapon/00070.gr2",
+      "source_sha256": "d5d16c31f421ee1a6b4845ebf79dc3fbaf176a1445223583c7a255c2d0cf6264"
+    }
+  ],
+  "expected_additional_placements": 6,
+  "schema": "metin2.city_gr2_rigid_batch",
+  "schema_version": 1
+}

@@ -1,0 +1,14 @@
+{
+  "assets": [
+    {
+      "expected_placements": 1,
+      "id": "sword_00010",
+      "resource": "ymir work/item/weapon/00010.gr2",
+      "source_physical": "item/ymir work/item/weapon/00010.gr2",
+      "source_sha256": "b9fcff93fdc987cfbaaa172777feb5215882a19c24eb1e10df10478825538a25"
+    }
+  ],
+  "expected_additional_placements": 1,
+  "schema": "metin2.city_gr2_rigid_batch",
+  "schema_version": 1
+}

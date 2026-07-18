@@ -1,0 +1,50 @@
+{
+  "schema": "metin2.character_gr2_batch",
+  "schema_version": 1,
+  "character_id": "wild_boar",
+  "model": {
+    "id": "wild_boar",
+    "resource": "ymir work/monster/wild_boar/wild_boar.gr2",
+    "source_physical": "Monster/ymir work/monster/wild_boar/wild_boar.gr2",
+    "source_sha256": "8a77726cbdfa347576d89d1cce51c374be3ceb66115d53a11d2387eac7bc3db0"
+  },
+  "animations": [
+    {
+      "id": "general_wait",
+      "resource": "ymir work/monster/wild_boar/00.gr2",
+      "source_physical": "Monster/ymir work/monster/wild_boar/00.gr2",
+      "source_sha256": "24edaa93d7b2acbed21a4c7e19ada6e527cb2ee46ffd41d6d5ad5141983d13fa"
+    },
+    {
+      "id": "general_walk",
+      "resource": "ymir work/monster/wild_boar/02.gr2",
+      "source_physical": "Monster/ymir work/monster/wild_boar/02.gr2",
+      "source_sha256": "685e9cfa0aa1930cadcf9b7f89507930f8aefac32255dc57c14c2d9169851639"
+    },
+    {
+      "id": "general_run",
+      "resource": "ymir work/monster/wild_boar/03.gr2",
+      "source_physical": "Monster/ymir work/monster/wild_boar/03.gr2",
+      "source_sha256": "2bc1191bc21166117674b53a25b93436bb35ada827ddc3151940f165ae6b6bc8"
+    },
+    {
+      "id": "general_attack",
+      "resource": "ymir work/monster/wild_boar/20.gr2",
+      "source_physical": "Monster/ymir work/monster/wild_boar/20.gr2",
+      "source_sha256": "9cb9fcb0fb80c84c771966c95f0e5a45378f8084e3d2a63929a7c78df703c69d"
+    },
+    {
+      "id": "general_damage",
+      "resource": "ymir work/monster/wild_boar/30.gr2",
+      "source_physical": "Monster/ymir work/monster/wild_boar/30.gr2",
+      "source_sha256": "0ff8c61ed493e84fc2a51f41258e87df485f529dc6829b4d3438746005d4da71"
+    },
+    {
+      "id": "general_dead",
+      "resource": "ymir work/monster/wild_boar/31.gr2",
+      "source_physical": "Monster/ymir work/monster/wild_boar/31.gr2",
+      "source_sha256": "6fe1c129d464ab74b9ea6fda9266a7a47a32ac98b9ebe474b24914702bf5c75d"
+    }
+  ],
+  "sample_rate_hz": 30
+}

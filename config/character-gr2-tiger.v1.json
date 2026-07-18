@@ -1,0 +1,50 @@
+{
+  "schema": "metin2.character_gr2_batch",
+  "schema_version": 1,
+  "character_id": "tiger",
+  "model": {
+    "id": "tiger",
+    "resource": "ymir work/monster/tiger/tiger.gr2",
+    "source_physical": "Monster/ymir work/monster/tiger/tiger.gr2",
+    "source_sha256": "a809677cc2d424ec6c057f1635a69c13ed8936c00af47d04d698d0bd1b2cc01b"
+  },
+  "animations": [
+    {
+      "id": "general_wait",
+      "resource": "ymir work/monster/tiger/00.gr2",
+      "source_physical": "Monster/ymir work/monster/tiger/00.gr2",
+      "source_sha256": "5ef5f5d8b05243df79a60f3a56284c8568afc0ae113d968b74d4d2f908f29c8a"
+    },
+    {
+      "id": "general_walk",
+      "resource": "ymir work/monster/tiger/02.gr2",
+      "source_physical": "Monster/ymir work/monster/tiger/02.gr2",
+      "source_sha256": "2746545331be677ecdd2533d6a0e7cfa84a78fad05c2af80ec32b44e8c9d332c"
+    },
+    {
+      "id": "general_run",
+      "resource": "ymir work/monster/tiger/03.gr2",
+      "source_physical": "Monster/ymir work/monster/tiger/03.gr2",
+      "source_sha256": "73d390b26b224de44eeb4c860913e5089122841da9740539a0c3ec29256baf25"
+    },
+    {
+      "id": "general_attack",
+      "resource": "ymir work/monster/tiger/20.gr2",
+      "source_physical": "Monster/ymir work/monster/tiger/20.gr2",
+      "source_sha256": "77af149db4d441a9dca1f31d26269177393315095ebe9be8c1241131540f1b3a"
+    },
+    {
+      "id": "general_damage",
+      "resource": "ymir work/monster/tiger/30.gr2",
+      "source_physical": "Monster/ymir work/monster/tiger/30.gr2",
+      "source_sha256": "8d3135dc5fc30f9712c732fb72a6a2ad6306c1d1fd21f319b48376ae84fd9f03"
+    },
+    {
+      "id": "general_dead",
+      "resource": "ymir work/monster/tiger/31.gr2",
+      "source_physical": "Monster/ymir work/monster/tiger/31.gr2",
+      "source_sha256": "fb7ded8b2bf269b222f4a94b9bf50c03ad23b5e8bda757c222a50c6b58472d4c"
+    }
+  ],
+  "sample_rate_hz": 30
+}

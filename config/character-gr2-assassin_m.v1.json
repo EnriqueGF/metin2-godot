@@ -1,0 +1,74 @@
+{
+  "schema": "metin2.character_gr2_batch",
+  "schema_version": 1,
+  "character_id": "assassin_m",
+  "model": {
+    "id": "assassin_novice",
+    "resource": "ymir work/pc/assassin/assassin_novice.gr2",
+    "source_physical": "PC/ymir work/pc/assassin/assassin_novice.gr2",
+    "source_sha256": "176d88073cc5a6a4fcd4b4f62d9c401a5a63b27d50a816ad0d5fb463d86f1eab"
+  },
+  "animations": [
+    {
+      "id": "intro_wait",
+      "resource": "ymir work/pc/assassin/intro/wait.gr2",
+      "source_physical": "PC/ymir work/pc/assassin/intro/wait.gr2",
+      "source_sha256": "beaa5c734c716863e88b9d29592e2704d747b16c45e9049e93950ec40c52b5c2"
+    },
+    {
+      "id": "intro_selected",
+      "resource": "ymir work/pc/assassin/intro/selected.gr2",
+      "source_physical": "PC/ymir work/pc/assassin/intro/selected.gr2",
+      "source_sha256": "ed7fafd0e23d9ca061015bd29374a1486c3138d708162257f1e57cefcddd48f0"
+    },
+    {
+      "id": "intro_not_selected",
+      "resource": "ymir work/pc/assassin/intro/not_selected.gr2",
+      "source_physical": "PC/ymir work/pc/assassin/intro/not_selected.gr2",
+      "source_sha256": "c83ef1cde1df89c6e22ae98d2e696e8164442de62cb1d8c97132c981be008951"
+    },
+    {
+      "id": "general_wait",
+      "resource": "ymir work/pc/assassin/general/wait.gr2",
+      "source_physical": "PC/ymir work/pc/assassin/general/wait.gr2",
+      "source_sha256": "48d162d2459aae77681eab500edae2d193c7220eaf9a16130abff752d1e8dcc6"
+    },
+    {
+      "id": "general_walk",
+      "resource": "ymir work/pc/assassin/general/walk.gr2",
+      "source_physical": "PC/ymir work/pc/assassin/general/walk.gr2",
+      "source_sha256": "a29f1eccdcf84177067d6ee650b4c3efa8174588d6fd4809b56230118115dcea"
+    },
+    {
+      "id": "general_run",
+      "resource": "ymir work/pc/assassin/general/run.gr2",
+      "source_physical": "PC/ymir work/pc/assassin/general/run.gr2",
+      "source_sha256": "53ad54f4ac045248b10b5623d0ba4fcbbace2aaff44787bf6237582e4e4574a2"
+    },
+    {
+      "id": "general_attack",
+      "resource": "ymir work/pc/assassin/general/attack.gr2",
+      "source_physical": "PC/ymir work/pc/assassin/general/attack.gr2",
+      "source_sha256": "26cd9e030a9655dbb6f8e9ba4fc2ddaa6408f54011b5612a914e11f26e7a7f7f"
+    },
+    {
+      "id": "general_damage",
+      "resource": "ymir work/pc/assassin/general/damage.gr2",
+      "source_physical": "PC/ymir work/pc/assassin/general/damage.gr2",
+      "source_sha256": "4d862308d2d97b23afdbe7fd792756687209f634f00ff22450e02dc0af471d14"
+    },
+    {
+      "id": "general_dead",
+      "resource": "ymir work/pc/assassin/general/dead.gr2",
+      "source_physical": "PC/ymir work/pc/assassin/general/dead.gr2",
+      "source_sha256": "8eedac9eaa70d74b31b7c6eeb653902f5ee5ffe0b1ebc90f11d92de87d31afe5"
+    },
+    {
+      "id": "general_pick_up",
+      "resource": "ymir work/pc/assassin/general/pick_up.gr2",
+      "source_physical": "PC/ymir work/pc/assassin/general/pick_up.gr2",
+      "source_sha256": "2a14df94c69abbcec62415e0dcbdc42b80315719bbaf24d4fe206d42b3196854"
+    }
+  ],
+  "sample_rate_hz": 30
+}

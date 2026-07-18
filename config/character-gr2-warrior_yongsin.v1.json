@@ -1,0 +1,74 @@
+{
+  "schema": "metin2.character_gr2_batch",
+  "schema_version": 1,
+  "character_id": "warrior_yongsin",
+  "model": {
+    "id": "warrior_yongsin",
+    "resource": "ymir work/pc/warrior/warrior_yongsin.gr2",
+    "source_physical": "PC/ymir work/pc/warrior/warrior_yongsin.gr2",
+    "source_sha256": "52857071c756cf167601777d56016086034cf28aed05c4c06213f764e5fa977f"
+  },
+  "animations": [
+    {
+      "id": "intro_wait",
+      "resource": "ymir work/pc/warrior/intro/wait.gr2",
+      "source_physical": "PC/ymir work/pc/warrior/intro/wait.gr2",
+      "source_sha256": "dc4776da3c6ede6edd19f9a588627abfb59dfb55269dc74bf1d11d932cc403fa"
+    },
+    {
+      "id": "intro_selected",
+      "resource": "ymir work/pc/warrior/intro/selected.gr2",
+      "source_physical": "PC/ymir work/pc/warrior/intro/selected.gr2",
+      "source_sha256": "572535c42280df500cdae34ef5b28f3106f420e8c2612262249c53ae9bc116c9"
+    },
+    {
+      "id": "intro_not_selected",
+      "resource": "ymir work/pc/warrior/intro/not_selected.gr2",
+      "source_physical": "PC/ymir work/pc/warrior/intro/not_selected.gr2",
+      "source_sha256": "b779d4d54b7cc37c1b8ddd8cc69a63118b4ed61a0552d6a8122bd97d9c370497"
+    },
+    {
+      "id": "general_wait",
+      "resource": "ymir work/pc/warrior/general/wait.gr2",
+      "source_physical": "PC/ymir work/pc/warrior/general/wait.gr2",
+      "source_sha256": "5000b5a5e0cfbb1f690989037391811ec05f76f5246c263d14e01dae45ec59d1"
+    },
+    {
+      "id": "general_walk",
+      "resource": "ymir work/pc/warrior/general/walk.gr2",
+      "source_physical": "PC/ymir work/pc/warrior/general/walk.gr2",
+      "source_sha256": "cdd225316d740f2381e32b53f471f4eef9885f9a6128e4ea706bfb07196f348d"
+    },
+    {
+      "id": "general_run",
+      "resource": "ymir work/pc/warrior/general/run.gr2",
+      "source_physical": "PC/ymir work/pc/warrior/general/run.gr2",
+      "source_sha256": "ebd5d5d54610ac8ffb7439336edfdb4cdf9e2a89c6a959815352356f6a29e5d1"
+    },
+    {
+      "id": "general_attack",
+      "resource": "ymir work/pc/warrior/general/attack.gr2",
+      "source_physical": "PC/ymir work/pc/warrior/general/attack.gr2",
+      "source_sha256": "388c15e6298812da3d0ab54ad37a4a2573f76cd51f32bf09afbcbb74d4235e80"
+    },
+    {
+      "id": "general_damage",
+      "resource": "ymir work/pc/warrior/general/damage.gr2",
+      "source_physical": "PC/ymir work/pc/warrior/general/damage.gr2",
+      "source_sha256": "9b61021d803ff51040e5adc6e60a9aa45f58f43bbb8bb18bb955628a069f9412"
+    },
+    {
+      "id": "general_dead",
+      "resource": "ymir work/pc/warrior/general/dead.gr2",
+      "source_physical": "PC/ymir work/pc/warrior/general/dead.gr2",
+      "source_sha256": "9c0cbbfb9773734acc2e5aaec037043ace3d301ce2f2281988baf6b6d1bac382"
+    },
+    {
+      "id": "general_pick_up",
+      "resource": "ymir work/pc/warrior/general/pick_up.gr2",
+      "source_physical": "PC/ymir work/pc/warrior/general/pick_up.gr2",
+      "source_sha256": "0db9a22611fbfafd3c696cb659ac8914c071ac8c047c59f8330a439f1f6eab76"
+    }
+  ],
+  "sample_rate_hz": 30
+}

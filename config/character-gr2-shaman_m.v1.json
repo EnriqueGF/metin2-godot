@@ -1,0 +1,74 @@
+{
+  "schema": "metin2.character_gr2_batch",
+  "schema_version": 1,
+  "character_id": "shaman_m",
+  "model": {
+    "id": "shaman_novice",
+    "resource": "ymir work/pc/shaman/shaman_novice.gr2",
+    "source_physical": "PC/ymir work/pc/shaman/shaman_novice.gr2",
+    "source_sha256": "1ecfd2e4e2e5e9c2280b18be0f48d749392f6de0006645668126e4ddd8935fca"
+  },
+  "animations": [
+    {
+      "id": "intro_wait",
+      "resource": "ymir work/pc/shaman/intro/wait.gr2",
+      "source_physical": "PC/ymir work/pc/shaman/intro/wait.gr2",
+      "source_sha256": "589d3650b83a27e36f1310f1e887736fb6a9ccf229b5310b2223092fdabdc791"
+    },
+    {
+      "id": "intro_selected",
+      "resource": "ymir work/pc/shaman/intro/selected.gr2",
+      "source_physical": "PC/ymir work/pc/shaman/intro/selected.gr2",
+      "source_sha256": "4735066702ef26f5e00d972bd39b0958efa23f27e82d3f6c288bc130b0966ca6"
+    },
+    {
+      "id": "intro_not_selected",
+      "resource": "ymir work/pc/shaman/intro/not_selected.gr2",
+      "source_physical": "PC/ymir work/pc/shaman/intro/not_selected.gr2",
+      "source_sha256": "1f2456434623ff276f971c4904ece67a82d7e6a8967ab44e23c05fd5b47002ae"
+    },
+    {
+      "id": "general_wait",
+      "resource": "ymir work/pc/shaman/general/wait.gr2",
+      "source_physical": "PC/ymir work/pc/shaman/general/wait.gr2",
+      "source_sha256": "78a2769d47a28b15e57ca9ccada70de085e18be5cda0d08c95ca3a78ba441486"
+    },
+    {
+      "id": "general_walk",
+      "resource": "ymir work/pc/shaman/general/walk.gr2",
+      "source_physical": "PC/ymir work/pc/shaman/general/walk.gr2",
+      "source_sha256": "4434d0a80e1eb56a0575e823edb94e0d04d8f1f86badea4c25da5abe2c942ea2"
+    },
+    {
+      "id": "general_run",
+      "resource": "ymir work/pc/shaman/general/run.gr2",
+      "source_physical": "PC/ymir work/pc/shaman/general/run.gr2",
+      "source_sha256": "c12fb69ed314e9b542b7d42c4d19c2a4685b56a79c7308de7d4806833a1f51f3"
+    },
+    {
+      "id": "general_attack",
+      "resource": "ymir work/pc/shaman/general/attack.gr2",
+      "source_physical": "PC/ymir work/pc/shaman/general/attack.gr2",
+      "source_sha256": "cc198b6be33dc6d2947f587887ba45c8cadb2b1f521fabeea5f1c8b57a95fb90"
+    },
+    {
+      "id": "general_damage",
+      "resource": "ymir work/pc/shaman/general/damage.gr2",
+      "source_physical": "PC/ymir work/pc/shaman/general/damage.gr2",
+      "source_sha256": "3dde84fc186f935ecaa3c3828483a66b00312611624365abaf6d9289eaa08467"
+    },
+    {
+      "id": "general_dead",
+      "resource": "ymir work/pc/shaman/general/dead.gr2",
+      "source_physical": "PC/ymir work/pc/shaman/general/dead.gr2",
+      "source_sha256": "8ff640868982ea52fcf91868d2ca646c5be7f76bce6535ed2c2a47602113f0ee"
+    },
+    {
+      "id": "general_pick_up",
+      "resource": "ymir work/pc/shaman/general/pick_up.gr2",
+      "source_physical": "PC/ymir work/pc/shaman/general/pick_up.gr2",
+      "source_sha256": "e2aef83cd7ac6fec2e5590be68f5942180c74240b31c7a0b74fa69163bdae198"
+    }
+  ],
+  "sample_rate_hz": 30
+}

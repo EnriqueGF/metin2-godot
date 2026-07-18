@@ -1,0 +1,50 @@
+{
+  "schema": "metin2.character_gr2_batch",
+  "schema_version": 1,
+  "character_id": "bear",
+  "model": {
+    "id": "bear",
+    "resource": "ymir work/monster/bear/bear.gr2",
+    "source_physical": "Monster/ymir work/monster/bear/bear.gr2",
+    "source_sha256": "7a5c0f78c1b8b78575c6399f04331a7e3484356f5ed300c3a6d6f66cabc5b435"
+  },
+  "animations": [
+    {
+      "id": "general_wait",
+      "resource": "ymir work/monster/bear/00.gr2",
+      "source_physical": "Monster/ymir work/monster/bear/00.gr2",
+      "source_sha256": "4e5e767f7805e808dd3eaf4dcdd126e048f59c4607704eee5bf083c2da9aa9ea"
+    },
+    {
+      "id": "general_walk",
+      "resource": "ymir work/monster/bear/02.gr2",
+      "source_physical": "Monster/ymir work/monster/bear/02.gr2",
+      "source_sha256": "f9da1044a592ab7a44f9c005803c0ed9a9419ffa567b6fa269a2d4a71cf7cca8"
+    },
+    {
+      "id": "general_run",
+      "resource": "ymir work/monster/bear/03.gr2",
+      "source_physical": "Monster/ymir work/monster/bear/03.gr2",
+      "source_sha256": "ff7b4cca2096c16a7a085ffba6378689f7b85641298ce2186eab3937bf210ab1"
+    },
+    {
+      "id": "general_attack",
+      "resource": "ymir work/monster/bear/20.gr2",
+      "source_physical": "Monster/ymir work/monster/bear/20.gr2",
+      "source_sha256": "0e55430479613f1b9d41122b0cc0df7289de4d339f267acf4f8809d3b5032bbc"
+    },
+    {
+      "id": "general_damage",
+      "resource": "ymir work/monster/bear/30.gr2",
+      "source_physical": "Monster/ymir work/monster/bear/30.gr2",
+      "source_sha256": "bac0159d7d8c71b1722adf502d3ad5f4251b1ccec01764f7a14a0fb881c38bf9"
+    },
+    {
+      "id": "general_dead",
+      "resource": "ymir work/monster/bear/31.gr2",
+      "source_physical": "Monster/ymir work/monster/bear/31.gr2",
+      "source_sha256": "79000e216287573fad82639e718266d78d4e330f270a88b6920f02983a43e6e0"
+    }
+  ],
+  "sample_rate_hz": 30
+}
