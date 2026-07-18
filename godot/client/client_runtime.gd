@@ -2,9 +2,21 @@ extends Node
 
 const TerrainMapLoader = preload("res://client/terrain/terrain_map_loader.gd")
 const ClientControlsSandbox = preload("res://client/controls/client_controls_sandbox.gd")
+const EnetGameClient = preload("res://client/network/enet_game_client.gd")
+const EnetOnlineTransportAdapter = preload(
+	"res://client/online/transport/enet_online_transport_adapter.gd"
+)
+const OnlineClientRoot = preload("res://client/online/online_client_root.gd")
+
+const DEFAULT_SERVER_HOST := "127.0.0.1"
+const DEFAULT_SERVER_PORT := 13_000
 
 var model_bounds := AABB()
 var has_model_bounds := false
+var online_game_client: RefCounted
+var online_transport: RefCounted
+var online_root: Node
+var _stopped := false
 
 
 func _init() -> void:
@@ -17,13 +29,19 @@ func start() -> int:
 	var terrain_map := _argument_value(arguments, "--terrain-map=")
 	var model_glb := _argument_value(arguments, "--model-glb=")
 	var controls_sandbox := arguments.has("--client-controls-sandbox")
+	var online_client := arguments.has("--online-client")
 	var viewer_mode_count := int(not terrain_map.is_empty()) + int(not model_glb.is_empty())
-	viewer_mode_count += int(controls_sandbox)
+	viewer_mode_count += int(controls_sandbox) + int(online_client)
 	if viewer_mode_count > 1:
 		push_error(
-			"--terrain-map, --model-glb and --client-controls-sandbox are mutually exclusive"
+			(
+				"--terrain-map, --model-glb, --client-controls-sandbox and "
+				+ "--online-client are mutually exclusive"
+			)
 		)
 		return ERR_INVALID_PARAMETER
+	if online_client:
+		return _start_online(arguments)
 	if controls_sandbox:
 		var sandbox := ClientControlsSandbox.new()
 		add_child(sandbox)
@@ -51,11 +69,94 @@ func start() -> int:
 	return OK
 
 
-func _argument_value(arguments: PackedStringArray, prefix: String) -> String:
+func stop() -> int:
+	if _stopped:
+		return OK
+	_stopped = true
+	if online_transport != null and online_transport.has_method("close"):
+		online_transport.call("close")
+	print("METIN2_ONLINE_CLIENT_STOP code=OK" if online_transport != null else "METIN2_CLIENT_STOP code=OK")
+	return OK
+
+
+func _exit_tree() -> void:
+	stop()
+
+
+static func _argument_value(arguments: PackedStringArray, prefix: String) -> String:
 	for argument in arguments:
 		if argument.begins_with(prefix):
 			return argument.trim_prefix(prefix).strip_edges()
 	return ""
+
+
+func _start_online(arguments: PackedStringArray) -> int:
+	var host := _argument_value(arguments, "--server-host=")
+	if host.is_empty():
+		host = DEFAULT_SERVER_HOST
+	var port_result := _port_argument(arguments, "--server-port=", DEFAULT_SERVER_PORT)
+	if not port_result.ok:
+		push_error("Invalid --server-port; expected an integer from 1 to 65535")
+		return ERR_INVALID_PARAMETER
+	var content_root := _argument_value(arguments, "--content-root=")
+	if content_root.is_empty():
+		content_root = ProjectSettings.globalize_path("res://../generated/maps").simplify_path()
+
+	online_game_client = EnetGameClient.new()
+	online_transport = EnetOnlineTransportAdapter.new(online_game_client)
+	var connection_error: int = online_transport.connect_to_server(host, int(port_result.value))
+	if connection_error != OK:
+		push_error(
+			"Cannot start Alpha client connection to %s:%d: %d"
+			% [host, int(port_result.value), connection_error]
+		)
+		online_transport = null
+		online_game_client = null
+		return connection_error
+
+	online_root = OnlineClientRoot.new()
+	online_root.name = "OnlineClientRoot"
+	online_root.configure(online_transport, content_root, true, true, true)
+	add_child(online_root)
+	_add_online_environment()
+	_stopped = false
+	print(
+		"METIN2_ONLINE_CLIENT_READY host=%s port=%d content=%s transport_pump=online_root"
+		% [host, int(port_result.value), content_root]
+	)
+	return OK
+
+
+func _add_online_environment() -> void:
+	# Camera and controls are attached by OnlineClientRoot after character select.
+	var sunlight := DirectionalLight3D.new()
+	sunlight.rotation_degrees = Vector3(-52.0, -28.0, 0.0)
+	sunlight.light_energy = 1.25
+	sunlight.shadow_enabled = true
+	add_child(sunlight)
+	var world_environment := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color(0.10, 0.16, 0.24)
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.62, 0.72, 0.86)
+	environment.ambient_light_energy = 0.65
+	world_environment.environment = environment
+	add_child(world_environment)
+
+
+static func _port_argument(
+	arguments: PackedStringArray,
+	prefix: String,
+	default_value: int,
+) -> Dictionary:
+	var raw := _argument_value(arguments, prefix)
+	if raw.is_empty():
+		return {"ok": true, "value": default_value}
+	if not raw.is_valid_int():
+		return {"ok": false, "value": 0}
+	var value := raw.to_int()
+	return {"ok": value >= 1 and value <= 65_535, "value": value}
 
 
 func _load_model_glb(model_path: String) -> int:
