@@ -8,6 +8,7 @@ const SessionProtocolV1 = preload("res://shared/protocol/session_protocol_v1.gd"
 const LegacyUiAssetCatalog = preload(
 	"res://client/online/ui/legacy_ui_asset_catalog.gd"
 )
+const WarriorActor = preload("res://client/online/presentation/warrior_actor.gd")
 
 enum CharacterScreenMode {
 	UNSET,
@@ -69,6 +70,7 @@ var _buy_potion_button: Button
 var _travel_label: Label
 var _travel_button: Button
 var _error_label: Label
+var _intro_warrior: Node3D
 var _minimap_radar: Control
 var _minimap_open_button: TextureButton
 var _minimap_widgets: Array[Control] = []
@@ -320,6 +322,7 @@ func _build_character_intro(parent: Control) -> void:
 	_character_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	parent.add_child(_character_panel)
 	_add_intro_background(_character_panel, "select_background")
+	_build_character_stage(_character_panel)
 
 	var board := Control.new()
 	board.name = "CharacterBoard"
@@ -1165,12 +1168,60 @@ func _set_character_create_feedback(message: String, is_error: bool) -> void:
 	_create_feedback_is_error = is_error
 
 
+func _build_character_stage(parent: Control) -> void:
+	# Escenario 3D del Guerrero canónico en el centro de select/create, como
+	# en el cliente real. El fallo de carga del GLB es visible dentro del
+	# propio actor; nunca un fondo vacío silencioso.
+	var container := SubViewportContainer.new()
+	container.name = "WarriorStage"
+	container.stretch = true
+	container.position = Vector2(410.0, 40.0)
+	container.size = Vector2(460.0, 640.0)
+	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(container)
+	var viewport := SubViewport.new()
+	viewport.transparent_bg = true
+	viewport.own_world_3d = true
+	viewport.size = Vector2i(460, 640)
+	container.add_child(viewport)
+
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-42.0, -26.0, 0.0)
+	light.light_energy = 1.35
+	viewport.add_child(light)
+	var world_environment := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.74, 0.76, 0.84)
+	environment.ambient_light_energy = 0.85
+	world_environment.environment = environment
+	viewport.add_child(world_environment)
+
+	_intro_warrior = WarriorActor.new()
+	_intro_warrior.name = "IntroWarrior"
+	_intro_warrior.rotation_degrees = Vector3(0.0, 17.0, 0.0)
+	viewport.add_child(_intro_warrior)
+	if _intro_warrior.has_method("play_motion"):
+		_intro_warrior.call("play_motion", "intro_wait")
+
+	var camera := Camera3D.new()
+	camera.position = Vector3(0.0, 1.16, 3.1)
+	camera.fov = 36.0
+	viewport.add_child(camera)
+	camera.look_at(Vector3(0.0, 0.98, 0.0), Vector3.UP)
+	camera.current = true
+
+
 func _update_character_mode_visibility() -> void:
 	if _character_select_controls == null or _character_create_controls == null:
 		return
 	var selecting := _character_screen_mode == CharacterScreenMode.SELECT
 	_character_select_controls.visible = selecting
 	_character_create_controls.visible = not selecting
+	if _intro_warrior != null and _intro_warrior.has_method("play_motion"):
+		_intro_warrior.call(
+			"play_motion", "intro_selected" if selecting else "intro_wait"
+		)
 	_character_class_label.visible = true
 	_character_class_label.texture = _texture("warrior_label")
 	for node_name: String in ["PreviousCharacterButton", "NextCharacterButton"]:

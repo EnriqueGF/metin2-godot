@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const MovementIntent = preload("res://client/controls/movement_intent.gd")
+const WarriorActor = preload("res://client/online/presentation/warrior_actor.gd")
 
 ## Predicción visual local del avatar. El servidor podrá corregirla con
 ## apply_authoritative_snapshot(); global_position nunca se publica como verdad.
@@ -25,6 +26,7 @@ var _direction := Vector3.ZERO
 var _preview_target := Vector3.ZERO
 var _correction_remaining := Vector3.ZERO
 var _selection_ring: MeshInstance3D
+var _actor: Node3D
 
 
 func _ready() -> void:
@@ -106,6 +108,19 @@ func _physics_process(delta: float) -> void:
 			_move_to_preview_target(safe_delta)
 		_:
 			velocity = Vector3.ZERO
+	_update_motion_animation()
+
+
+func _update_motion_animation() -> void:
+	if _actor == null or not _actor.has_method("play_motion"):
+		return
+	var planar_speed := Vector3(velocity.x, 0.0, velocity.z).length()
+	if planar_speed > 4.0:
+		_actor.call("play_motion", "general_run")
+	elif planar_speed > 0.1:
+		_actor.call("play_motion", "general_walk")
+	else:
+		_actor.call("play_motion", "general_wait")
 
 
 func _apply_reconciliation(delta: float) -> void:
@@ -158,28 +173,9 @@ func _build_explicit_placeholder() -> void:
 	collision.position = Vector3.UP * 0.875
 	add_child(collision)
 
-	var body_mesh := MeshInstance3D.new()
-	var capsule_mesh := CapsuleMesh.new()
-	capsule_mesh.radius = 0.42
-	capsule_mesh.height = 1.75
-	var body_material := StandardMaterial3D.new()
-	body_material.albedo_color = Color(0.12, 0.82, 0.92)
-	body_material.emission_enabled = true
-	body_material.emission = Color(0.02, 0.20, 0.24)
-	capsule_mesh.material = body_material
-	body_mesh.mesh = capsule_mesh
-	body_mesh.position = Vector3.UP * 0.875
-	add_child(body_mesh)
-
-	var facing_mesh := MeshInstance3D.new()
-	var facing_box := BoxMesh.new()
-	facing_box.size = Vector3(0.18, 0.18, 0.48)
-	var facing_material := StandardMaterial3D.new()
-	facing_material.albedo_color = Color(1.0, 0.24, 0.62)
-	facing_box.material = facing_material
-	facing_mesh.mesh = facing_box
-	facing_mesh.position = Vector3(0.0, 1.05, -0.42)
-	add_child(facing_mesh)
+	_actor = WarriorActor.new()
+	_actor.name = "WarriorActor"
+	add_child(_actor)
 
 	_selection_ring = MeshInstance3D.new()
 	var ring_mesh := TorusMesh.new()
@@ -194,12 +190,3 @@ func _build_explicit_placeholder() -> void:
 	_selection_ring.position = Vector3.UP * 0.05
 	_selection_ring.visible = false
 	add_child(_selection_ring)
-
-	var label := Label3D.new()
-	label.text = "AVATAR PROVISIONAL\n(predicción cliente)"
-	label.font_size = 28
-	label.outline_size = 6
-	label.modulate = Color(0.86, 0.98, 1.0)
-	label.position = Vector3.UP * 2.2
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	add_child(label)

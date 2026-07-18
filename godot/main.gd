@@ -41,6 +41,9 @@ func _verify_boot(user_args: PackedStringArray) -> void:
 
 	var capture_path := _argument_value(user_args, "--capture=")
 	if not capture_path.is_empty():
+		var delay_raw := _argument_value(user_args, "--capture-delay=")
+		if delay_raw.is_valid_float() and delay_raw.to_float() > 0.0:
+			await get_tree().create_timer(delay_raw.to_float()).timeout
 		await RenderingServer.frame_post_draw
 		var absolute_capture_path := capture_path
 		if not capture_path.is_absolute_path():

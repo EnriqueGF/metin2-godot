@@ -1,5 +1,6 @@
 class_name RemoteAvatarPresenter
 extends Node3D
+const WarriorActor = preload("res://client/online/presentation/warrior_actor.gd")
 
 var entity_id := 0
 var character_id := 0
@@ -8,6 +9,7 @@ var interpolation_rate := 12.0
 var _target_position := Vector3.ZERO
 var _target_yaw := 0.0
 var _has_target := false
+var _actor: Node3D
 
 
 func _ready() -> void:
@@ -45,28 +47,34 @@ func _process(delta: float) -> void:
 	if not _has_target:
 		return
 	var weight := 1.0 - exp(-interpolation_rate * clampf(delta, 0.0, 0.1))
+	var previous_position := global_position
 	global_position = global_position.lerp(_target_position, weight)
 	rotation.y = lerp_angle(rotation.y, _target_yaw, weight)
+	if _actor != null and _actor.has_method("play_motion") and delta > 0.0:
+		var planar_speed := (
+			Vector3(
+				global_position.x - previous_position.x,
+				0.0,
+				global_position.z - previous_position.z,
+			).length()
+			/ delta
+		)
+		if planar_speed > 4.0:
+			_actor.call("play_motion", "general_run")
+		elif planar_speed > 0.15:
+			_actor.call("play_motion", "general_walk")
+		else:
+			_actor.call("play_motion", "general_wait")
 
 
 func _build_explicit_placeholder() -> void:
-	var body := MeshInstance3D.new()
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.42
-	capsule.height = 1.75
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.92, 0.31, 0.50)
-	material.emission_enabled = true
-	material.emission = Color(0.18, 0.02, 0.05)
-	capsule.material = material
-	body.mesh = capsule
-	body.position = Vector3.UP * 0.875
-	body.set_meta("migration_placeholder", true)
-	add_child(body)
+	_actor = WarriorActor.new()
+	_actor.name = "WarriorActor"
+	add_child(_actor)
 
 	var label := Label3D.new()
-	label.text = "JUGADOR REMOTO\nPLACEHOLDER"
-	label.font_size = 26
+	label.text = "Guerrero"
+	label.font_size = 22
 	label.outline_size = 5
 	label.position = Vector3.UP * 2.15
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED

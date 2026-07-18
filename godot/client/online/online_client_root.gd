@@ -36,6 +36,9 @@ var city_loader: Node3D
 var avatar_registry: Node3D
 var entity_registry: Node3D
 var hud: CanvasLayer
+var _auto_flow_name := ""
+var _auto_flow_step := ""
+var _auto_flow_attempts := 0
 var _camera_rig: Node3D
 var _selection: Node
 var _local_input: Node
@@ -53,6 +56,9 @@ func configure(
 	auto_load_city_content = load_city_content
 	build_terrain_mesh = create_terrain_mesh
 	build_object_visuals = create_object_visuals
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--auto-flow="):
+			_auto_flow_name = argument.trim_prefix("--auto-flow=").strip_edges()
 	set_transport(new_transport)
 
 
@@ -61,6 +67,21 @@ func _ready() -> void:
 	if transport != null:
 		_connect_transport()
 	set_process(true)
+	if not _auto_flow_name.is_empty():
+		_schedule_auto_flow_retry()
+
+
+func _schedule_auto_flow_retry() -> void:
+	if _auto_flow_attempts >= 10 or _auto_flow_step == "world":
+		return
+	_auto_flow_attempts += 1
+	get_tree().create_timer(1.0).timeout.connect(
+		func() -> void:
+			if state.phase == OnlineClientState.Phase.LOGIN:
+				_auto_flow_step = ""
+			_advance_auto_flow()
+			_schedule_auto_flow_retry()
+	)
 
 
 func _process(_delta: float) -> void:
@@ -307,6 +328,40 @@ func _on_transport_disconnected(reason: String) -> void:
 
 func _on_state_changed(_reason: String) -> void:
 	hud.call("render", state)
+	_advance_auto_flow()
+
+
+func _advance_auto_flow() -> void:
+	# Flujo opcional de pruebas manuales/capturas: --auto-flow=Nombre hace
+	# login con las credenciales precargadas, crea el Guerrero si no existe y
+	# entra al mundo. Sin el flag no cambia nada.
+	if _auto_flow_name.is_empty():
+		return
+	match state.phase:
+		OnlineClientState.Phase.LOGIN:
+			if _auto_flow_step == "":
+				_auto_flow_step = "login"
+				request_login(
+					str(hud.get("_username").text)
+					if hud.get("_username") != null
+					else "alpha_test",
+					str(hud.get("_password").text)
+					if hud.get("_password") != null
+					else "alpha-pass-01",
+				)
+		OnlineClientState.Phase.CHARACTER_LIST:
+			if _auto_flow_step == "login" or _auto_flow_step == "create":
+				if state.characters.is_empty():
+					if _auto_flow_step != "create":
+						_auto_flow_step = "create"
+						request_create_warrior(_auto_flow_name, 2)
+				else:
+					_auto_flow_step = "select"
+					request_select_character(
+						int(state.characters[0].character_id)
+					)
+		OnlineClientState.Phase.WORLD:
+			_auto_flow_step = "world"
 
 
 func _on_avatar_map_changed(_previous_map_id: int, map_id: int) -> void:
