@@ -24,6 +24,8 @@ var _base_color := Color.WHITE
 var _selected := false
 var _actor: Node3D
 var _actor_character := ""
+var _target_position := Vector3.ZERO
+var _has_smooth_target := false
 
 
 func configure(new_record: Dictionary) -> bool:
@@ -72,10 +74,38 @@ func apply_authoritative_record(new_record: Dictionary, position: Vector3) -> bo
 	):
 		return false
 	record = new_record.duplicate(true)
-	global_position = position
+	if _actor != null and _has_smooth_target:
+		_target_position = position
+	else:
+		global_position = position
+		_target_position = position
+		_has_smooth_target = _actor != null
 	set_meta("vnum", int(record.get("vnum", 0)))
 	_update_label_and_color()
 	return true
+
+
+func _process(delta: float) -> void:
+	if not _has_smooth_target or _actor == null:
+		return
+	var weight := 1.0 - exp(-10.0 * clampf(delta, 0.0, 0.1))
+	var previous := global_position
+	global_position = global_position.lerp(_target_position, weight)
+	var alive := entity_kind != "mob" or bool(record.get("alive", false))
+	if not alive:
+		return
+	var planar := Vector3(
+		global_position.x - previous.x, 0.0, global_position.z - previous.z
+	)
+	if delta > 0.0 and planar.length() / delta > 0.2:
+		look_at(global_position + planar, Vector3.UP)
+		if _actor.has_method("play_motion"):
+			_actor.call(
+				"play_motion",
+				"general_run" if planar.length() / delta > 3.5 else "general_walk",
+			)
+	elif _actor.has_method("play_motion"):
+		_actor.call("play_motion", "general_wait")
 
 
 func set_client_selected(value: bool) -> void:

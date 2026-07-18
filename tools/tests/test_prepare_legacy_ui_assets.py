@@ -371,12 +371,17 @@ class AssetPreparationTests(unittest.TestCase):
             for state in ("01", "02", "03")
         )
         required.update(
+            f"vkey_{key}_{state}"
+            for key in ("at", "backspace", "enter", "shift", "space", "normal")
+            for state in ("01", "02", "03")
+        )
+        required.update(
             f"minimap_{group}_{state}"
             for group in ("scale_up", "scale_down", "close", "atlas")
             for state in ("default", "over", "down")
         )
         self.assertEqual(ids, required)
-        self.assertEqual(len(assets.CANONICAL_ASSETS), 80)
+        self.assertEqual(len(assets.CANONICAL_ASSETS), 98)
 
 
 class SourceLayoutTests(unittest.TestCase):

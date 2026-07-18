@@ -88,8 +88,8 @@ with open(path, encoding="utf-8") as source:
 if data.get("schema") != "metin2.city_gr2_rigid_batch" or data.get("schema_version") != 1:
     raise SystemExit("unsupported batch manifest schema")
 assets = data.get("assets")
-if not isinstance(assets, list) or not (1 <= len(assets) <= 96):
-    raise SystemExit("batch manifest must contain between 1 and 96 assets")
+if not isinstance(assets, list) or not (1 <= len(assets) <= 192):
+    raise SystemExit("batch manifest must contain between 1 and 192 assets")
 if sum(int(asset.get("expected_placements", -1)) for asset in assets) != int(data.get("expected_additional_placements", -2)):
     raise SystemExit("batch placement summary mismatch")
 seen = set()

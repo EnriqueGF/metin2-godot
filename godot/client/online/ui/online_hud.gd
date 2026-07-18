@@ -71,6 +71,13 @@ var _travel_label: Label
 var _travel_button: Button
 var _error_label: Label
 var _intro_warrior: Node3D
+var _vkey_focus_target: LineEdit
+var _vkey_char_buttons: Array[TextureButton] = []
+var _vkey_char_labels: Array[Label] = []
+var _vkey_lowers := ""
+var _vkey_uppers := ""
+var _vkey_symbols := ""
+var _vkey_mode := "lower"
 var _minimap_radar: Control
 var _minimap_open_button: TextureButton
 var _minimap_widgets: Array[Control] = []
@@ -258,6 +265,11 @@ func _build_login_intro(parent: Control) -> void:
 	login_button.offset_bottom = -324.0
 	login_button.pressed.connect(_on_login_pressed)
 	_login_panel.add_child(login_button)
+
+	_vkey_focus_target = _username
+	_username.focus_entered.connect(func() -> void: _vkey_focus_target = _username)
+	_password.focus_entered.connect(func() -> void: _vkey_focus_target = _password)
+	_build_virtual_keyboard()
 
 	var exit_button := _legacy_button("large", "Salir")
 	exit_button.name = "LoginExitButton"
@@ -554,6 +566,141 @@ func _legacy_button(size_name: String, text: String) -> Button:
 	button.add_theme_stylebox_override("disabled", normal_style)
 	button.add_theme_color_override("font_disabled_color", Color(0.52, 0.52, 0.52))
 	return button
+
+
+func _build_virtual_keyboard() -> void:
+	# Teclado virtual canónico del locale español (loginwindow.py + intrologin
+	# .py): 46 teclas de carácter barajadas por sesión, shift y modo símbolos.
+	var layout_path := ProjectSettings.globalize_path(
+		"res://../config/virtual-keyboard-layout.v1.json"
+	).simplify_path()
+	var layout_file := FileAccess.open(layout_path, FileAccess.READ)
+	if layout_file == null:
+		push_error("Layout del teclado virtual ausente: %s" % layout_path)
+		return
+	var parsed: Variant = JSON.parse_string(layout_file.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		push_error("Layout del teclado virtual inválido")
+		return
+	var keys: Array = parsed.get("keys", [])
+	if keys.is_empty():
+		return
+
+	# Cadenas canónicas de localeInfo (1252 es); el barajado replica el
+	# anti-keylogger del cliente original.
+	var canonical_uppers := "{1234567890}?QWERTYUIOP|+ASDFGHJKL:~\"ZXCVBNM<>"
+	var canonical_lowers := "[1234567890]/qwertyuiop\\=asdfghjkl;`'zxcvbnm.,"
+	var symbols := "!@#$%^&*()_+|{}:\"<>?~"
+	var numbers := "1234567890-=\\[];',./`"
+	var order := range(canonical_uppers.length())
+	order.shuffle()
+	_vkey_uppers = ""
+	_vkey_lowers = ""
+	for index: int in order:
+		_vkey_uppers += canonical_uppers[index]
+		_vkey_lowers += canonical_lowers[index]
+	_vkey_symbols = symbols + numbers
+
+	var keyboard := Panel.new()
+	keyboard.name = "VirtualKeyboard"
+	keyboard.anchor_left = 0.5
+	keyboard.anchor_right = 0.5
+	keyboard.anchor_top = 1.0
+	keyboard.anchor_bottom = 1.0
+	keyboard.offset_left = -282.0
+	keyboard.offset_right = 282.0
+	keyboard.offset_top = -300.0
+	keyboard.offset_bottom = -46.0
+	keyboard.add_theme_stylebox_override("panel", _thinboard_style())
+	_login_panel.add_child(keyboard)
+
+	_vkey_char_buttons.clear()
+	_vkey_char_labels.clear()
+	var character_index := 0
+	for key_variant: Variant in keys:
+		var key: Dictionary = key_variant
+		var image := str(key.get("image", "key_normal")).trim_prefix("key_")
+		var button := TextureButton.new()
+		button.name = str(key.get("name", "key"))
+		button.position = Vector2(float(key.get("x", 0)), float(key.get("y", 0)))
+		button.texture_normal = _texture("vkey_%s_01" % image)
+		button.texture_hover = _texture("vkey_%s_02" % image)
+		button.texture_pressed = _texture("vkey_%s_03" % image)
+		keyboard.add_child(button)
+		match str(key.get("name", "")):
+			"key_space":
+				button.pressed.connect(_vkey_insert.bind(" "))
+			"key_backspace":
+				button.pressed.connect(_on_vkey_backspace)
+			"key_enter":
+				button.pressed.connect(_on_login_pressed)
+			"key_shift":
+				button.toggle_mode = true
+				button.toggled.connect(
+					func(active: bool) -> void:
+						_vkey_mode = "upper" if active else "lower"
+						_refresh_vkey_labels()
+				)
+			"key_at":
+				button.toggle_mode = true
+				button.toggled.connect(
+					func(active: bool) -> void:
+						_vkey_mode = "symbol" if active else "lower"
+						_refresh_vkey_labels()
+				)
+			_:
+				var slot := character_index
+				character_index += 1
+				var label := Label.new()
+				label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+				label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				label.add_theme_font_size_override("font_size", 11)
+				label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				button.add_child(label)
+				button.pressed.connect(_on_vkey_character.bind(slot))
+				_vkey_char_buttons.append(button)
+				_vkey_char_labels.append(label)
+	_refresh_vkey_labels()
+
+
+func _vkey_active_map() -> String:
+	match _vkey_mode:
+		"upper":
+			return _vkey_uppers
+		"symbol":
+			return _vkey_symbols
+		_:
+			return _vkey_lowers
+
+
+func _refresh_vkey_labels() -> void:
+	var map := _vkey_active_map()
+	for slot in range(_vkey_char_labels.size()):
+		_vkey_char_labels[slot].text = map[slot] if slot < map.length() else ""
+		_vkey_char_buttons[slot].disabled = slot >= map.length()
+
+
+func _on_vkey_character(slot: int) -> void:
+	var map := _vkey_active_map()
+	if slot < map.length():
+		_vkey_insert(map[slot])
+
+
+func _vkey_insert(character: String) -> void:
+	var target := _vkey_focus_target if _vkey_focus_target != null else _username
+	if target == null or target.text.length() >= target.max_length:
+		return
+	target.text += character
+	target.caret_column = target.text.length()
+
+
+func _on_vkey_backspace() -> void:
+	var target := _vkey_focus_target if _vkey_focus_target != null else _username
+	if target == null or target.text.is_empty():
+		return
+	target.text = target.text.substr(0, target.text.length() - 1)
+	target.caret_column = target.text.length()
 
 
 func _thinboard_style() -> StyleBoxFlat:

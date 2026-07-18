@@ -222,6 +222,15 @@ CANONICAL_ASSETS: tuple[CatalogSpec, ...] = (
         )
         for state in ("default", "over", "down")
     ),
+    *tuple(
+        DirectAssetSpec(
+            f"vkey_{key_id}_{state_id}",
+            f"locale_es/locale/es/ui/vkey/key_{key_id}{suffix}.tga",
+            f"intro/vkey/{key_id}_{state_id}.png",
+        )
+        for key_id in ("at", "backspace", "enter", "shift", "space", "normal")
+        for state_id, suffix in (("01", ""), ("02", "_over"), ("03", "_dn"))
+    ),
 )
 
 

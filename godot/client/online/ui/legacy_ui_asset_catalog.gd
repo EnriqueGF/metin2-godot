@@ -131,6 +131,9 @@ static func _required_asset_ids() -> Array[String]:
 	for group: String in MINIMAP_BUTTON_GROUPS:
 		for state: String in ["default", "over", "down"]:
 			required.append("minimap_%s_%s" % [group, state])
+	for key: String in ["at", "backspace", "enter", "shift", "space", "normal"]:
+		for state: String in ["01", "02", "03"]:
+			required.append("vkey_%s_%s" % [key, state])
 	return required
 
 

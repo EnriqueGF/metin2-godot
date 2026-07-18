@@ -1,0 +1,370 @@
+{
+ "board": {
+  "height": 254,
+  "width": 564,
+  "x_formula": "(screen_w-564)/2",
+  "y_formula": "screen_h-300"
+ },
+ "keys": [
+  {
+   "image": "key_at",
+   "name": "key_at",
+   "type": "toggle_button",
+   "x": 40,
+   "y": 186
+  },
+  {
+   "image": "key_backspace",
+   "name": "key_backspace",
+   "type": "button",
+   "x": 498,
+   "y": 186
+  },
+  {
+   "image": "key_enter",
+   "name": "key_enter",
+   "type": "button",
+   "x": 439,
+   "y": 186
+  },
+  {
+   "image": "key_shift",
+   "name": "key_shift",
+   "type": "toggle_button",
+   "x": 86,
+   "y": 186
+  },
+  {
+   "image": "key_space",
+   "name": "key_space",
+   "type": "button",
+   "x": 145,
+   "y": 186
+  },
+  {
+   "image": "key_normal",
+   "name": "key_1",
+   "type": "button",
+   "x": 40,
+   "y": 24
+  },
+  {
+   "image": "key_normal",
+   "name": "key_2",
+   "type": "button",
+   "x": 80,
+   "y": 24
+  },
+  {
+   "image": "key_normal",
+   "name": "key_3",
+   "type": "button",
+   "x": 120,
+   "y": 24
+  },
+  {
+   "image": "key_normal",
+   "name": "key_4",
+   "type": "button",
+   "x": 160,
+   "y": 24
+  },
+  {
+   "image": "key_normal",
+   "name": "key_5",
+   "type": "button",
+   "x": 200,
+   "y": 24
+  },
+  {
+   "image": "key_normal",
+   "name": "key_6",
+   "type": "button",
+   "x": 240,
+   "y": 24
+  },
+  {
+   "image": "key_normal",
+   "name": "key_7",
+   "type": "button",
+   "x": 280,
+   "y": 24
+  },
+  {
+   "image": "key_normal",
+   "name": "key_8",
+   "type": "button",
+   "x": 320,
+   "y": 24
+  },
+  {
+   "image": "key_normal",
+   "name": "key_9",
+   "type": "button",
+   "x": 360,
+   "y": 24
+  },
+  {
+   "image": "key_normal",
+   "name": "key_10",
+   "type": "button",
+   "x": 400,
+   "y": 24
+  },
+  {
+   "image": "key_normal",
+   "name": "key_11",
+   "type": "button",
+   "x": 440,
+   "y": 24
+  },
+  {
+   "image": "key_normal",
+   "name": "key_12",
+   "type": "button",
+   "x": 480,
+   "y": 24
+  },
+  {
+   "image": "key_normal",
+   "name": "key_13",
+   "type": "button",
+   "x": 40,
+   "y": 63
+  },
+  {
+   "image": "key_normal",
+   "name": "key_14",
+   "type": "button",
+   "x": 80,
+   "y": 63
+  },
+  {
+   "image": "key_normal",
+   "name": "key_15",
+   "type": "button",
+   "x": 120,
+   "y": 63
+  },
+  {
+   "image": "key_normal",
+   "name": "key_16",
+   "type": "button",
+   "x": 160,
+   "y": 63
+  },
+  {
+   "image": "key_normal",
+   "name": "key_17",
+   "type": "button",
+   "x": 200,
+   "y": 63
+  },
+  {
+   "image": "key_normal",
+   "name": "key_18",
+   "type": "button",
+   "x": 240,
+   "y": 63
+  },
+  {
+   "image": "key_normal",
+   "name": "key_19",
+   "type": "button",
+   "x": 280,
+   "y": 63
+  },
+  {
+   "image": "key_normal",
+   "name": "key_20",
+   "type": "button",
+   "x": 320,
+   "y": 63
+  },
+  {
+   "image": "key_normal",
+   "name": "key_21",
+   "type": "button",
+   "x": 360,
+   "y": 63
+  },
+  {
+   "image": "key_normal",
+   "name": "key_22",
+   "type": "button",
+   "x": 400,
+   "y": 63
+  },
+  {
+   "image": "key_normal",
+   "name": "key_23",
+   "type": "button",
+   "x": 440,
+   "y": 63
+  },
+  {
+   "image": "key_normal",
+   "name": "key_24",
+   "type": "button",
+   "x": 480,
+   "y": 63
+  },
+  {
+   "image": "key_normal",
+   "name": "key_25",
+   "type": "button",
+   "x": 60,
+   "y": 104
+  },
+  {
+   "image": "key_normal",
+   "name": "key_26",
+   "type": "button",
+   "x": 100,
+   "y": 104
+  },
+  {
+   "image": "key_normal",
+   "name": "key_27",
+   "type": "button",
+   "x": 140,
+   "y": 104
+  },
+  {
+   "image": "key_normal",
+   "name": "key_28",
+   "type": "button",
+   "x": 180,
+   "y": 104
+  },
+  {
+   "image": "key_normal",
+   "name": "key_29",
+   "type": "button",
+   "x": 220,
+   "y": 104
+  },
+  {
+   "image": "key_normal",
+   "name": "key_30",
+   "type": "button",
+   "x": 260,
+   "y": 104
+  },
+  {
+   "image": "key_normal",
+   "name": "key_31",
+   "type": "button",
+   "x": 300,
+   "y": 104
+  },
+  {
+   "image": "key_normal",
+   "name": "key_32",
+   "type": "button",
+   "x": 340,
+   "y": 104
+  },
+  {
+   "image": "key_normal",
+   "name": "key_33",
+   "type": "button",
+   "x": 380,
+   "y": 104
+  },
+  {
+   "image": "key_normal",
+   "name": "key_34",
+   "type": "button",
+   "x": 420,
+   "y": 104
+  },
+  {
+   "image": "key_normal",
+   "name": "key_35",
+   "type": "button",
+   "x": 460,
+   "y": 104
+  },
+  {
+   "image": "key_normal",
+   "name": "key_36",
+   "type": "button",
+   "x": 60,
+   "y": 144
+  },
+  {
+   "image": "key_normal",
+   "name": "key_37",
+   "type": "button",
+   "x": 100,
+   "y": 144
+  },
+  {
+   "image": "key_normal",
+   "name": "key_38",
+   "type": "button",
+   "x": 140,
+   "y": 144
+  },
+  {
+   "image": "key_normal",
+   "name": "key_39",
+   "type": "button",
+   "x": 180,
+   "y": 144
+  },
+  {
+   "image": "key_normal",
+   "name": "key_40",
+   "type": "button",
+   "x": 220,
+   "y": 144
+  },
+  {
+   "image": "key_normal",
+   "name": "key_41",
+   "type": "button",
+   "x": 260,
+   "y": 144
+  },
+  {
+   "image": "key_normal",
+   "name": "key_42",
+   "type": "button",
+   "x": 300,
+   "y": 144
+  },
+  {
+   "image": "key_normal",
+   "name": "key_43",
+   "type": "button",
+   "x": 340,
+   "y": 144
+  },
+  {
+   "image": "key_normal",
+   "name": "key_44",
+   "type": "button",
+   "x": 380,
+   "y": 144
+  },
+  {
+   "image": "key_normal",
+   "name": "key_45",
+   "type": "button",
+   "x": 420,
+   "y": 144
+  },
+  {
+   "image": "key_normal",
+   "name": "key_46",
+   "type": "button",
+   "x": 460,
+   "y": 144
+  }
+ ],
+ "schema": "metin2.virtual_keyboard_layout",
+ "schema_version": 1,
+ "source": "locale_es/locale/es/ui/loginwindow.py"
+}
