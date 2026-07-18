@@ -1,0 +1,12 @@
+.godot/
+build/
+dist/
+reports/*.json
+reports/*.log
+config/source-layout.local.json
+__pycache__/
+*.pyc
+
+# Los assets originales y sus conversiones son entradas locales, no se versionan.
+source-assets/
+generated/

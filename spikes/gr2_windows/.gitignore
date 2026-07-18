@@ -1,0 +1,10 @@
+*.dll
+*.exe
+*.gr2
+*.json
+*.lib
+*.log
+*.obj
+*.qcow2
+*.stderr.txt
+*.stdout.txt

@@ -1,0 +1,13 @@
+{
+  "client_root": "/var/mnt/games/Metin2/source/client-0.4.1",
+  "server_root": "/var/mnt/games/Metin2/source/server-0.4.1",
+  "expected": {
+    "client_commit": "bb19e9abda71c4545d35a3f9bf8cfedf3ce3c7b7",
+    "server_commit": "7ee9c84bd348b94326aeaa7d6bbb2c8c6ca34318",
+    "client_tracked_files": 56037
+  },
+  "asset_aliases": {
+    "ymir work/zone/공용/hay_01.gr2": "ymir work/zone/b/obj/hay_01.gr2",
+    "ymir work/zone/공용/hay_02.gr2": "ymir work/zone/b/obj/hay_02.gr2"
+  }
+}
