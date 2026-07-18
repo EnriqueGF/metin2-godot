@@ -4,6 +4,7 @@ const MovementProtocolV1 = preload("res://shared/protocol/protocol_v1.gd")
 const SessionProtocolV1 = preload("res://shared/protocol/session_protocol_v1.gd")
 const GameplayProtocolV1 = preload("res://shared/gameplay/gameplay_protocol_v1.gd")
 const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
+const CityMapRules = preload("res://shared/domain/city_map_rules.gd")
 const JsonFileAccountRepository = preload(
 	"res://server/persistence/json_file_account_repository.gd"
 )
@@ -244,7 +245,19 @@ func _compose_fresh_server(preferred_port: int = 0) -> bool:
 	if content_result.ok:
 		_check_equal(int(content_result.value.maps), 6, "all six cities are authoritative")
 		_check_equal(int(content_result.value.mobs), 117, "117 adapted Wild Dog rules are live")
-		_check_equal(int(content_result.value.npcs), 9, "nine real NPC rules are live")
+		var expected_npcs := 0
+		var scenario_npc_vnums: Array = [
+			GameplayCatalog.NPC_GENERAL_STORE, GameplayCatalog.NPC_CITY_GUARD,
+		]
+		scenario_npc_vnums.append_array(GameplayCatalog.CITY_SERVICE_NPC_VNUMS)
+		for npc_vnum in scenario_npc_vnums:
+			for map_id in CityMapRules.MAPS:
+				expected_npcs += _catalog.rules_for_vnum(map_id, npc_vnum).size()
+		_check_equal(
+			int(content_result.value.npcs),
+			expected_npcs,
+			"every canonical city NPC rule is live",
+		)
 	if not content_result.ok:
 		return false
 
@@ -1017,8 +1030,12 @@ func _finish() -> void:
 	_cleanup_directory(_test_root)
 	if _failures.is_empty():
 		print(
-			"METIN2_ALPHA_ONLINE_E2E_OK checks=%d maps=6 mobs=117 npcs=9 autosaves=%s"
-			% [_checks, metrics.get("successes", 0)]
+			"METIN2_ALPHA_ONLINE_E2E_OK checks=%d maps=6 mobs=117 npcs=%d autosaves=%s"
+			% [
+				_checks,
+				int(_coordinator.gameplay_world.npcs.size()),
+				metrics.get("successes", 0),
+			]
 		)
 		quit(0)
 		return

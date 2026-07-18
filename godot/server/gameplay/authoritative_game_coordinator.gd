@@ -94,7 +94,11 @@ func load_city_content(catalog) -> Dictionary:
 			return _failure("INVALID_CONTENT_TOWN")
 		prepared_towns[map_id] = town
 
-		for npc_vnum in [GameplayCatalog.NPC_GENERAL_STORE, GameplayCatalog.NPC_CITY_GUARD]:
+		var scenario_npc_vnums: Array = [
+			GameplayCatalog.NPC_GENERAL_STORE, GameplayCatalog.NPC_CITY_GUARD,
+		]
+		scenario_npc_vnums.append_array(GameplayCatalog.CITY_SERVICE_NPC_VNUMS)
+		for npc_vnum in scenario_npc_vnums:
 			var npc_rules: Array = catalog.rules_for_vnum(map_id, npc_vnum)
 			for rule_value in npc_rules:
 				var npc_result := _prepare_npc_rule(map_id, npc_vnum, rule_value)
@@ -121,7 +125,17 @@ func load_city_content(catalog) -> Dictionary:
 			if prepared.adjusted:
 				adjusted_spawns += 1
 
-	if prepared_npcs.size() != 9:
+	var expected_npc_count := 0
+	var counted_npc_vnums: Array = [
+		GameplayCatalog.NPC_GENERAL_STORE, GameplayCatalog.NPC_CITY_GUARD,
+	]
+	counted_npc_vnums.append_array(GameplayCatalog.CITY_SERVICE_NPC_VNUMS)
+	for counted_vnum in counted_npc_vnums:
+		for counted_map_value in map_ids:
+			expected_npc_count += catalog.rules_for_vnum(
+				int(counted_map_value), counted_vnum
+			).size()
+	if prepared_npcs.size() != expected_npc_count:
 		return _failure("UNEXPECTED_ALPHA_NPC_COUNT")
 	if prepared_mobs.size() != 117:
 		return _failure("UNEXPECTED_ALPHA_WILD_DOG_RULE_COUNT")

@@ -166,6 +166,7 @@ if [[ -e "$startup_target" ]] &&
    ! same_startup_text "$script_dir/startup.cmd" "$startup_target" &&
    ! same_startup_text "$script_dir/startup_batch.cmd" "$startup_target" &&
    ! same_startup_text "$script_dir/startup_batch2.cmd" "$startup_target" &&
+   ! same_startup_text "$script_dir/startup_spt.cmd" "$startup_target" &&
    ! same_startup_text "$script_dir/startup_character.cmd" "$startup_target"; then
     echo "Refusing to overwrite a different inherited startup entry." >&2
     exit 73

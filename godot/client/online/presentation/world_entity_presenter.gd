@@ -7,7 +7,15 @@ const WarriorActor = preload("res://client/online/presentation/warrior_actor.gd"
 # placeholder geométrico explícito.
 const CHARACTER_BY_VNUM := {
 	101: "stray_dog",
+	9001: "arms",
+	9002: "defence",
 	9003: "goods",
+	9005: "hotel_grandfa",
+	9006: "hotel_grandma",
+	20001: "alchemist",
+	20002: "auntie",
+	20009: "oldster",
+	20016: "blacksmith",
 	20354: "guard_leader",
 }
 

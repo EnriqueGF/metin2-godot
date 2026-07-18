@@ -1,0 +1,32 @@
+{
+  "animations": [
+    {
+      "id": "general_wait",
+      "resource": "ymir work/npc/blacksmith/wait.gr2",
+      "source_physical": "NPC/ymir work/npc/blacksmith/wait.gr2",
+      "source_sha256": "9ca4bd5a2d99929cb86b0e1612118cd399fd75be94ab6c6aafdea75adf229041"
+    },
+    {
+      "id": "general_wait_1",
+      "resource": "ymir work/npc/blacksmith/wait_1.gr2",
+      "source_physical": "NPC/ymir work/npc/blacksmith/wait_1.gr2",
+      "source_sha256": "ce438f965e9621abcaa7243001a8e6ad1cba4d843340652bd3e142d21794335a"
+    },
+    {
+      "id": "general_run",
+      "resource": "ymir work/npc/blacksmith/run.gr2",
+      "source_physical": "NPC/ymir work/npc/blacksmith/run.gr2",
+      "source_sha256": "aa0b589289e9a2be253f3869f0004c7f7fab6ffeddda91bcb7831d88fd75dd75"
+    }
+  ],
+  "character_id": "blacksmith",
+  "model": {
+    "id": "blacksmith",
+    "resource": "ymir work/npc/blacksmith/blacksmith.gr2",
+    "source_physical": "NPC/ymir work/npc/blacksmith/blacksmith.gr2",
+    "source_sha256": "f82baa043f3534d3c2058d9fa84f1f7993a662be51ccaed225221507555529e4"
+  },
+  "sample_rate_hz": 30,
+  "schema": "metin2.character_gr2_batch",
+  "schema_version": 1
+}

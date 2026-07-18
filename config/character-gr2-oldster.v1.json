@@ -1,0 +1,32 @@
+{
+  "animations": [
+    {
+      "id": "general_wait",
+      "resource": "ymir work/npc/oldster/wait.gr2",
+      "source_physical": "NPC/ymir work/npc/oldster/wait.gr2",
+      "source_sha256": "a0b67101090ead70bc18408453426ada81c2a60e6b1b34739b7cd0a3bdafc604"
+    },
+    {
+      "id": "general_walk",
+      "resource": "ymir work/npc/oldster/walk.gr2",
+      "source_physical": "NPC/ymir work/npc/oldster/walk.gr2",
+      "source_sha256": "b0df9b28c047fc9cd98d5f6b3eed6a36e5660dfab763b9aefae7f44c3477cc76"
+    },
+    {
+      "id": "general_run",
+      "resource": "ymir work/npc/oldster/run.gr2",
+      "source_physical": "NPC/ymir work/npc/oldster/run.gr2",
+      "source_sha256": "b14d38d99050a2df5ab7438584bc2cd9426cee2b495cb3f4518b84f0ae00b8c6"
+    }
+  ],
+  "character_id": "oldster",
+  "model": {
+    "id": "oldster",
+    "resource": "ymir work/npc/oldster/oldster.gr2",
+    "source_physical": "NPC/ymir work/npc/oldster/oldster.gr2",
+    "source_sha256": "77ccc5cba215bfdaff77e9a0f28552896119d2db42efc7e76a2edc2786f7560a"
+  },
+  "sample_rate_hz": 30,
+  "schema": "metin2.character_gr2_batch",
+  "schema_version": 1
+}

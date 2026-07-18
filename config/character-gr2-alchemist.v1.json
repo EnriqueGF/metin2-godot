@@ -1,0 +1,32 @@
+{
+  "animations": [
+    {
+      "id": "general_wait",
+      "resource": "ymir work/npc/alchemist/wait.gr2",
+      "source_physical": "NPC/ymir work/npc/alchemist/wait.gr2",
+      "source_sha256": "43fe40f531c36b7871b5184f792b55631517aa9c889df48e9bc388890a7d3dab"
+    },
+    {
+      "id": "general_walk",
+      "resource": "ymir work/npc/alchemist/walk.gr2",
+      "source_physical": "NPC/ymir work/npc/alchemist/walk.gr2",
+      "source_sha256": "7a571a93e2886a12dd72555b55a179218259a573d0c52f3aa67b6b94bf7fdca2"
+    },
+    {
+      "id": "general_run",
+      "resource": "ymir work/npc/alchemist/run.gr2",
+      "source_physical": "NPC/ymir work/npc/alchemist/run.gr2",
+      "source_sha256": "fd880b269f73ba601f5323f1dc461827be2c88ec5ed78c9a1ca9ec4a64131edf"
+    }
+  ],
+  "character_id": "alchemist",
+  "model": {
+    "id": "alchemist",
+    "resource": "ymir work/npc/alchemist/alchemist.gr2",
+    "source_physical": "NPC/ymir work/npc/alchemist/alchemist.gr2",
+    "source_sha256": "2c3b4cbb24c21731c34a8c9e3b59c9da79df2e3e738ff76ff45252d7a764453f"
+  },
+  "sample_rate_hz": 30,
+  "schema": "metin2.character_gr2_batch",
+  "schema_version": 1
+}

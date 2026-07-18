@@ -1,0 +1,20 @@
+{
+  "animations": [
+    {
+      "id": "general_wait",
+      "resource": "ymir work/npc/auntie/wait.gr2",
+      "source_physical": "NPC/ymir work/npc/auntie/wait.gr2",
+      "source_sha256": "efee744167b19ea82706f26aace646e9e01cee0dcbbb35a55cc8548bf1c118a5"
+    }
+  ],
+  "character_id": "auntie",
+  "model": {
+    "id": "auntie",
+    "resource": "ymir work/npc/auntie/auntie.gr2",
+    "source_physical": "NPC/ymir work/npc/auntie/auntie.gr2",
+    "source_sha256": "32e476eb62dc97322adbcd512e99471ae82c6f9c0bc291cd335b1a13f9183d31"
+  },
+  "sample_rate_hz": 30,
+  "schema": "metin2.character_gr2_batch",
+  "schema_version": 1
+}

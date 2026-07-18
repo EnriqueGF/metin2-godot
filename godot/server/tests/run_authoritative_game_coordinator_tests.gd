@@ -92,7 +92,19 @@ func _test_static_content_contract() -> void:
 	if not loaded.ok:
 		return
 	_check_equal(loaded.value.maps, 6, "content load owns all six city maps")
-	_check_equal(loaded.value.npcs, 9, "content load keeps six shops and three City1 guards")
+	var expected_npcs := 0
+	var scenario_npc_vnums: Array = [
+		GameplayCatalog.NPC_GENERAL_STORE, GameplayCatalog.NPC_CITY_GUARD,
+	]
+	scenario_npc_vnums.append_array(GameplayCatalog.CITY_SERVICE_NPC_VNUMS)
+	for npc_vnum in scenario_npc_vnums:
+		for map_id in CityMapRules.MAPS:
+			expected_npcs += _catalog.rules_for_vnum(map_id, npc_vnum).size()
+	_check_equal(
+		loaded.value.npcs,
+		expected_npcs,
+		"content load spawns every canonical city NPC from its content rules",
+	)
 	_check_equal(loaded.value.mobs, 117, "bounded Alpha adaptation creates one dog per source rule")
 	_check_equal(loaded.value.adjusted_spawns, 2, "only the two blocked source centers are adjusted")
 	_check_equal(

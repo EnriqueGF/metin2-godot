@@ -1,0 +1,20 @@
+{
+  "animations": [
+    {
+      "id": "general_wait",
+      "resource": "ymir work/npc/defence/wait.gr2",
+      "source_physical": "NPC/ymir work/npc/defence/wait.gr2",
+      "source_sha256": "c6d13ef8f9fa2e87aba50c922a0a2719e0a19b72d5b469bbb0a19e4bb6e8688f"
+    }
+  ],
+  "character_id": "defence",
+  "model": {
+    "id": "defence",
+    "resource": "ymir work/npc/defence/defence.gr2",
+    "source_physical": "NPC/ymir work/npc/defence/defence.gr2",
+    "source_sha256": "8db9206b60aec3f0b2f30b2b963d7fddcbdbd9eeb4aa550f216e45c56eac2771"
+  },
+  "sample_rate_hz": 30,
+  "schema": "metin2.character_gr2_batch",
+  "schema_version": 1
+}

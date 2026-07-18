@@ -1,0 +1,20 @@
+{
+  "animations": [
+    {
+      "id": "general_wait",
+      "resource": "ymir work/npc/arms/wait.gr2",
+      "source_physical": "NPC/ymir work/npc/arms/wait.gr2",
+      "source_sha256": "ea4c5c81ef5db360d7b9c11ecfe69b3599b4e39c6b35f239984da61e80223c49"
+    }
+  ],
+  "character_id": "arms",
+  "model": {
+    "id": "arms",
+    "resource": "ymir work/npc/arms/arms.gr2",
+    "source_physical": "NPC/ymir work/npc/arms/arms.gr2",
+    "source_sha256": "8816d768580dfe387fc36cead530571464ac2108020139534c2d09ee255eab8c"
+  },
+  "sample_rate_hz": 30,
+  "schema": "metin2.character_gr2_batch",
+  "schema_version": 1
+}

@@ -518,7 +518,11 @@ static func _validate_npc(value: Variant) -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY or not _has_exact_fields(value, NPC_FIELDS):
 		return _failure(CODE_INVALID_FIELDS)
 	var normalized := _normalize_entity_position(value)
-	if normalized.is_empty() or typeof(value.role) != TYPE_STRING or value.role not in ["shop", "intro_quest"]:
+	if (
+		normalized.is_empty()
+		or typeof(value.role) != TYPE_STRING
+		or value.role not in ["shop", "intro_quest", "service"]
+	):
 		return _failure(CODE_INVALID_FIELDS)
 	normalized["role"] = value.role
 	return _success(normalized)

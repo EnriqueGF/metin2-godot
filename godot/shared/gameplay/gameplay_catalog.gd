@@ -19,6 +19,27 @@ const EMPIRE_JINNO := 3
 const MOB_WILD_DOG := 101
 const NPC_GENERAL_STORE := 9003
 const NPC_CITY_GUARD := 20354
+const NPC_WEAPON_SHOP := 9001
+const NPC_ARMOR_SHOP := 9002
+const NPC_HOTEL_GRANDFA := 9005
+const NPC_HOTEL_GRANDMA := 9006
+const NPC_BLACKSMITH := 20016
+const NPC_OLDSTER := 20009
+const NPC_ALCHEMIST := 20001
+const NPC_AUNTIE := 20002
+
+# NPCs de servicio de ciudad: presencia canónica visible; sin tienda/quest
+# funcional en Alpha, pero spawneados por sus reglas de contenido reales.
+const CITY_SERVICE_NPC_VNUMS := [
+	NPC_WEAPON_SHOP,
+	NPC_ARMOR_SHOP,
+	NPC_HOTEL_GRANDFA,
+	NPC_HOTEL_GRANDMA,
+	NPC_BLACKSMITH,
+	NPC_OLDSTER,
+	NPC_ALCHEMIST,
+	NPC_AUNTIE,
+]
 
 const ITEM_SWORD_PLUS_0 := 10
 const ITEM_RED_POTION_SMALL := 27001
@@ -133,6 +154,54 @@ const NPCS := {
 		"display_name_es": "Guardián de la Ciudad",
 		"role": "intro_quest",
 		"provenance": "server/conf/mob_proto.txt:vnum=20354",
+	},
+	NPC_WEAPON_SHOP: {
+		"vnum": NPC_WEAPON_SHOP,
+		"display_name_es": "Vendedor de Armas",
+		"role": "service",
+		"provenance": "server/conf/mob_proto.txt:vnum=9001",
+	},
+	NPC_ARMOR_SHOP: {
+		"vnum": NPC_ARMOR_SHOP,
+		"display_name_es": "Vendedor de Armaduras",
+		"role": "service",
+		"provenance": "server/conf/mob_proto.txt:vnum=9002",
+	},
+	NPC_HOTEL_GRANDFA: {
+		"vnum": NPC_HOTEL_GRANDFA,
+		"display_name_es": "Abuelo del Hotel",
+		"role": "service",
+		"provenance": "server/conf/mob_proto.txt:vnum=9005",
+	},
+	NPC_HOTEL_GRANDMA: {
+		"vnum": NPC_HOTEL_GRANDMA,
+		"display_name_es": "Abuela del Hotel",
+		"role": "service",
+		"provenance": "server/conf/mob_proto.txt:vnum=9006",
+	},
+	NPC_BLACKSMITH: {
+		"vnum": NPC_BLACKSMITH,
+		"display_name_es": "Herrero",
+		"role": "service",
+		"provenance": "server/conf/mob_proto.txt:vnum=20016",
+	},
+	NPC_OLDSTER: {
+		"vnum": NPC_OLDSTER,
+		"display_name_es": "Anciano",
+		"role": "service",
+		"provenance": "server/conf/mob_proto.txt:vnum=20009",
+	},
+	NPC_ALCHEMIST: {
+		"vnum": NPC_ALCHEMIST,
+		"display_name_es": "Alquimista",
+		"role": "service",
+		"provenance": "server/conf/mob_proto.txt:vnum=20001",
+	},
+	NPC_AUNTIE: {
+		"vnum": NPC_AUNTIE,
+		"display_name_es": "Tendera",
+		"role": "service",
+		"provenance": "server/conf/mob_proto.txt:vnum=20002",
 	},
 }
 

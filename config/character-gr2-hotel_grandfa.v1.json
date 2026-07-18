@@ -1,0 +1,20 @@
+{
+  "animations": [
+    {
+      "id": "general_wait",
+      "resource": "ymir work/npc/hotel_grandfa/wait.gr2",
+      "source_physical": "NPC/ymir work/npc/hotel_grandfa/wait.gr2",
+      "source_sha256": "740fd0f772f619127d8dae3fcafa255250be6c1cfd3e2a5502f4a291c35031bc"
+    }
+  ],
+  "character_id": "hotel_grandfa",
+  "model": {
+    "id": "hotel_grandfa",
+    "resource": "ymir work/npc/hotel_grandfa/hotel_grandfa.gr2",
+    "source_physical": "NPC/ymir work/npc/hotel_grandfa/hotel_grandfa.gr2",
+    "source_sha256": "2b5323197ca3bb501c35510e9adf4c82b30a5b459f8c0b5bef062bd008a947a0"
+  },
+  "sample_rate_hz": 30,
+  "schema": "metin2.character_gr2_batch",
+  "schema_version": 1
+}
