@@ -50,6 +50,9 @@ const SWORD_ATTACK_MOTIONS: Array[String] = [
 const COMBO_INPUT_RATIO := 0.53
 # Blend (cross-fade) entre golpes de combo (fBlendTime=0.1 del cliente original).
 const ATTACK_COMBO_BLEND := 0.1
+# Estela del arma: vida (CWeaponTrace m_fLifeTime=0.18) y largo de hoja aprox.
+const WEAPON_TRACE_LIFETIME := 0.18
+const WEAPON_TRACE_TIP_OFFSET := 0.85
 
 static var _cached_models: Dictionary = {}
 
@@ -67,6 +70,11 @@ var _combo_index := 0
 var _hair_player: AnimationPlayer
 var _skeleton: Skeleton3D
 var _weapon_attachment: Node3D
+# Estela del arma (aprox del CWeaponTrace original, vida 0.18 s): mientras dura el
+# golpe se muestrea la posición del arma y se dibuja un ribbon fundente aditivo.
+var _weapon_trace: MeshInstance3D
+var _weapon_trace_mesh: ImmediateMesh
+var _trace_samples: Array = []
 var _equipped_weapon_vnum := 0
 # Nodo de base/escala Granny que contiene el cuerpo, el pelo, el esqueleto y el
 # arma. Al cambiar de armadura se libera entero y se reconstruye con el nuevo
@@ -395,6 +403,73 @@ func _find_skeleton(root: Node) -> Skeleton3D:
 		for child: Node in node.get_children():
 			pending.push_back(child)
 	return null
+
+
+func _process(delta: float) -> void:
+	_update_weapon_trace(delta)
+
+
+func _ensure_weapon_trace() -> void:
+	if _weapon_trace != null and is_instance_valid(_weapon_trace):
+		return
+	_weapon_trace_mesh = ImmediateMesh.new()
+	_weapon_trace = MeshInstance3D.new()
+	_weapon_trace.name = "WeaponTrace"
+	_weapon_trace.top_level = true  # las muestras están en espacio mundo
+	_weapon_trace.mesh = _weapon_trace_mesh
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.vertex_color_use_as_albedo = true
+	_weapon_trace.material_override = mat
+	add_child(_weapon_trace)
+
+
+# Estela del arma: mientras se ataca con arma, muestrea (mano, punta de hoja) cada
+# frame; envejece y poda a WEAPON_TRACE_LIFETIME y reconstruye un ribbon fundente.
+func _update_weapon_trace(delta: float) -> void:
+	if _attacking and _weapon_attachment != null and is_instance_valid(_weapon_attachment):
+		_ensure_weapon_trace()
+		var xf := _weapon_attachment.global_transform
+		_trace_samples.append({
+			"root": xf.origin,
+			"tip": xf.origin + xf.basis.y.normalized() * WEAPON_TRACE_TIP_OFFSET,
+			"age": 0.0,
+		})
+	for sample in _trace_samples:
+		sample.age += delta
+	while not _trace_samples.is_empty() and float(_trace_samples[0].age) > WEAPON_TRACE_LIFETIME:
+		_trace_samples.pop_front()
+	if _weapon_trace_mesh == null:
+		return
+	_weapon_trace_mesh.clear_surfaces()
+	if _trace_samples.size() < 2:
+		return
+	_weapon_trace_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(_trace_samples.size() - 1):
+		var a: Dictionary = _trace_samples[i]
+		var b: Dictionary = _trace_samples[i + 1]
+		var ca := _trace_color(float(a.age))
+		var cb := _trace_color(float(b.age))
+		_add_trace_vertex(a.root, ca)
+		_add_trace_vertex(a.tip, ca)
+		_add_trace_vertex(b.tip, cb)
+		_add_trace_vertex(a.root, ca)
+		_add_trace_vertex(b.tip, cb)
+		_add_trace_vertex(b.root, cb)
+	_weapon_trace_mesh.surface_end()
+
+
+func _trace_color(age: float) -> Color:
+	var alpha := clampf(1.0 - age / WEAPON_TRACE_LIFETIME, 0.0, 1.0) * 0.55
+	return Color(0.75, 0.88, 1.0, alpha)
+
+
+func _add_trace_vertex(pos: Vector3, col: Color) -> void:
+	_weapon_trace_mesh.surface_set_color(col)
+	_weapon_trace_mesh.surface_add_vertex(pos)
 
 
 # Modelos rígidos de arma por vnum (bajo generated/, extraídos del pack). El
