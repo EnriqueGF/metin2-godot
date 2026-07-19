@@ -30,6 +30,9 @@ var npcs: Dictionary = {}
 var drops: Dictionary = {}
 var consumed_drop_ids: Dictionary = {}
 var selected_targets: Dictionary = {}
+# Último tick en que cada personaje dio o recibió daño; la regeneración natural
+# solo actúa tras estar fuera de combate durante el intervalo.
+var _last_combat_tick: Dictionary = {}
 var events: Array[Dictionary] = []
 var position_validator: Callable
 var town_spawns: Dictionary = {}
@@ -215,6 +218,7 @@ func advance_ticks(count: int = 1) -> void:
 	for _unused in range(count):
 		tick += 1
 		_process_player_respawns()
+		_process_player_regen()
 		_process_mob_tick()
 
 
@@ -330,6 +334,7 @@ func _attack(state, command: Dictionary) -> Dictionary:
 	)
 	mob.hp = maxi(0, int(mob.hp) - damage)
 	mobs[target_id] = mob
+	_last_combat_tick[state.character_id] = tick
 	_record_event("player_attack", {
 		"character_id": state.character_id,
 		"target_entity_id": target_id,
@@ -670,6 +675,45 @@ func _process_player_respawns() -> void:
 		})
 
 
+# Regeneración natural fuera de combate (char.cpp recovery_event, cada 3 s).
+# Alpha: recupera si está vivo y por debajo del máximo; el gating fino por
+# combate/veneno/movimiento del original queda pendiente.
+func _process_player_regen() -> void:
+	if tick % GameplayCatalog.NATURAL_REGEN_INTERVAL_TICKS != 0:
+		return
+	var character_ids := players.keys()
+	character_ids.sort()
+	for character_id in character_ids:
+		var state = players[character_id]
+		if state.is_dead:
+			continue
+		# Fuera de combate: sin daño dado ni recibido en el último intervalo.
+		var last_combat: int = int(_last_combat_tick.get(character_id, -1_000_000))
+		if tick - last_combat < GameplayCatalog.NATURAL_REGEN_INTERVAL_TICKS:
+			continue
+		var changed := false
+		if state.hp < state.max_hp:
+			var hp_gain: int = (
+				GameplayCatalog.NATURAL_HP_REGEN_FLAT
+				+ state.max_hp * GameplayCatalog.NATURAL_HP_REGEN_PERCENT / 100
+			)
+			state.hp = mini(state.max_hp, state.hp + hp_gain)
+			changed = true
+		if state.sp < state.max_sp:
+			var sp_gain: int = (
+				GameplayCatalog.NATURAL_SP_REGEN_FLAT
+				+ state.max_sp * GameplayCatalog.NATURAL_SP_REGEN_PERCENT / 100
+			)
+			state.sp = mini(state.max_sp, state.sp + sp_gain)
+			changed = true
+		if changed:
+			_record_event("player_regen", {
+				"character_id": character_id,
+				"hp": state.hp,
+				"sp": state.sp,
+			})
+
+
 func _process_mob_tick() -> void:
 	var mob_ids := mobs.keys()
 	mob_ids.sort()
@@ -836,6 +880,7 @@ func _damage_player(state, damage: int, mob_entity_id: int) -> void:
 	if state.is_dead:
 		return
 	state.hp = maxi(0, state.hp - damage)
+	_last_combat_tick[state.character_id] = tick
 	_record_event("mob_attack", {
 		"mob_entity_id": mob_entity_id,
 		"character_id": state.character_id,

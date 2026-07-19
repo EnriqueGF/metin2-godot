@@ -30,7 +30,33 @@ func _run_all() -> void:
 	_test_experience_and_level_progression()
 	_test_v1_schema_migration()
 	_test_real_combat_formula()
+	_test_natural_regen()
 	_test_full_authoritative_traversal()
+
+
+func _test_natural_regen() -> void:
+	# HP/SP se regeneran fuera de combate cada 3 s (60 ticks), como recovery_event.
+	var world := AuthoritativeGameplay.new()
+	var hero = GameplayCharacterState.create_warrior(950, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world.add_character(hero).ok, "regen-test warrior joins")
+	hero.hp = 100
+	hero.sp = 10
+	var hp_before: int = hero.hp
+	var sp_before: int = hero.sp
+	# Antes del intervalo no hay regen.
+	world.advance_ticks(GameplayCatalog.NATURAL_REGEN_INTERVAL_TICKS - 1)
+	_check_equal(hero.hp, hp_before, "no regen before the interval")
+	# Al cruzar el intervalo, HP y SP suben (sin pasarse del máximo).
+	world.advance_ticks(1)
+	_check(hero.hp > hp_before, "HP regenerates on the interval tick")
+	_check(hero.sp > sp_before, "SP regenerates on the interval tick")
+	_check(hero.hp <= hero.max_hp and hero.sp <= hero.max_sp, "regen never exceeds the maximum")
+	# Un jugador muerto (sin respawn inminente) no regenera.
+	hero.hp = 0
+	hero.is_dead = true
+	hero.respawn_at_tick = world.tick + 1_000_000
+	world.advance_ticks(GameplayCatalog.NATURAL_REGEN_INTERVAL_TICKS)
+	_check_equal(hero.hp, 0, "a dead player does not regenerate")
 
 
 func _test_v1_schema_migration() -> void:

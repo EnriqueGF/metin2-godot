@@ -199,6 +199,15 @@ const ALPHA_PLACEHOLDER_PLAYER_RESPAWN_TICKS := 30
 const ALPHA_PLACEHOLDER_INTERACTION_RANGE := 300
 const ALPHA_PLACEHOLDER_TARGET_RANGE := 3000
 const ALPHA_PLACEHOLDER_DROP_OWNERSHIP_TICKS := 1200
+# Regeneración natural de HP/SP fuera de combate (char.cpp recovery_event, cada
+# 3 s = 60 ticks a 20 Hz). HP += 15 + 5% del MaxHP; SP += 2 + 1% del MaxSP.
+# Alpha: solo se exige estar vivo y por debajo del máximo (el gating fino por
+# combate/veneno/movimiento del original queda pendiente).
+const NATURAL_REGEN_INTERVAL_TICKS := 60
+const NATURAL_HP_REGEN_FLAT := 15
+const NATURAL_HP_REGEN_PERCENT := 5
+const NATURAL_SP_REGEN_FLAT := 2
+const NATURAL_SP_REGEN_PERCENT := 1
 const ALPHA_PLACEHOLDER_SWORD_SHOP_PRICE := 100
 const ALPHA_PLACEHOLDER_POTION_SHOP_PRICE := 32
 const ALPHA_PLACEHOLDER_INTRO_REWARD_GOLD := 50
