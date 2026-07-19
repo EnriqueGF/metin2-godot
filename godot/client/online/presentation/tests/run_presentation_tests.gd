@@ -20,7 +20,9 @@ var _failures: Array[String] = []
 func _init() -> void:
 	_test_armor_model_mapping()
 	_test_armor_models_load()
+	_test_class_models_load()
 	await _test_actor_body_swap()
+	await _test_actor_class_swap()
 	if _failures.is_empty():
 		print("METIN2_PRESENTATION_TESTS_OK checks=%d" % _checks)
 		quit(0)
@@ -63,6 +65,73 @@ func _test_armor_models_load() -> void:
 			_check(player.has_animation("general_wait"), "el modelo %s tiene general_wait" % model)
 			_check(player.has_animation("general_run"), "el modelo %s tiene general_run" % model)
 		instance.free()
+
+
+func _test_class_models_load() -> void:
+	# Cada clase jugable mapea a su modelo de cuerpo y ese GLB carga (meshes_ok) con
+	# el set general_* compartido y las animaciones de intro (preview de creación).
+	var expected := {
+		GameplayCatalog.CLASS_WARRIOR: WarriorActor.DEFAULT_CHARACTER,
+		GameplayCatalog.CLASS_ASSASSIN: "assassin_m",
+		GameplayCatalog.CLASS_SURA: "sura_m",
+		GameplayCatalog.CLASS_SHAMAN: "shaman_m",
+	}
+	for class_id in GameplayCatalog.SUPPORTED_CLASSES:
+		var model := WarriorActor.class_model_for(class_id)
+		_check_equal(
+			model, String(expected[class_id]), "class_model_for(%s) mapea a su modelo" % class_id
+		)
+		var result: Dictionary = WarriorActor.load_model(model)
+		var meshes_ok := bool(result.get("ok", false))
+		_check(meshes_ok, "el modelo de %s (%s) carga (meshes_ok)" % [class_id, model])
+		if not meshes_ok:
+			continue
+		var scene: PackedScene = result.get("scene")
+		var instance: Node = scene.instantiate()
+		var player := _find_animation_player(instance)
+		_check(player != null, "el modelo de %s trae AnimationPlayer" % class_id)
+		if player != null:
+			_check(
+				player.has_animation("general_wait"), "el modelo de %s tiene general_wait" % class_id
+			)
+			_check(
+				player.has_animation("intro_wait"), "el modelo de %s tiene intro_wait" % class_id
+			)
+		instance.free()
+
+
+func _test_actor_class_swap() -> void:
+	# El actor construye el cuerpo de su clase. set_class_model antes de entrar al
+	# árbol levanta directamente el GLB de la clase; el pelo overlay sigue siendo
+	# exclusivo del guerrero. Cambiar de clase en caliente intercambia el cuerpo.
+	var world := Node3D.new()
+	get_root().add_child(world)
+	var actor := WarriorActor.new()
+	actor.set_class_model(GameplayCatalog.CLASS_SHAMAN)
+	world.add_child(actor)
+	await process_frame
+	_check(bool(actor.status.get("ok", false)), "el actor de chamán arranca OK")
+	_check_equal(
+		actor._current_body_path,
+		WarriorActor.model_path_for("shaman_m"),
+		"el cuerpo del chamán es shaman_m",
+	)
+	_check(actor._hair_player == null, "el chamán no lleva el pelo overlay del guerrero")
+	_check(
+		actor._player != null and actor._player.has_animation("general_wait"),
+		"el cuerpo del chamán conserva general_wait",
+	)
+	# Cambio de clase en caliente: vuelve al guerrero y recupera el pelo overlay.
+	actor.set_class_model(GameplayCatalog.CLASS_WARRIOR)
+	await process_frame
+	await process_frame
+	_check_equal(
+		actor._current_body_path,
+		WarriorActor.model_path_for(WarriorActor.DEFAULT_CHARACTER),
+		"volver a guerrero restaura el cuerpo base",
+	)
+	_check(actor._hair_player != null, "el guerrero recupera el pelo overlay")
+	world.queue_free()
 
 
 func _test_actor_body_swap() -> void:

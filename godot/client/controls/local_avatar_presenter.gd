@@ -27,6 +27,10 @@ signal authoritative_snapshot_applied(
 const MAX_TURN_SPEED_DEGREES := 1200.0
 const FINE_TURN_SPEED_DEGREES := 500.0
 
+# Clase canónica del personaje local (warrior/assassin/sura/shaman). Determina el
+# modelo de cuerpo base del actor. El registro de avatares la fija antes de añadir
+# el presentador al árbol, así que _ready() construye ya el cuerpo de la clase.
+var class_id := "warrior"
 var last_authoritative_position := Vector3.ZERO
 var last_acknowledged_sequence := 0
 var _active_kind: int = MovementIntent.Kind.STOP
@@ -177,6 +181,15 @@ func set_equipped_armor(vnum: int) -> void:
 		_actor.call("set_body_armor", vnum)
 
 
+# Fija la clase del avatar y, si el actor ya existe, intercambia su cuerpo base al
+# modelo de la clase. Normalmente el registro fija class_id antes de _ready(), pero
+# este setter cubre un cambio de clase posterior sin reconstruir el presentador.
+func set_class_id(new_class_id: String) -> void:
+	class_id = new_class_id
+	if _actor != null and _actor.has_method("set_class_model"):
+		_actor.call("set_class_model", new_class_id)
+
+
 func _update_motion_animation() -> void:
 	if _actor == null or not _actor.has_method("play_motion"):
 		return
@@ -246,9 +259,14 @@ func _build_explicit_placeholder() -> void:
 	collision.position = Vector3.UP * 0.875
 	add_child(collision)
 
-	_actor = WarriorActor.new()
-	_actor.name = "WarriorActor"
-	add_child(_actor)
+	# Construye el cuerpo de la clase del personaje. Se fija el modelo ANTES de
+	# entrar al árbol para que el _ready() del actor levante directamente el GLB de
+	# la clase (evita construir el guerrero y descartarlo con un swap).
+	var actor := WarriorActor.new()
+	actor.name = "WarriorActor"
+	actor.set_class_model(class_id)
+	add_child(actor)
+	_actor = actor
 
 	_selection_ring = MeshInstance3D.new()
 	var ring_mesh := TorusMesh.new()

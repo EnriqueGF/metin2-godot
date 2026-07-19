@@ -14,6 +14,11 @@ signal remote_avatar_added(entity_id: int, avatar: Node3D)
 signal remote_avatar_removed(entity_id: int)
 
 var local_character_id := 0
+# Clase canónica del personaje local, fijada al seleccionarlo. El avatar local se
+# construye con el modelo de esta clase. Los remotos no se pueden mapear por clase:
+# el world_snapshot no transporta class_id (sólo character_id), así que conservan el
+# cuerpo por defecto hasta que el protocolo la incluya.
+var local_class_id := "warrior"
 var local_entity_id := 0
 var active_map_id := 0
 var last_snapshot_sequence := 0
@@ -22,12 +27,13 @@ var remote_avatars: Dictionary = {}
 var height_resolver := Callable()
 
 
-func configure_local_character(character_id: int) -> bool:
+func configure_local_character(character_id: int, class_id: String = "warrior") -> bool:
 	if character_id <= 0:
 		return false
 	if local_character_id != 0 and local_character_id != character_id:
 		clear_avatars()
 	local_character_id = character_id
+	local_class_id = class_id
 	return true
 
 
@@ -73,6 +79,9 @@ func apply_world_snapshot(snapshot: Dictionary) -> Dictionary:
 	if local_avatar == null:
 		local_avatar = LocalAvatarPresenter.new()
 		local_avatar.name = "LocalAvatar_%d" % local_character_id
+		# Fija la clase ANTES de entrar al árbol: el _ready() del presentador
+		# construye el actor con el modelo de cuerpo de la clase seleccionada.
+		local_avatar.set("class_id", local_class_id)
 		add_child(local_avatar)
 		local_avatar_available.emit(local_avatar)
 	local_entity_id = int(local_record.entity_id)

@@ -26,7 +26,7 @@ const LegacyWorldWindows = preload("res://client/online/ui/world/world_windows.g
 
 signal login_requested(username: String, password: String)
 signal refresh_characters_requested
-signal create_warrior_requested(display_name: String, kingdom: int)
+signal create_character_requested(display_name: String, kingdom: int, class_id: String)
 signal select_character_requested(character_id: int)
 signal chat_requested(message: String)
 signal attack_requested
@@ -133,9 +133,9 @@ func _build_ui() -> void:
 	_character_intro.refresh_characters_requested.connect(
 		func() -> void: refresh_characters_requested.emit()
 	)
-	_character_intro.create_warrior_requested.connect(
-		func(display_name: String, kingdom: int) -> void:
-			create_warrior_requested.emit(display_name, kingdom)
+	_character_intro.create_character_requested.connect(
+		func(display_name: String, kingdom: int, class_id: String) -> void:
+			create_character_requested.emit(display_name, kingdom, class_id)
 	)
 	_character_intro.select_character_requested.connect(
 		func(character_id: int) -> void: select_character_requested.emit(character_id)

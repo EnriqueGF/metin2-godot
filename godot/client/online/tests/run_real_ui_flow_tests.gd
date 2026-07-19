@@ -114,6 +114,15 @@ func _run() -> void:
 		"blank create attempt produces visible local feedback",
 	)
 
+	# Selección de clase no-guerrera en el selector de creación. El class_id elegido
+	# debe cruzar la UI, el HUD y el cable hasta el roster autoritativo.
+	var intro: Node = client.hud._character_intro
+	intro.select_class("sura")
+	_assert(
+		intro.selected_class_id() == "sura",
+		"class selector picks the requested non-warrior class",
+	)
+
 	client.hud._character_name.text = "UiFlowHero"
 	client.hud._character_name.text_changed.emit("UiFlowHero")
 	client.hud._kingdom_options.select(1)
@@ -143,6 +152,11 @@ func _run() -> void:
 	_assert(
 		client.state.characters.size() == 1,
 		"real create response enters roster",
+	)
+	_assert(
+		client.state.characters.size() == 1
+		and str(client.state.characters[0].class_id) == "sura",
+		"non-warrior class crosses UI and wire into the roster",
 	)
 	_assert(client.state.last_error.is_empty(), "create has no hidden reducer/server error")
 	_assert(
@@ -188,6 +202,24 @@ func _run() -> void:
 	_assert(client.state.phase == OnlineClientState.Phase.WORLD, "real select enters world")
 	_assert(client.state.selected_character_id > 0, "selected character is bound")
 	_assert(client.state.active_map_id == 21, "kingdom 2 starts in its canonical city")
+	# El avatar local del mundo se construye con el modelo de la clase seleccionada.
+	_assert(
+		client.avatar_registry.local_class_id == "sura",
+		"world avatar registry receives the selected class",
+	)
+	# El presentador del avatar local nace con el primer world_snapshot (canal de
+	# presentación); esperamos a que el servidor lo emita en su tick.
+	await _wait_until(
+		func() -> bool: return client.avatar_registry.local_avatar != null
+	)
+	var local_avatar: Node = client.avatar_registry.local_avatar
+	_assert(local_avatar != null, "local avatar exists in world")
+	if local_avatar != null:
+		var actor: Node = local_avatar.get_node_or_null("WarriorActor")
+		_assert(
+			actor != null and str(actor.character_id) == "sura_m",
+			"local avatar body is built from the sura class model",
+		)
 	await _capture_if_requested(
 		arguments,
 		"--capture-world-screen=",

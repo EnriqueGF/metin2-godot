@@ -9,6 +9,21 @@ extends Node3D
 const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
 
 const DEFAULT_CHARACTER := "warrior_m"
+# Mapa de clase canónica -> nombre del modelo GLB de cuerpo base. Las cuatro clases
+# jugables tienen su cuerpo extraído en generated/gr2-spike/<modelo>-character
+# (verificado: cada uno trae el set general_* y las animaciones intro_*). Vive en el
+# actor (cliente) y NO en el gameplay_catalog compartido: el servidor autoritativo
+# no depende del modelo visible. Provenance de los nombres: PC_JOB del cliente
+# original (JOB_WARRIOR->warrior, JOB_ASSASSIN->assassin, JOB_SURA->sura,
+# JOB_SHAMAN->shaman; el sufijo _m es el shape masculino de introCreate.py).
+# "warrior" resuelve a DEFAULT_CHARACTER (warrior_m -> warrior-character), que es
+# el mismo GLB y mantiene el pelo overlay del guerrero.
+const CLASS_BODY_MODELS := {
+	"warrior": DEFAULT_CHARACTER,
+	"assassin": "assassin_m",
+	"sura": "sura_m",
+	"shaman": "shaman_m",
+}
 # Modelo de pelo del guerrero (GLB skinned aparte, malla anclada a Bip01 Head).
 # Se superpone al cuerpo y se anima en sincronía con él.
 const HAIR_CHARACTER := "warrior-hair"
@@ -50,6 +65,13 @@ var _equipped_weapon_vnum := 0
 var _placement: Node3D
 var _current_body_path := ""
 var _equipped_armor_vnum := 0
+
+
+## Nombre del modelo GLB de cuerpo base para una clase jugable. Fail-closed al
+## cuerpo del guerrero (DEFAULT_CHARACTER) si la clase es desconocida; los
+## llamadores validan la clase antes con GameplayCatalog.SUPPORTED_CLASSES.
+static func class_model_for(class_id: String) -> String:
+	return String(CLASS_BODY_MODELS.get(class_id, DEFAULT_CHARACTER))
 
 
 static func model_path_for(target_character: String) -> String:
@@ -169,15 +191,34 @@ func _build_body(model_name: String) -> void:
 	play_motion("general_wait")
 
 
+## Fija el modelo de cuerpo base a la clase del personaje. En Metin2 cada clase
+## tiene su propio cuerpo; el pelo overlay sigue siendo exclusivo del guerrero
+## (character_id == DEFAULT_CHARACTER). Si el actor aún no está en el árbol
+## (_placement == null) sólo memoriza el modelo y _ready() lo construye; si ya
+## está construido, intercambia el cuerpo conservando arma y locomoción.
+func set_class_model(class_id: String) -> void:
+	var model := class_model_for(class_id)
+	if model == character_id and _placement != null:
+		return
+	character_id = model
+	if _placement != null:
+		_swap_body(model)
+
+
 ## Cambia el modelo de cuerpo visible según la armadura de cuerpo equipada. En
 ## Metin2 la armadura de cuerpo ES el cuerpo del personaje, así que equiparla o
-## desequiparla recarga el modelo. Fail-closed: vnum 0/desconocido vuelve al
-## cuerpo base del guerrero. Cachea por ruta de GLB: no recarga si no cambia.
+## desequiparla recarga el modelo. La armadura sobre-escribe el cuerpo SOLO para el
+## guerrero: los sets extraídos (warrior_nahan/saja/cheongrin) son cuerpos de
+## guerrero; las demás clases conservan su cuerpo de clase (su set se abordará
+## cuando se extraiga). Fail-closed: vnum 0/desconocido vuelve al cuerpo de la clase
+## (character_id). Cachea por ruta de GLB: no recarga si no cambia.
 func set_body_armor(vnum: int) -> void:
 	_equipped_armor_vnum = vnum
-	var model := GameplayCatalog.armor_model_for(vnum)
-	if model.is_empty():
-		model = GameplayCatalog.WARRIOR_BASE_BODY_MODEL
+	var model := character_id
+	if character_id == DEFAULT_CHARACTER:
+		var armor_model := GameplayCatalog.armor_model_for(vnum)
+		if not armor_model.is_empty():
+			model = armor_model
 	if model_path_for(model) == _current_body_path and _placement != null:
 		return
 	_swap_body(model)

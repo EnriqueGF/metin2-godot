@@ -125,10 +125,12 @@ func request_character_list() -> int:
 	return _submit(OnlineCommands.LIST_CHARACTERS, {})
 
 
-func request_create_warrior(display_name: String, kingdom: int = 1) -> int:
+func request_create_character(
+	display_name: String, kingdom: int = 1, class_id: String = "warrior"
+) -> int:
 	return _submit(OnlineCommands.CREATE_CHARACTER, {
 		"display_name": display_name,
-		"class_id": "warrior",
+		"class_id": class_id,
 		"kingdom": kingdom,
 	})
 
@@ -291,7 +293,7 @@ func _build_once() -> void:
 func _connect_hud() -> void:
 	hud.login_requested.connect(request_login)
 	hud.refresh_characters_requested.connect(request_character_list)
-	hud.create_warrior_requested.connect(request_create_warrior)
+	hud.create_character_requested.connect(request_create_character)
 	hud.select_character_requested.connect(request_select_character)
 	hud.chat_requested.connect(request_chat)
 	hud.use_item_requested.connect(request_use_item)
@@ -366,7 +368,14 @@ func _on_transport_response(
 		response_rejected.emit(command, state.last_error)
 		return
 	if command == OnlineCommands.SELECT_CHARACTER:
-		avatar_registry.call("configure_local_character", state.selected_character_id)
+		# La clase del personaje seleccionado gobierna el modelo de cuerpo del avatar
+		# local. Viene del roster ya normalizado (OnlineClientState), que valida
+		# class_id contra GameplayCatalog.SUPPORTED_CLASSES.
+		var selected_character: Dictionary = state.selected_character()
+		var class_id := str(selected_character.get("class_id", "warrior"))
+		avatar_registry.call(
+			"configure_local_character", state.selected_character_id, class_id
+		)
 		_reset_input_sequence()
 
 
@@ -478,7 +487,7 @@ func _advance_auto_flow() -> void:
 				if state.characters.is_empty():
 					if _auto_flow_step != "create":
 						_auto_flow_step = "create"
-						request_create_warrior(_auto_flow_name, 2)
+						request_create_character(_auto_flow_name, 2, "warrior")
 				else:
 					_auto_flow_step = "select"
 					request_select_character(

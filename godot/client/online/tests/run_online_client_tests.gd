@@ -713,7 +713,7 @@ func _test_root_mock_flow_and_hud_commands() -> void:
 		OnlineClientState.Phase.CHARACTER_LIST,
 		"HUD login signal reaches transport and reducer",
 	)
-	client.hud.create_warrior_requested.emit("Ares", 1)
+	client.hud.create_character_requested.emit("Ares", 1, "warrior")
 	_assert_equal(client.state.characters.size(), 1, "HUD creates one confirmed Warrior")
 	_assert_equal(int(client.state.characters[0].kingdom), 1, "HUD creation preserves kingdom")
 	var character_id := int(client.state.characters[0].character_id)
@@ -845,7 +845,7 @@ func _test_cross_channel_map_order_and_guidance() -> void:
 	client.configure(mock, "", false, false, false)
 	root.add_child(client)
 	client.request_login("alpha_test", "alpha-pass-01")
-	client.request_create_warrior("Canal", 1)
+	client.request_create_character("Canal", 1, "warrior")
 	var character_id := int(client.state.characters[0].character_id)
 	client.request_select_character(character_id)
 	var guide: String = client.hud._nearest_entity_guide(

@@ -14,6 +14,37 @@ extends Control
 const LegacyUiKit = preload("res://client/online/ui/legacy_ui_kit.gd")
 const SessionProtocolV1 = preload("res://shared/protocol/session_protocol_v1.gd")
 const WarriorActor = preload("res://client/online/presentation/warrior_actor.gd")
+const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
+
+# Nombres localizados de las 4 clases jugables (Guerrero/Asesino/Sura/Chamán). El
+# orden de GameplayCatalog.SUPPORTED_CLASSES fija el orden de los slots de clase,
+# igual que el JobInitialPoints/JOB_* del cliente original (introCreate.py).
+const CLASS_NAMES_ES := {
+	GameplayCatalog.CLASS_WARRIOR: "Guerrero",
+	GameplayCatalog.CLASS_ASSASSIN: "Asesino",
+	GameplayCatalog.CLASS_SURA: "Sura",
+	GameplayCatalog.CLASS_SHAMAN: "Chamán",
+}
+# Descripción de cada clase en el panel de creación (equivale al texto de ayuda que
+# introCreate.py muestra bajo el modelo al cambiar de shape/job).
+const CLASS_DESCRIPTIONS_ES := {
+	GameplayCatalog.CLASS_WARRIOR: (
+		"GUERRERO\n\nEspecialista en combate cuerpo a cuerpo. "
+		+ "Gran fuerza, resistencia y manejo de espada."
+	),
+	GameplayCatalog.CLASS_ASSASSIN: (
+		"ASESINO\n\nÁgil y letal. Domina la daga y el arco; "
+		+ "basa su ataque en la destreza."
+	),
+	GameplayCatalog.CLASS_SURA: (
+		"SURA\n\nGuerrero oscuro que combina espada y magia negra. "
+		+ "Fuerza y poder mental a partes iguales."
+	),
+	GameplayCatalog.CLASS_SHAMAN: (
+		"CHAMÁN\n\nSanador y apoyo del grupo. Usa campanas y abanicos; "
+		+ "sobresale en inteligencia."
+	),
+}
 
 enum CharacterScreenMode {
 	UNSET,
@@ -22,7 +53,7 @@ enum CharacterScreenMode {
 }
 
 signal refresh_characters_requested
-signal create_warrior_requested(display_name: String, kingdom: int)
+signal create_character_requested(display_name: String, kingdom: int, class_id: String)
 signal select_character_requested(character_id: int)
 
 var character_name: LineEdit
@@ -40,6 +71,16 @@ var _character_display_name: Label
 var _character_empire_name: Label
 var _character_flag: TextureRect
 var _intro_warrior: WarriorActor
+var _class_selector: Control
+var _class_buttons: Dictionary = {}
+var _create_description: Label
+var _create_stats_container: Control
+# Clase seleccionada en el formulario de creación (por defecto, Guerrero: mantiene
+# idéntico el flujo previo cuando el jugador no cambia de clase).
+var _selected_class_id := GameplayCatalog.CLASS_WARRIOR
+# class_id por character_id del roster, para mostrar el modelo de la clase de cada
+# personaje en el preview de selección.
+var _roster_class_by_id: Dictionary = {}
 var _create_pending := false
 var _last_character_count := -1
 var _create_feedback_override := ""
@@ -116,6 +157,7 @@ func _build() -> void:
 
 	_build_character_select_controls(board)
 	_build_character_create_controls(board)
+	_build_class_selector(self)
 	_update_character_mode_visibility()
 	_update_character_create_form()
 
@@ -248,24 +290,26 @@ func _build_character_create_controls(board: Control) -> void:
 	description_style.border_color = Color("aaa6a1")
 	description_panel.add_theme_stylebox_override("panel", description_style)
 	_character_create_controls.add_child(description_panel)
-	var description := Label.new()
-	description.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	description.offset_left = 8.0
-	description.offset_top = 8.0
-	description.offset_right = -8.0
-	description.offset_bottom = -8.0
-	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	description.add_theme_font_size_override("font_size", 12)
-	description.text = (
-		"GUERRERO\n\nEspecialista en combate cuerpo a cuerpo. "
-		+ "Gran fuerza, resistencia y manejo de espada."
-	)
-	description_panel.add_child(description)
+	_create_description = Label.new()
+	_create_description.name = "ClassDescription"
+	_create_description.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_create_description.offset_left = 8.0
+	_create_description.offset_top = 8.0
+	_create_description.offset_right = -8.0
+	_create_description.offset_bottom = -8.0
+	_create_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_create_description.add_theme_font_size_override("font_size", 12)
+	_create_description.text = String(CLASS_DESCRIPTIONS_ES[_selected_class_id])
+	description_panel.add_child(_create_description)
 
-	LegacyUiKit.intro_create_stat(_character_create_controls, "HP", 138.0, 4, Color("c56969"))
-	LegacyUiKit.intro_create_stat(_character_create_controls, "INT", 157.0, 3, Color("c568a4"))
-	LegacyUiKit.intro_create_stat(_character_create_controls, "STR", 176.0, 6, Color("9068c5"))
-	LegacyUiKit.intro_create_stat(_character_create_controls, "DEX", 195.0, 3, Color("6893c5"))
+	# Barras de stats base de la clase (VIT/INT/STR/DEX de JobInitialPoints). Viven
+	# en su propio contenedor para repoblarse al cambiar de clase seleccionada.
+	_create_stats_container = Control.new()
+	_create_stats_container.name = "CreateStats"
+	_create_stats_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_create_stats_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_character_create_controls.add_child(_create_stats_container)
+	_populate_create_stats(_selected_class_id)
 
 	var name_label := Label.new()
 	name_label.position = Vector2(15.0, 218.0)
@@ -312,6 +356,105 @@ func _build_character_create_controls(board: Control) -> void:
 	_character_create_controls.add_child(character_feedback_label)
 
 
+# Selector de clase de la pantalla de creación: cuatro slots (Guerrero/Asesino/
+# Sura/Chamán) centrados bajo el modelo 3D, fieles a la selección de shape/job de
+# introCreate.py (el original elige la clase con slots/flechas junto al personaje).
+# Sólo visible en modo creación. Al elegir una clase actualiza el modelo del
+# preview, la descripción, las barras de stats y el class_id que se emite al crear.
+func _build_class_selector(parent: Control) -> void:
+	_class_selector = Control.new()
+	_class_selector.name = "ClassSelector"
+	_class_selector.anchor_left = 400.0 / 800.0
+	_class_selector.anchor_right = 400.0 / 800.0
+	_class_selector.anchor_top = 468.0 / 600.0
+	_class_selector.anchor_bottom = 468.0 / 600.0
+	parent.add_child(_class_selector)
+	var index := 0
+	for class_id: String in GameplayCatalog.SUPPORTED_CLASSES:
+		var button := _kit.legacy_button("large", String(CLASS_NAMES_ES[class_id]))
+		button.name = "ClassButton_%s" % class_id
+		# Sin foco de teclado: evita que Intro/Espacio activen un slot enfocado.
+		button.focus_mode = Control.FOCUS_NONE
+		# Cuatro botones "large" (88px) centrados con paso de 92px: -186, -94, -2, 90.
+		button.position = Vector2(-186.0 + index * 92.0, 0.0)
+		button.pressed.connect(_on_class_selected.bind(class_id))
+		_class_selector.add_child(button)
+		_class_buttons[class_id] = button
+		index += 1
+	_update_class_selection_visuals()
+
+
+# Repuebla las barras de stats base con los puntos iniciales de la clase
+# (constants.cpp JobInitialPoints, vía GameplayCatalog.class_base_stats). La fila
+# "HP" muestra la vitalidad (HT), como el tablero de creación original.
+func _populate_create_stats(class_id: String) -> void:
+	if _create_stats_container == null:
+		return
+	for child: Node in _create_stats_container.get_children():
+		child.free()
+	var stats: Dictionary = GameplayCatalog.class_base_stats(class_id)
+	if stats.is_empty():
+		stats = GameplayCatalog.class_base_stats(GameplayCatalog.CLASS_WARRIOR)
+	LegacyUiKit.intro_create_stat(
+		_create_stats_container, "HP", 138.0, int(stats.get("vitality", 0)), Color("c56969")
+	)
+	LegacyUiKit.intro_create_stat(
+		_create_stats_container, "INT", 157.0, int(stats.get("intelligence", 0)), Color("c568a4")
+	)
+	LegacyUiKit.intro_create_stat(
+		_create_stats_container, "STR", 176.0, int(stats.get("strength", 0)), Color("9068c5")
+	)
+	LegacyUiKit.intro_create_stat(
+		_create_stats_container, "DEX", 195.0, int(stats.get("dexterity", 0)), Color("6893c5")
+	)
+
+
+func _on_class_selected(class_id: String) -> void:
+	if _selected_class_id == class_id:
+		return
+	_selected_class_id = class_id
+	if not _create_pending:
+		_create_feedback_override = ""
+	_update_class_selection_visuals()
+	_apply_class_to_preview(class_id)
+	if _create_description != null:
+		_create_description.text = String(CLASS_DESCRIPTIONS_ES[class_id])
+	_populate_create_stats(class_id)
+	_update_character_create_form()
+
+
+# El slot de la clase elegida queda deshabilitado (aspecto "activo/pulsado"); los
+# demás quedan clicables.
+func _update_class_selection_visuals() -> void:
+	for class_id: String in _class_buttons:
+		var button := _class_buttons[class_id] as Button
+		if button != null:
+			button.disabled = (class_id == _selected_class_id)
+
+
+# Cambia el modelo del preview 3D al cuerpo de la clase indicada, conservando la
+# animación de espera (intro_wait). Fail-closed si el actor aún no existe.
+func _apply_class_to_preview(class_id: String) -> void:
+	if _intro_warrior == null:
+		return
+	if _intro_warrior.has_method("set_class_model"):
+		_intro_warrior.set_class_model(class_id)
+	_intro_warrior.play_motion("intro_wait")
+
+
+## Clase seleccionada en el formulario de creación (usada por las pruebas de flujo).
+func selected_class_id() -> String:
+	return _selected_class_id
+
+
+## Selección de clase programática (paridad con un clic en el slot). La usan las
+## pruebas de flujo real para crear personajes de clases no-guerreras.
+func select_class(class_id: String) -> void:
+	if not _class_buttons.has(class_id):
+		return
+	_on_class_selected(class_id)
+
+
 # Reinicio al salir de la lista de personajes (login/mundo): equivale a la rama
 # `else` del render del HUD original.
 func reset() -> void:
@@ -320,6 +463,13 @@ func reset() -> void:
 	_create_feedback_override = ""
 	_create_feedback_is_error = false
 	_character_screen_mode = CharacterScreenMode.UNSET
+	# El formulario de creación vuelve al Guerrero por defecto (flujo idéntico al
+	# previo cuando no se cambia de clase).
+	_selected_class_id = GameplayCatalog.CLASS_WARRIOR
+	_update_class_selection_visuals()
+	if _create_description != null:
+		_create_description.text = String(CLASS_DESCRIPTIONS_ES[_selected_class_id])
+	_populate_create_stats(_selected_class_id)
 	_update_character_create_form()
 
 
@@ -332,11 +482,16 @@ func render_characters(characters: Array) -> void:
 		if typeof(previous_metadata) in [TYPE_INT, TYPE_FLOAT]:
 			previous_id = int(previous_metadata)
 	_character_options.clear()
+	_roster_class_by_id.clear()
 	for character_variant: Variant in characters:
 		var character: Dictionary = character_variant
+		var character_class := str(character.get("class_id", GameplayCatalog.CLASS_WARRIOR))
+		_roster_class_by_id[int(character.character_id)] = character_class
 		_character_options.add_item(
-			"%s · Warrior · Reino %d" % [
-				str(character.display_name), int(character.kingdom),
+			"%s · %s · Reino %d" % [
+				str(character.display_name),
+				String(CLASS_NAMES_ES.get(character_class, "Guerrero")),
+				int(character.kingdom),
 			]
 		)
 		var index := _character_options.item_count - 1
@@ -447,7 +602,12 @@ func _update_character_mode_visibility() -> void:
 	if _intro_warrior != null:
 		_intro_warrior.play_motion("intro_wait")
 	_character_class_label.visible = true
+	# Sólo el banner del Guerrero está extraído (warrior_label); la clase se
+	# comunica por el selector, la descripción, el modelo 3D y la línea del roster.
 	_character_class_label.texture = _kit.texture("warrior_label")
+	# El selector de clase sólo aparece en creación (las flechas de slot, en select).
+	if _class_selector != null:
+		_class_selector.visible = not selecting
 	for node_name: String in ["PreviousCharacterButton", "NextCharacterButton"]:
 		var arrow := get_node_or_null(node_name) as Control
 		if arrow != null:
@@ -461,6 +621,8 @@ func _update_character_mode_visibility() -> void:
 			else 1,
 			"Nuevo personaje",
 		)
+		# El preview muestra el modelo de la clase que se está creando.
+		_apply_class_to_preview(_selected_class_id)
 
 
 func _update_selected_character_details() -> void:
@@ -494,6 +656,10 @@ func _update_selected_character_details() -> void:
 	}
 	_update_character_header(
 		int(selected_character.kingdom), str(selected_character.display_name)
+	)
+	# El preview muestra el modelo de la clase del personaje resaltado en el roster.
+	_apply_class_to_preview(
+		str(_roster_class_by_id.get(selected_id, GameplayCatalog.CLASS_WARRIOR))
 	)
 	if select_button != null:
 		select_button.disabled = selected_id <= 0
@@ -549,9 +715,10 @@ func _on_create_pressed() -> void:
 	_create_feedback_override = ""
 	_create_pending = true
 	_update_character_create_form()
-	create_warrior_requested.emit(
+	create_character_requested.emit(
 		display_name,
 		kingdom_options.get_item_id(kingdom_options.selected),
+		_selected_class_id,
 	)
 
 
