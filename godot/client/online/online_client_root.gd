@@ -716,6 +716,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		# K abre la ventana de habilidades (Skill_Page del characterwindow original).
 		hud.call("toggle_skill")
 		get_viewport().set_input_as_handled()
+	elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
+		# Teclas 1..9: usar el quickslot del cinturón (game.py:321-329 DIK_1..DIK_9 ->
+		# __PressNumKey -> pressNumber == __PressQuickSlot -> RequestUseLocalQuickSlot).
+		# El cinturón tiene 8 huecos: la tecla 9 queda fail-closed en el taskbar.
+		hud.call("use_quickslot", event.keycode - KEY_1)
+		get_viewport().set_input_as_handled()
+	elif event.keycode >= KEY_F1 and event.keycode <= KEY_F4:
+		# F1..F4: segundo grupo de quickslots (game.py:330-333 DIK_F1..F4 ->
+		# __PressQuickSlot(4..7)).
+		hud.call("use_quickslot", 4 + (event.keycode - KEY_F1))
+		get_viewport().set_input_as_handled()
 	elif event.keycode == KEY_Z or event.keycode == KEY_QUOTELEFT:
 		# Recoger el objeto del suelo más cercano (game.py Z / ` -> PickUpItem).
 		_pickup_nearest_drop()

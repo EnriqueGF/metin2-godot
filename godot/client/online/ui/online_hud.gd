@@ -195,6 +195,11 @@ func _build_world_hud() -> void:
 	_taskbar.system_window_requested.connect(_on_system_window_requested)
 	_taskbar.quest_toggle_requested.connect(_on_quest_toggle_requested)
 	_taskbar.skill_toggle_requested.connect(_on_skill_toggle_requested)
+	# Usar un quickslot del cinturón reenvía use_item sobre el slot resuelto (mismo
+	# canal que la ventana de inventario).
+	_taskbar.use_item_requested.connect(
+		func(slot: int) -> void: use_item_requested.emit(slot)
+	)
 
 	_minimap = LegacyWorldMinimap.new(_ui_kit)
 	_world_panel.add_child(_minimap)
@@ -373,6 +378,14 @@ func toggle_skill() -> void:
 func toggle_minimap() -> void:
 	if _minimap != null:
 		_minimap.toggle()
+
+
+# Usa el quickslot `index` del cinturón (teclas numéricas del root, o clic en el
+# hueco). El taskbar resuelve el slot de inventario y emite use_item; fail-closed si
+# el ítem ya no está. El keybind numérico vive en online_client_root.gd.
+func use_quickslot(index: int) -> void:
+	if _taskbar != null:
+		_taskbar.use_quickslot(index)
 
 
 # Enter abre/enfoca la línea de chat (como en el cliente original: Enter escribe,

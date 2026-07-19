@@ -7,6 +7,17 @@ extends Control
 ## No orquesta ventanas: sólo emite señales que el HUD reenvía.
 
 const LegacyUiKit = preload("res://client/online/ui/legacy_ui_kit.gd")
+const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
+
+# Marcador del dato de arrastre inventario→quickslot. Debe coincidir con el que
+# emite inventory_window.gd (DraggableSlotButton._get_drag_data), fuente del gesto
+# canónico "arrastrar un ítem del inventario a un hueco" (uitaskbar.py:829-852
+# AddQuickSlot / SelectEmptyQuickSlot).
+const QUICKSLOT_DRAG_KIND := "quickslot_assignment"
+# Ocho huecos locales del cinturón: dos grid_table de 4 (taskbar.py:354-409,
+# quick_slot_1 start_index 0 + quick_slot_2 start_index 4).
+const QUICKSLOT_COUNT := 8
+const QUICKSLOT_FONT_COLOR := Color(0.95, 0.92, 0.80)
 
 signal chat_toggle_requested
 signal character_window_requested
@@ -14,12 +25,23 @@ signal inventory_window_requested
 signal system_window_requested
 signal quest_toggle_requested
 signal skill_toggle_requested
+# El jugador usó un quickslot (clic en el hueco o tecla numérica): el HUD lo
+# reenvía como use_item sobre el slot de inventario resuelto. Mismo canal que la
+# ventana de inventario; fail-closed si el ítem ya no está.
+signal use_item_requested(slot: int)
 
 var _kit: LegacyUiKit
 var _hp_gauge: TextureProgressBar
 var _sp_gauge: TextureProgressBar
 var _st_gauge: TextureProgressBar
 var _exp_points: Array[TextureRect] = []
+# Cinturón de quickslots: celdas interactivas (8), la referencia estable asignada a
+# cada hueco (instance_id + vnum) y una copia del último inventario renderizado para
+# resolver el slot actual del ítem en cada uso.
+var _quickslot_cells: Array[Button] = []
+var _quickslot_refs: Array = []
+var _current_inventory: Array = []
+var _is_dead := false
 
 
 func _init(kit: LegacyUiKit) -> void:
@@ -181,12 +203,25 @@ func _add_quest_button() -> void:
 
 
 func _build_quickslots() -> void:
-	# quickslot_board canónico: x=554, dos grupos de 4 huecos y columna de
-	# paginación en x=826.
+	# quickslot_board canónico (taskbar.py:329-459): x=554, dos grupos de 4 huecos
+	# (quick_slot_1 con start_index 0, quick_slot_2 con start_index 4) y columna de
+	# paginación en x=826. Los huecos son ahora celdas interactivas: aceptan el ítem
+	# arrastrado del inventario y lo usan al pulsarlas.
+	_quickslot_refs.resize(QUICKSLOT_COUNT)
+	_quickslot_refs.fill(null)
+	_quickslot_cells.clear()
 	for slot_index in 4:
-		_add_quickslot_cell(Vector2(554.0 + 32.0 * slot_index, 3.0), "taskbar_key_%d" % (slot_index + 1))
-	for slot_index in 4:
-		_add_quickslot_cell(Vector2(696.0 + 32.0 * slot_index, 3.0), "taskbar_key_f%d" % (slot_index + 1))
+		_add_quickslot_cell(
+			slot_index,
+			Vector2(554.0 + 32.0 * slot_index, 3.0),
+			"taskbar_key_%d" % (slot_index + 1),
+		)
+	for group_index in 4:
+		_add_quickslot_cell(
+			group_index + 4,
+			Vector2(696.0 + 32.0 * group_index, 3.0),
+			"taskbar_key_f%d" % (group_index + 1),
+		)
 
 	var page_board := TextureRect.new()
 	page_board.texture = _kit.texture("taskbar_quick_board")
@@ -201,17 +236,55 @@ func _build_quickslots() -> void:
 	add_child(page_down)
 
 
-func _add_quickslot_cell(cell_position: Vector2, key_asset: String) -> void:
-	var cell := TextureRect.new()
-	cell.texture = _kit.texture("taskbar_slot_base")
+func _add_quickslot_cell(index: int, cell_position: Vector2, key_asset: String) -> void:
+	var cell := QuickslotCell.new()
+	cell.index = index
+	cell.on_assign = Callable(self, "assign_quickslot")
+	cell.flat = true
+	cell.focus_mode = Control.FOCUS_NONE
 	cell.position = cell_position
-	cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(cell)
+	cell.custom_minimum_size = Vector2(32.0, 32.0)
+	cell.size = Vector2(32.0, 32.0)
+
+	var base := TextureRect.new()
+	base.name = "Background"
+	base.texture = _kit.texture("taskbar_slot_base")
+	base.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.add_child(base)
+
+	# Glifo de la tecla (1..4 / f1..f4): placeholder del hueco vacío en el cliente
+	# original. Se oculta cuando el hueco tiene un ítem asignado y presente.
 	var key_icon := TextureRect.new()
+	key_icon.name = "KeyGlyph"
 	key_icon.texture = _kit.texture(key_asset)
 	key_icon.position = Vector2(3.0, 3.0)
 	key_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cell.add_child(key_icon)
+
+	var icon := TextureRect.new()
+	icon.name = "Icon"
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.visible = false
+	cell.add_child(icon)
+
+	var label := Label.new()
+	label.name = "Content"
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", 10)
+	label.add_theme_color_override("font_color", QUICKSLOT_FONT_COLOR)
+	cell.add_child(label)
+
+	# Pulsar el hueco usa el ítem asignado (uitaskbar.py:863-866
+	# UnselectItemQuickSlot -> RequestUseLocalQuickSlot).
+	cell.pressed.connect(use_quickslot.bind(index))
+	add_child(cell)
+	_quickslot_cells.append(cell)
 
 
 func _taskbar_fill(
@@ -230,6 +303,11 @@ func _taskbar_fill(
 
 
 func render(state: RefCounted) -> void:
+	# El cinturón resuelve el slot del ítem asignado desde el inventario vivo, así que
+	# cachea el inventario y el estado de muerte antes de repintar los huecos.
+	_is_dead = bool(state.is_dead)
+	_current_inventory = state.inventory if typeof(state.inventory) == TYPE_ARRAY else []
+	_repaint_quickslots()
 	if _hp_gauge != null:
 		_hp_gauge.max_value = maxf(1.0, float(state.max_hp))
 		_hp_gauge.value = clampf(float(state.hp), 0.0, float(_hp_gauge.max_value))
@@ -250,3 +328,127 @@ func render(state: RefCounted) -> void:
 			_exp_points[point_index].modulate = (
 				Color(1.0, 1.0, 1.0, 1.0) if lit else Color(1.0, 1.0, 1.0, 0.25)
 			)
+
+
+# --- Quickslots (cinturón) ---------------------------------------------------
+
+# Asigna un ítem al hueco `index`. `assignment` es el dato de arrastre del
+# inventario ({instance_id, vnum}); se guarda una referencia ESTABLE por
+# instance_id (uitaskbar.py:829-844 AddQuickSlot -> RequestAddLocalQuickSlot con
+# el slot de inventario; aquí la referencia sigue al propio ítem al reordenarse).
+# Fail-closed: sólo se admiten consumibles (paridad con
+# item.CanAddToQuickSlotItem, uitaskbar.py:820-825 canAddQuickSlot).
+func assign_quickslot(index: int, assignment: Dictionary) -> void:
+	if index < 0 or index >= _quickslot_refs.size():
+		return
+	var vnum := int(assignment.get("vnum", 0))
+	var instance_id := int(assignment.get("instance_id", 0))
+	if instance_id <= 0:
+		return
+	var definition := GameplayCatalog.item(vnum)
+	if str(definition.get("kind", "")) != "consumable":
+		return
+	_quickslot_refs[index] = {"instance_id": instance_id, "vnum": vnum}
+	_repaint_quickslot_cell(index)
+
+
+# Usa el ítem asignado al hueco `index`: resuelve su slot actual en el inventario y
+# emite use_item sobre él. Fail-closed si el personaje está muerto, el índice está
+# fuera de rango, el hueco está vacío o el ítem ya no está en el inventario
+# (uitaskbar.py:863-866 / game.py:501-508 RequestUseLocalQuickSlot).
+func use_quickslot(index: int) -> void:
+	if _is_dead:
+		return
+	var slot := _resolve_quickslot_slot(index)
+	if slot < 0:
+		return
+	use_item_requested.emit(slot)
+
+
+# Slot actual (índice de inventario) del ítem asignado al hueco, o -1 si el hueco
+# está vacío o el ítem ya no está. La referencia se sigue por instance_id, así que
+# resiste el reordenamiento del inventario.
+func _resolve_quickslot_slot(index: int) -> int:
+	if index < 0 or index >= _quickslot_refs.size():
+		return -1
+	var ref: Variant = _quickslot_refs[index]
+	if typeof(ref) != TYPE_DICTIONARY:
+		return -1
+	var instance_id := int(ref.get("instance_id", 0))
+	if instance_id <= 0:
+		return -1
+	for slot in range(_current_inventory.size()):
+		var entry: Variant = _current_inventory[slot]
+		if typeof(entry) == TYPE_DICTIONARY and int(entry.get("instance_id", 0)) == instance_id:
+			return slot
+	return -1
+
+
+func _repaint_quickslots() -> void:
+	for index in range(_quickslot_cells.size()):
+		_repaint_quickslot_cell(index)
+
+
+func _repaint_quickslot_cell(index: int) -> void:
+	if index < 0 or index >= _quickslot_cells.size():
+		return
+	var cell := _quickslot_cells[index]
+	var slot := _resolve_quickslot_slot(index)
+	if slot < 0:
+		_clear_quickslot_item(cell)
+		return
+	var item: Variant = _current_inventory[slot]
+	var vnum := int(item.get("vnum", 0))
+	var count := int(item.get("count", 1))
+	var definition := GameplayCatalog.item(vnum)
+	var display_name := str(definition.get("display_name_es", ""))
+	if display_name.is_empty():
+		display_name = "vnum %d" % vnum
+	_paint_quickslot_item(cell, vnum, display_name, count)
+
+
+# Pinta el ítem asignado en el hueco: icono real (item_icon_<vnum>) si existe, o la
+# inicial del nombre + la cantidad como respaldo (mismo criterio que la ventana de
+# inventario). Oculta el glifo de la tecla mientras hay ítem.
+func _paint_quickslot_item(cell: Button, vnum: int, display_name: String, count: int) -> void:
+	var key_glyph := cell.get_node("KeyGlyph") as TextureRect
+	var icon := cell.get_node("Icon") as TextureRect
+	var label := cell.get_node("Content") as Label
+	key_glyph.visible = false
+	var icon_texture := _kit.texture("item_icon_%d" % vnum)
+	if icon_texture != null:
+		icon.texture = icon_texture
+		icon.visible = true
+		label.text = str(count) if count > 1 else ""
+	else:
+		icon.visible = false
+		icon.texture = null
+		var initial := display_name.strip_edges().substr(0, 1).to_upper()
+		if initial.is_empty():
+			initial = "?"
+		label.text = "%s\n%d" % [initial, count] if count > 1 else initial
+	cell.tooltip_text = "%s x%d" % [display_name, count] if count > 1 else display_name
+
+
+func _clear_quickslot_item(cell: Button) -> void:
+	(cell.get_node("KeyGlyph") as TextureRect).visible = true
+	var icon := cell.get_node("Icon") as TextureRect
+	icon.visible = false
+	icon.texture = null
+	(cell.get_node("Content") as Label).text = ""
+	cell.tooltip_text = ""
+
+
+# Celda de quickslot: Button que además acepta el ítem arrastrado desde el
+# inventario (destino del drag-and-drop nativo de Godot). Un clic sin arrastre
+# dispara `pressed` (usar); un arrastre soltado encima llama `_drop_data` (asignar).
+class QuickslotCell extends Button:
+	var index := 0
+	var on_assign := Callable()
+
+	func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
+		return data is Dictionary and str(data.get("kind", "")) == "quickslot_assignment"
+
+	func _drop_data(_at_position: Vector2, data: Variant) -> void:
+		if on_assign.is_valid() and data is Dictionary:
+			on_assign.call(index, data)

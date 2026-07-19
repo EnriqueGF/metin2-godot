@@ -204,7 +204,7 @@ func _build_money_slot() -> void:
 # `taskbar_slot_base` de fondo, un icono opcional y un Label de texto. Los hijos
 # ignoran el ratón para que la pulsación llegue siempre al Button.
 func _make_slot_cell(cell_size: Vector2) -> Button:
-	var cell := Button.new()
+	var cell := DraggableSlotButton.new()
 	cell.flat = true
 	cell.focus_mode = Control.FOCUS_NONE
 	cell.custom_minimum_size = cell_size
@@ -330,6 +330,19 @@ func _render_item_cell(cell_index: int, item: Variant) -> void:
 	_paint_cell(cell, vnum, display_name, count if stackable else 0)
 	# Sólo interactiva si el item es accionable y el personaje está vivo.
 	cell.disabled = _is_dead or not _is_actionable(definition)
+	# Los consumibles se pueden arrastrar a un quickslot del taskbar (uitaskbar.py:
+	# 820-825 canAddQuickSlot / item.CanAddToQuickSlotItem). El dato de arrastre lleva
+	# una referencia estable al ítem (instance_id) para seguirlo al reordenarse el
+	# inventario. El resto de celdas no se arrastran (payload vacío).
+	var instance_id := int(item.get("instance_id", 0))
+	if _is_usable(definition) and instance_id > 0:
+		(cell as DraggableSlotButton).drag_payload = {
+			"kind": "quickslot_assignment",
+			"instance_id": instance_id,
+			"vnum": vnum,
+		}
+	else:
+		(cell as DraggableSlotButton).drag_payload = {}
 
 
 func _render_equipment_slot(slot_name: String, entry: Variant) -> void:
@@ -370,6 +383,8 @@ func _clear_cell(cell: Button) -> void:
 	icon.texture = null
 	label.text = ""
 	cell.tooltip_text = ""
+	if cell is DraggableSlotButton:
+		(cell as DraggableSlotButton).drag_payload = {}
 
 
 # --- Handlers ----------------------------------------------------------------
@@ -441,3 +456,37 @@ func _roman(index: int) -> String:
 # textura → las celdas caen al Label con la inicial del nombre.
 func _item_icon_texture(vnum: int) -> Texture2D:
 	return _texture("item_icon_%d" % vnum)
+
+
+# Celda de slot arrastrable. Reproduce el gesto canónico de arrastrar un ítem del
+# inventario a un quickslot del taskbar (game.py:1236-1258 OnMouseLeftButtonUp con
+# el objeto adjunto + uitaskbar.py:829-852 AddQuickSlot). `drag_payload` sólo se
+# rellena para los consumibles; vacío => la celda no inicia arrastre. Un clic sin
+# movimiento sigue disparando `pressed` (usar/equipar), como hasta ahora.
+class DraggableSlotButton extends Button:
+	var drag_payload: Dictionary = {}
+
+	func _get_drag_data(_at_position: Vector2) -> Variant:
+		if drag_payload.is_empty():
+			return null
+		var preview := Control.new()
+		preview.size = Vector2(32.0, 32.0)
+		var icon := get_node_or_null("Icon") as TextureRect
+		var content := get_node_or_null("Content") as Label
+		if icon != null and icon.visible and icon.texture != null:
+			var icon_preview := TextureRect.new()
+			icon_preview.texture = icon.texture
+			icon_preview.size = Vector2(32.0, 32.0)
+			icon_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			preview.add_child(icon_preview)
+		elif content != null:
+			var label_preview := Label.new()
+			label_preview.text = content.text
+			label_preview.size = Vector2(32.0, 32.0)
+			label_preview.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			label_preview.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			label_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			preview.add_child(label_preview)
+		set_drag_preview(preview)
+		return drag_payload.duplicate()
