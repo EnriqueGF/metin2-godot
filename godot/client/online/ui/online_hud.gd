@@ -193,6 +193,7 @@ func _build_world_hud() -> void:
 	_taskbar.character_window_requested.connect(_on_character_window_requested)
 	_taskbar.inventory_window_requested.connect(_on_inventory_window_requested)
 	_taskbar.system_window_requested.connect(_on_system_window_requested)
+	_taskbar.quest_toggle_requested.connect(_on_quest_toggle_requested)
 
 	_minimap = LegacyWorldMinimap.new(_ui_kit)
 	_world_panel.add_child(_minimap)
@@ -316,6 +317,11 @@ func _on_system_window_requested() -> void:
 		_windows.toggle_system()
 
 
+func _on_quest_toggle_requested() -> void:
+	if _windows != null:
+		_windows.toggle_quest()
+
+
 func show_loading(_city_label: String) -> void:
 	if _loading_overlay != null:
 		_loading_overlay.show_loading()
@@ -341,6 +347,13 @@ func toggle_inventory() -> void:
 func toggle_character() -> void:
 	if _windows != null:
 		_windows.toggle_character()
+
+
+# Diario de misiones (tecla canónica Q en el cliente original). El HUD sólo expone el
+# toggle; el keybind lo decide el root, fuera de esta pieza.
+func toggle_quest() -> void:
+	if _windows != null:
+		_windows.toggle_quest()
 
 
 func toggle_minimap() -> void:

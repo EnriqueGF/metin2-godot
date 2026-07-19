@@ -12,6 +12,7 @@ signal chat_toggle_requested
 signal character_window_requested
 signal inventory_window_requested
 signal system_window_requested
+signal quest_toggle_requested
 
 var _kit: LegacyUiKit
 var _hp_gauge: TextureProgressBar
@@ -98,6 +99,45 @@ func _build() -> void:
 		else:
 			button.pressed.connect(handler)
 		add_child(button)
+
+	_add_quest_button()
+
+
+# Botón del diario de misiones. El taskbar de 0.4.1 (locale/es/ui/taskbar.py) sólo trae
+# Character/Inventory/Community/System, así que no hay asset `taskbar_quest_*`; se
+# reconstruye con la celda canónica `taskbar_slot_base` (32x32, la misma pieza de los
+# quickslots) y una etiqueta "Q" (la tecla canónica del diario en el cliente original).
+# Se sitúa un paso (34 px) a la izquierda del cluster de botones de ventana.
+func _add_quest_button() -> void:
+	var button := Button.new()
+	button.name = "QuestButton"
+	button.flat = true
+	button.focus_mode = Control.FOCUS_NONE
+	button.position = Vector2(1102.0, 3.0)
+	button.custom_minimum_size = Vector2(32.0, 32.0)
+	button.size = Vector2(32.0, 32.0)
+	button.tooltip_text = "Misiones (Q)"
+
+	var base := TextureRect.new()
+	base.name = "Base"
+	base.texture = _kit.texture("taskbar_slot_base")
+	base.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(base)
+
+	var glyph := Label.new()
+	glyph.name = "Glyph"
+	glyph.text = "Q"
+	glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glyph.add_theme_font_size_override("font_size", 14)
+	glyph.add_theme_color_override("font_color", Color(0.94, 0.88, 0.66))
+	button.add_child(glyph)
+
+	button.pressed.connect(func() -> void: quest_toggle_requested.emit())
+	add_child(button)
 
 
 func _build_quickslots() -> void:

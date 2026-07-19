@@ -690,6 +690,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.keycode == KEY_M:
 		hud.call("toggle_minimap")
 		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_Q:
+		# Q abre el diario de misiones (tecla canónica del QuestWindow).
+		hud.call("toggle_quest")
+		get_viewport().set_input_as_handled()
 	elif event.keycode == KEY_Z or event.keycode == KEY_QUOTELEFT:
 		# Recoger el objeto del suelo más cercano (game.py Z / ` -> PickUpItem).
 		_pickup_nearest_drop()

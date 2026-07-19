@@ -15,6 +15,7 @@ const InventoryWindow = preload("res://client/online/ui/windows/inventory_window
 const CharacterWindow = preload("res://client/online/ui/windows/character_window.gd")
 const ShopWindow = preload("res://client/online/ui/windows/shop_window.gd")
 const SystemWindow = preload("res://client/online/ui/windows/system_window.gd")
+const QuestWindow = preload("res://client/online/ui/windows/quest_window.gd")
 
 signal use_item_requested(slot: int)
 signal equip_item_requested(slot: int)
@@ -50,6 +51,7 @@ var _inventory_modal: InventoryWindow
 var _character_modal: CharacterWindow
 var _shop_modal: ShopWindow
 var _system_modal: SystemWindow
+var _quest_modal: QuestWindow
 var _travel_destination_map_id := 0
 var _selected_npc_entity_id := 0
 
@@ -191,6 +193,13 @@ func _build_modular_windows() -> void:
 		func() -> void: return_to_select_requested.emit()
 	)
 
+	# Diario de misiones (sólo lectura): sin señales de acción, sólo se alterna y
+	# se refresca con render(state). Aceptar la misión sigue siendo interacción con
+	# el Guardián. Posición canónica libre, sin solapar inventario (1104) ni tienda.
+	_quest_modal = QuestWindow.new(_kit.textures)
+	_quest_modal.position = Vector2(690.0, 120.0)
+	add_child(_quest_modal)
+
 
 func _on_music_volume_changed(percent: int) -> void:
 	_set_bus_volume("Music", percent)
@@ -244,6 +253,11 @@ func toggle_inventory() -> void:
 func toggle_system() -> void:
 	if _system_modal != null:
 		_system_modal.toggle_window()
+
+
+func toggle_quest() -> void:
+	if _quest_modal != null:
+		_quest_modal.toggle_window()
 
 
 func render(state: RefCounted) -> void:
@@ -338,6 +352,10 @@ func render(state: RefCounted) -> void:
 			_shop_modal.show_window()
 		elif not shop_selected and _shop_modal.visible:
 			_shop_modal.hide_window()
+	# El diario de misiones se refresca siempre con el progreso actual; su
+	# visibilidad la controla el jugador desde el botón de la taskbar (toggle_quest).
+	if _quest_modal != null:
+		_quest_modal.render(state)
 
 	var quest_stage := int(state.quest_flags.get("main_quest_lv1.stage", 0))
 	var wild_dogs := int(state.quest_flags.get("main_quest_lv1.wild_dogs", 0))
