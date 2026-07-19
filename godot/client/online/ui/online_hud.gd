@@ -341,3 +341,12 @@ func toggle_character() -> void:
 func toggle_minimap() -> void:
 	if _minimap != null:
 		_minimap.toggle()
+
+
+# Enter abre/enfoca la línea de chat (como en el cliente original: Enter escribe,
+# Enter envía). Devuelve true si el chat quedó visible y con foco.
+func toggle_chat() -> bool:
+	if _chat == null:
+		return false
+	_chat.toggle()
+	return _chat.is_input_visible() if _chat.has_method("is_input_visible") else false

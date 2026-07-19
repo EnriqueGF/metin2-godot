@@ -72,6 +72,10 @@ func toggle() -> void:
 		_input.grab_focus()
 
 
+func is_input_visible() -> bool:
+	return _input_row != null and _input_row.visible
+
+
 func _on_send_pressed() -> void:
 	var message := _input.text.strip_edges()
 	if message.is_empty():

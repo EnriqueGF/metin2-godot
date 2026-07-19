@@ -685,6 +685,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Recoger el objeto del suelo más cercano (game.py Z / ` -> PickUpItem).
 		_pickup_nearest_drop()
 		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
+		# Enter abre y enfoca el chat (game.py: Enter escribe, Enter envía). Una vez
+		# enfocado, la tecla la consume el LineEdit y no vuelve aquí.
+		hud.call("toggle_chat")
+		get_viewport().set_input_as_handled()
 
 
 func _on_camera_orbit_started() -> void:
