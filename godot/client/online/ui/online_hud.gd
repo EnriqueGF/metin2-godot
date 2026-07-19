@@ -411,6 +411,13 @@ func toggle_party() -> void:
 		_windows.toggle_party()
 
 
+# Ventana de gremio. El HUD sólo expone el toggle; el keybind lo decide el root, fuera de
+# esta pieza. Las 6 páginas van inertes (estado inerte) hasta que exista el sistema de gremios.
+func toggle_guild() -> void:
+	if _windows != null:
+		_windows.toggle_guild()
+
+
 func toggle_minimap() -> void:
 	if _minimap != null:
 		_minimap.toggle()

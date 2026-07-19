@@ -21,6 +21,7 @@ const ExchangeWindow = preload("res://client/online/ui/windows/exchange_window.g
 const SafeboxWindow = preload("res://client/online/ui/windows/safebox_window.gd")
 const MessengerWindow = preload("res://client/online/ui/windows/messenger_window.gd")
 const PartyWindow = preload("res://client/online/ui/windows/party_window.gd")
+const GuildWindow = preload("res://client/online/ui/windows/guild_window.gd")
 
 signal use_item_requested(slot: int)
 signal equip_item_requested(slot: int)
@@ -63,6 +64,7 @@ var _exchange_modal: ExchangeWindow
 var _safebox_modal: SafeboxWindow
 var _messenger_modal: MessengerWindow
 var _party_modal: PartyWindow
+var _guild_modal: GuildWindow
 var _travel_destination_map_id := 0
 var _selected_npc_entity_id := 0
 
@@ -255,6 +257,14 @@ func _build_modular_windows() -> void:
 	_party_modal.position = Vector2(10.0, 52.0)
 	add_child(_party_modal)
 
+	# Ventana de gremio (6 páginas conmutables por pestañas, TODAS inertes hasta que exista
+	# el sistema de gremios): sólo se alterna y se refresca con render(state); no emite
+	# acciones. Recreada 1:1 de guildwindow.py + guildwindow_*page.py (376x356). Posición
+	# canónica libre, centrada, sin solapar personaje (24) ni inventario (1104).
+	_guild_modal = GuildWindow.new(_kit.textures)
+	_guild_modal.position = Vector2(452.0, 100.0)
+	add_child(_guild_modal)
+
 
 func _on_music_volume_changed(percent: int) -> void:
 	_set_bus_volume("Music", percent)
@@ -338,6 +348,11 @@ func toggle_messenger() -> void:
 func toggle_party() -> void:
 	if _party_modal != null:
 		_party_modal.toggle_window()
+
+
+func toggle_guild() -> void:
+	if _guild_modal != null:
+		_guild_modal.toggle_window()
 
 
 func render(state: RefCounted) -> void:
@@ -454,6 +469,11 @@ func render(state: RefCounted) -> void:
 		_messenger_modal.render(state)
 	if _party_modal != null:
 		_party_modal.render(state)
+	# Gremio: recreación fiel del layout (6 páginas), INERTE hasta que exista el sistema de
+	# gremios; se refresca con el estado (no pinta nada) y su visibilidad la controla el
+	# jugador desde el toggle correspondiente.
+	if _guild_modal != null:
+		_guild_modal.render(state)
 
 	var quest_stage := int(state.quest_flags.get("main_quest_lv1.stage", 0))
 	var wild_dogs := int(state.quest_flags.get("main_quest_lv1.wild_dogs", 0))
