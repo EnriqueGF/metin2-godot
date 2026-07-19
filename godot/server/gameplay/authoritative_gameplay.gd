@@ -47,6 +47,10 @@ var _combo_state: Dictionary = {}
 var _next_wave_entity_id: int = 900_000_000
 var events: Array[Dictionary] = []
 var position_validator: Callable
+# Consulta de ZONA SEGURA (ATTR_BANPK): true si la posición está en zona sin combate
+# (plaza del pueblo). Ahí se prohíbe el daño (battle_is_attackable, battle.cpp:67-77).
+# Por defecto "nunca zona segura" para los tests sin datos de colisión.
+var safe_zone_query: Callable
 var town_spawns: Dictionary = {}
 
 var _next_drop_entity_id: int = 1_000_000
@@ -59,6 +63,7 @@ var _drop_rng := RandomNumberGenerator.new()
 
 func _init() -> void:
 	position_validator = Callable(CityMapRules, "contains")
+	safe_zone_query = Callable(self, "_never_safe_zone")
 	for map_id in CityMapRules.MAPS:
 		town_spawns[map_id] = CityMapRules.default_spawn(map_id)
 	# Semilla fija: reproducibilidad determinista de las tiradas de combate.
@@ -68,6 +73,20 @@ func _init() -> void:
 
 func set_position_validator(validator: Callable) -> void:
 	position_validator = validator if validator.is_valid() else Callable(CityMapRules, "contains")
+
+
+func set_safe_zone_query(query: Callable) -> void:
+	safe_zone_query = query if query.is_valid() else Callable(self, "_never_safe_zone")
+
+
+func _never_safe_zone(_map_id: int, _position: Vector2i) -> bool:
+	return false
+
+
+# ¿Está prohibido el combate por zona segura? true si el atacante O la víctima están
+# en una celda ATTR_BANPK (plaza del pueblo). Espeja battle_is_attackable (battle.cpp:67).
+func _combat_forbidden_by_safe_zone(map_id: int, attacker_pos: Vector2i, victim_pos: Vector2i) -> bool:
+	return bool(safe_zone_query.call(map_id, attacker_pos)) or bool(safe_zone_query.call(map_id, victim_pos))
 
 
 func set_town_spawns(values: Dictionary) -> Dictionary:
@@ -354,6 +373,9 @@ func _attack(state, command: Dictionary) -> Dictionary:
 		return _failure("ATTACK_OUT_OF_RANGE", command.sequence)
 	if not _segment_is_walkable(state.map_id, state.position, mob.position):
 		return _failure("ATTACK_BLOCKED", command.sequence)
+	# Zona segura (plaza): no se puede atacar si el jugador o el mob están en ATTR_BANPK.
+	if _combat_forbidden_by_safe_zone(state.map_id, state.position, mob.position):
+		return _failure("ATTACK_IN_SAFE_ZONE", command.sequence)
 	if tick < state.next_attack_tick:
 		return _failure("ATTACK_COOLDOWN", command.sequence)
 
@@ -1160,14 +1182,19 @@ func _process_mob_tick() -> void:
 			target.position,
 			GameplayCatalog.WILD_DOG_SOURCE_ATTACK_RANGE
 		):
-			mob.position = _walkable_step_toward(
+			mob.position = _mob_step_toward(
 				mob.map_id,
 				mob.position,
 				target.position,
 				GameplayCatalog.ALPHA_PLACEHOLDER_MOB_MOVE_PER_TICK
 			)
 		elif tick >= int(mob.next_attack_tick):
-			if _segment_is_walkable(mob.map_id, mob.position, target.position):
+			# Zona segura (plaza): el mob no puede dañar al jugador si él o el jugador
+			# están en ATTR_BANPK (battle_is_attackable). El mob puede seguir acercándose.
+			if (
+				_segment_is_walkable(mob.map_id, mob.position, target.position)
+				and not _combat_forbidden_by_safe_zone(mob.map_id, mob.position, target.position)
+			):
 				# Cadencia canónica: CalculateDuration(ATT_SPEED, 2000) ≈ 2000 ms
 				# (40 ticks a velocidad 100), no los 1000 ms del placeholder.
 				mob.next_attack_tick = mini(
@@ -1362,6 +1389,16 @@ func _walkable_step_toward(
 		if fallback != origin and _segment_is_walkable(map_id, origin, fallback):
 			return fallback
 	return origin
+
+
+# Paso de un mob que, además de respetar la colisión, NO entra en la zona segura
+# (plaza): si el siguiente paso caería en una celda ATTR_BANPK, el mob se queda en el
+# borde. Así los animales no invaden el pueblo (aunque persigan al jugador hasta ahí).
+func _mob_step_toward(map_id: int, origin: Vector2i, destination: Vector2i, maximum_step: int) -> Vector2i:
+	var candidate := _walkable_step_toward(map_id, origin, destination, maximum_step)
+	if candidate != origin and bool(safe_zone_query.call(map_id, candidate)):
+		return origin
+	return candidate
 
 
 func _segment_is_walkable(map_id: int, origin: Vector2i, destination: Vector2i) -> bool:

@@ -89,6 +89,12 @@ func set_position_validator(validator: Callable) -> void:
 	gameplay_world.set_position_validator(position_validator)
 
 
+# Consulta de zona segura (ATTR_BANPK) para prohibir el daño en la plaza; solo el
+# gameplay world (el combate) la necesita.
+func set_safe_zone_query(query: Callable) -> void:
+	gameplay_world.set_safe_zone_query(query)
+
+
 func load_city_content(catalog) -> Dictionary:
 	if _content_loaded:
 		return _success(_content_result.duplicate(true))

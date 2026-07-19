@@ -52,6 +52,12 @@ func position_validator() -> Callable:
 	return Callable(self, "is_walkable_global")
 
 
+# Consulta de ZONA SEGURA (ATTR_BANPK): true si la celda es zona sin combate (plaza
+# del pueblo). El servidor la usa para prohibir el daño ahí (como battle_is_attackable).
+func safe_zone_query() -> Callable:
+	return Callable(self, "is_banpk_global")
+
+
 func grid_for_map(map_id: int):
 	return _grids_by_map_id.get(map_id)
 

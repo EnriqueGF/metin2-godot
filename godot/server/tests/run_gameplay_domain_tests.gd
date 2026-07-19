@@ -43,6 +43,7 @@ func _run_all() -> void:
 	_test_attack_speed_cadence()
 	_test_combo_knockback()
 	_test_combo_advance()
+	_test_safe_zone_no_damage()
 	_test_melee_critical()
 	_test_full_authoritative_traversal()
 
@@ -894,6 +895,31 @@ func _test_combo_advance() -> void:
 		dist_after >= float(GameplayCatalog.COMBO_ADVANCE_MIN_GAP) - 5.0,
 		"el avance no atraviesa al mob (respeta el gap mínimo)"
 	)
+
+
+func _test_safe_zone_no_damage() -> void:
+	# En zona segura (plaza, ATTR_BANPK) no hay combate: ni el jugador puede atacar ni
+	# el mob dañar. Espeja battle_is_attackable (battle.cpp:67-77).
+	var world := AuthoritativeGameplay.new()
+	var hero = GameplayCharacterState.create_warrior(3301, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world.add_character(hero).ok, "safe-zone warrior joins")
+	var dog_id := 3_301_101
+	_check(world.spawn_mob(dog_id, GameplayCatalog.MOB_WILD_DOG, 1, hero.position + Vector2i(120, 0)).ok, "safe-zone dog spawns")
+	_check(world.process_command(_command(
+		GameplayProtocolV1.SELECT_TARGET, hero.character_id, 1, {"target_entity_id": dog_id}
+	)).ok, "safe-zone dog is selectable")
+	# Marca la posición del héroe como zona segura.
+	var hero_pos: Vector2i = hero.position
+	world.set_safe_zone_query(func(_map_id: int, pos: Vector2i) -> bool: return pos == hero_pos)
+	var hp_before: int = int(world.mobs[dog_id].hp)
+	var result := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, 2))
+	_check_equal(result.code, "ATTACK_IN_SAFE_ZONE", "no se puede atacar en zona segura")
+	_check_equal(int(world.mobs[dog_id].hp), hp_before, "el mob no recibe daño en zona segura")
+	# Fuera de la zona segura, el ataque vuelve a conectar.
+	world.set_safe_zone_query(func(_map_id: int, _pos: Vector2i) -> bool: return false)
+	var out_result := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, 3))
+	_check(out_result.ok, "fuera de la zona segura el ataque conecta")
+	_check(int(world.mobs[dog_id].hp) < hp_before, "fuera de la zona segura el mob sí recibe daño")
 
 
 func _test_melee_critical() -> void:

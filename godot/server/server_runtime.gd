@@ -145,6 +145,8 @@ func _start_network(arguments: PackedStringArray) -> int:
 		return content_error
 	coordinator = AuthoritativeGameCoordinator.new(aggregate_repository)
 	coordinator.set_position_validator(collision_registry.position_validator())
+	# Zona segura (plaza): sin daño donde la celda es ATTR_BANPK.
+	coordinator.set_safe_zone_query(collision_registry.safe_zone_query())
 	var gameplay_content_result: Dictionary = coordinator.load_city_content(city_catalog)
 	if not gameplay_content_result.ok:
 		push_error("Cannot compose authoritative gameplay content: %s" % gameplay_content_result.code)
