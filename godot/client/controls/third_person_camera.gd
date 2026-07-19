@@ -9,11 +9,13 @@ extends Node3D
 signal orbit_started
 signal orbit_ended
 
-@export var distance := 7.5
+# Valores por defecto canónicos del cliente original (game.py:70-72):
+# cameraDistance=1550 (15.5 m), cameraPitch=27°, cameraRotation=0°.
+@export var distance := 15.5
 @export var minimum_distance := 2.5
-@export var maximum_distance := 16.0
-@export var yaw_radians := deg_to_rad(35.0)
-@export var pitch_radians := deg_to_rad(32.0)
+@export var maximum_distance := 25.0
+@export var yaw_radians := deg_to_rad(0.0)
+@export var pitch_radians := deg_to_rad(27.0)
 @export var minimum_pitch_radians := deg_to_rad(8.0)
 @export var maximum_pitch_radians := deg_to_rad(72.0)
 @export var focus_height := 1.25
