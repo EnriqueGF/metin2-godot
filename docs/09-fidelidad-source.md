@@ -65,6 +65,7 @@ La UI del cliente original está definida por datos + lógica:
 | Armadura de cuerpo cambia el modelo visible (Monje/León/Escama) | `item_proto.txt` (ARMOR_BODY, VALUE1=defensa); modelos `warrior_nahan/saja/cheongrin` (nombre del set = nombre del modelo) |
 | Ventana de habilidades (K) — Skill_Page del characterwindow | `uiscript/characterwindow.py` (24 slots activos + 12 de apoyo, cotas exactas); slots vacíos hasta el sistema de skills |
 | 4 clases (Guerrero/Asesino/Sura/Chamán): stats base y HP/SP por clase | `constants.cpp` JobInitialPoints (st/ht/dx/iq + hp_base 600/650/650/700, sp_base 200) |
+| Habilidad activa por clase con SP y cooldown reales | `client/.../locale/es/skilltable.txt` (col 8 daño, col 9 coste SP, col 12 cooldown); vnums 1/31/61/91; daño = golpe melee × power_percent (placeholder Alpha) |
 | Att grade por clase | `char.cpp:2012-2029` iStatAtk: guerrero/sura `2·ST`, asesino `(4·ST+2·DX)/3`, chamán `(4·ST+2·IQ)/3` (guerrero byte-idéntico) |
 
 ## Assets extraídos de la source (GR2 → GLB, bajo generated/, gitignored)
@@ -102,6 +103,8 @@ inicial (`item/.../weapon/00010.gr2`), 6 cuerpos-armadura, guerrera femenina
 - Números de daño flotantes sobre los mobs al golpearlos.
 - Sonidos específicos por mob al recibir daño y al morir (lobo/jabalí/oso/tigre
   usan su `monster/<mob>/damage_1.wav` y `dead_1.wav`).
+- SP como recurso con consumidor real: una habilidad activa de ataque por clase
+  (coste de SP y cooldown reales del skilltable), lanzable con la tecla R.
 - Diario de misiones fiel abrible con Q (muestra la misión inicial y su progreso X/N).
 - Armadura de cuerpo equipable que cambia el modelo visible del guerrero (3 sets
   canónicos con defensa real), re-adjuntando pelo y arma.
@@ -119,10 +122,11 @@ inicial (`item/.../weapon/00010.gr2`), 6 cuerpos-armadura, guerrera femenina
 
 ## Pendiente (recreación fiel)
 
-- Ventanas restantes (exchange/safebox/party/guild/messenger) desde `uiscript`+`root`;
-  ya están inventario/personaje/tienda/sistema/misiones/habilidades/minimapa/cinturón.
-- SP como recurso + framework de affects/buffs y habilidades por clase (habilita
-  el contenido de la ventana de habilidades y el ataque mágico de sura/chamán).
-- Modelo de clase para jugadores remotos (el world_snapshot aún no transporta
-  `class_id`; hoy los remotos usan el cuerpo por defecto).
+- Ventana de gremio (multipágina) desde `uiscript`+`root`; ya están inventario/
+  personaje/tienda/sistema/misiones/habilidades/minimapa/cinturón/intercambio/almacén.
+- Ampliar habilidades: árbol completo por clase, subida de nivel de skill, framework
+  de affects/buffs (pasivas/apoyo), daño mágico real de sura/chamán, y disparador
+  canónico (clic en la ventana de skills / quickslot) además del atajo R.
+- Sistemas de backend de las ventanas inertes (comercio entre jugadores, almacén,
+  grupo/gremio) y refino de ítems (+0→+9) en el herrero.
 - Loop inicial ampliado: más misiones desde los ficheros de quest del source.
