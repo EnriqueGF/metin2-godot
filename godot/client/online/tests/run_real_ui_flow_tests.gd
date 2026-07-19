@@ -149,6 +149,13 @@ func _run() -> void:
 		"creado" in client.hud._character_feedback_label.text.to_lower(),
 		"successful create is confirmed beside the form",
 	)
+	# En reposo, la pantalla de selección reproduce la animación de espera
+	# (WAIT), no la de selección: introselect.py:369 SetLoopMotion(
+	# MOTION_INTRO_WAIT). Regresión: antes salía siempre en intro_selected.
+	_assert(
+		client.hud._character_intro.preview_motion() == "intro_wait",
+		"character preview rests on the WAIT motion, not the selected pose",
+	)
 	await _capture_if_requested(
 		arguments,
 		"--capture-select-screen=",
@@ -164,6 +171,12 @@ func _run() -> void:
 	_assert(select_button != null, "real select button exists")
 	if select_button != null:
 		select_button.pressed.emit()
+	# Al confirmar (StartGame), el preview dispara la animación de selección una
+	# sola vez: introselect.py:416-418 PushOnceMotion(MOTION_INTRO_SELECTED).
+	_assert(
+		client.hud._character_intro.preview_motion() == "intro_selected",
+		"pressing Start plays the selected motion once",
+	)
 	await _wait_until(
 		func() -> bool:
 			return (

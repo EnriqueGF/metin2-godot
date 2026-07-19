@@ -39,7 +39,7 @@ var _character_class_label: TextureRect
 var _character_display_name: Label
 var _character_empire_name: Label
 var _character_flag: TextureRect
-var _intro_warrior: Node3D
+var _intro_warrior: WarriorActor
 var _create_pending := false
 var _last_character_count := -1
 var _create_feedback_override := ""
@@ -155,10 +155,12 @@ func _build_character_stage(parent: Control) -> void:
 	# encarar la cámara (situada en +Z), como en la pantalla de creación real.
 	_intro_warrior.rotation_degrees = Vector3(0.0, 197.0, 0.0)
 	viewport.add_child(_intro_warrior)
-	# Pose pasiva de "no seleccionado" al navegar; el original solo usa
-	# intro_selected en el hueco realmente seleccionado (introselect.py).
-	if _intro_warrior.has_method("play_motion"):
-		_intro_warrior.call("play_motion", "intro_not_selected")
+	# En reposo el preview reproduce la animación de ESPERA (WAIT), igual que el
+	# cliente real: introselect.py:369 MakeCharacter -> chr.SetLoopMotion(
+	# chr.MOTION_INTRO_WAIT) e introcreate.py:346. La animación de selección
+	# (intro_selected) NUNCA es el estado de reposo; solo se dispara una vez al
+	# confirmar el personaje (ver _on_select_pressed / introselect.py:416-418).
+	_intro_warrior.play_motion("intro_wait")
 
 	var camera := Camera3D.new()
 	camera.position = Vector3(0.0, 1.16, 3.1)
@@ -201,22 +203,26 @@ func _build_character_select_controls(board: Control) -> void:
 	refresh.pressed.connect(func() -> void: refresh_characters_requested.emit())
 	_character_select_controls.add_child(refresh)
 
+	# Flechas de rotación de slot, ancladas a las mismas fracciones de pantalla
+	# que el original (selectcharacterwindow.py:557-577):
+	# left_button  x = SCREEN_WIDTH*450/800 = 0.5625, y = SCREEN_HEIGHT*505/600.
+	# right_button x = SCREEN_WIDTH*580/800 = 0.725.
 	var left := _kit.legacy_button("xlarge", "◀")
 	left.name = "PreviousCharacterButton"
-	left.anchor_left = 0.48
-	left.anchor_right = 0.48
-	left.anchor_top = 0.84167
-	left.anchor_bottom = 0.84167
+	left.anchor_left = 450.0 / 800.0
+	left.anchor_right = 450.0 / 800.0
+	left.anchor_top = 505.0 / 600.0
+	left.anchor_bottom = 505.0 / 600.0
 	left.offset_right = 180.0
 	left.offset_bottom = 25.0
 	left.pressed.connect(_cycle_character.bind(-1))
 	add_child(left)
 	var right := _kit.legacy_button("xlarge", "▶")
 	right.name = "NextCharacterButton"
-	right.anchor_left = 0.6975
-	right.anchor_right = 0.6975
-	right.anchor_top = 0.84167
-	right.anchor_bottom = 0.84167
+	right.anchor_left = 580.0 / 800.0
+	right.anchor_right = 580.0 / 800.0
+	right.anchor_top = 505.0 / 600.0
+	right.anchor_bottom = 505.0 / 600.0
 	right.offset_right = 180.0
 	right.offset_bottom = 25.0
 	right.pressed.connect(_cycle_character.bind(1))
@@ -432,10 +438,14 @@ func _update_character_mode_visibility() -> void:
 	var selecting := _character_screen_mode == CharacterScreenMode.SELECT
 	_character_select_controls.visible = selecting
 	_character_create_controls.visible = not selecting
-	if _intro_warrior != null and _intro_warrior.has_method("play_motion"):
-		_intro_warrior.call(
-			"play_motion", "intro_selected" if selecting else "intro_wait"
-		)
+	# Tanto la lista (select) como la creación reposan en la animación de espera
+	# (MOTION_INTRO_WAIT): introselect.py:369 y introcreate.py:346. El bug previo
+	# forzaba intro_selected en la lista, así que el personaje aparecía siempre
+	# con la pose de "elegido" en reposo. intro_selected solo se reproduce una
+	# vez al pulsar Empezar (introselect.py:416-418, StartGame ->
+	# chr.PushOnceMotion(chr.MOTION_INTRO_SELECTED, 0.1)); ver _on_select_pressed.
+	if _intro_warrior != null:
+		_intro_warrior.play_motion("intro_wait")
 	_character_class_label.visible = true
 	_character_class_label.texture = _kit.texture("warrior_label")
 	for node_name: String in ["PreviousCharacterButton", "NextCharacterButton"]:
@@ -595,6 +605,20 @@ func _on_select_pressed() -> void:
 		return
 	if _character_options.is_item_disabled(_character_options.selected):
 		return
+	# Confirmar equivale a StartGame: el hueco elegido reproduce UNA vez la
+	# animación de selección (introselect.py:416-418,
+	# chr.PushOnceMotion(chr.MOTION_INTRO_SELECTED, 0.1)). intro_selected no está
+	# en LOOPING_MOTIONS, así que se reproduce una sola vez (LOOP_NONE).
+	if _intro_warrior != null:
+		_intro_warrior.play_motion("intro_selected")
 	select_character_requested.emit(
 		int(_character_options.get_item_metadata(_character_options.selected))
 	)
+
+
+## Animación en curso en el preview 3D. Reposo = "intro_wait" (WAIT); solo pasa
+## a "intro_selected" tras pulsar Empezar. Usado por las pruebas de flujo real.
+func preview_motion() -> String:
+	if _intro_warrior == null:
+		return ""
+	return _intro_warrior.current_motion()
