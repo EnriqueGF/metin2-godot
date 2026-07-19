@@ -231,7 +231,10 @@ func _test_mob_attack_animation() -> void:
 func _seek_past_combo_window(actor) -> void:
 	var player: AnimationPlayer = actor._player
 	var length: float = player.current_animation_length
-	player.seek(length * (WarriorActor.COMBO_INPUT_RATIO + 0.05), true)
+	# Usa el ratio REAL de la motion en curso (DirectInputTime/Duration por combo).
+	var motion: String = actor.current_motion()
+	var ratio: float = WarriorActor.COMBO_INPUT_RATIO_BY_MOTION.get(motion, WarriorActor.COMBO_INPUT_RATIO)
+	player.seek(length * (ratio + 0.05), true)
 
 
 func _test_actor_body_swap() -> void:

@@ -42,6 +42,7 @@ func _run_all() -> void:
 	_test_class_active_skills()
 	_test_attack_speed_cadence()
 	_test_combo_knockback()
+	_test_combo_advance()
 	_test_melee_critical()
 	_test_full_authoritative_traversal()
 
@@ -865,6 +866,37 @@ func _test_combo_knockback() -> void:
 	var reset_hit := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence))
 	_check(reset_hit.ok, "ataque tras el derribo conecta")
 	_check_equal(int(reset_hit.data.combo_index), 1, "el combo arranca de nuevo en 1 tras el derribo")
+
+
+func _test_combo_advance() -> void:
+	# El golpe del combo da un PASO hacia el objetivo (Accumulation del .msa), sin
+	# atravesarlo (respeta COMBO_ADVANCE_MIN_GAP). Es el "se desplaza al atacar" fiel.
+	var world := AuthoritativeGameplay.new()
+	var hero = GameplayCharacterState.create_warrior(3201, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world.add_character(hero).ok, "combo-advance warrior joins")
+	var start: Vector2i = hero.position
+	var dog_id := 3_201_101
+	# Mob dentro del rango de ataque (250) pero más allá del gap de avance (125).
+	_check(
+		world.spawn_mob(dog_id, GameplayCatalog.MOB_WILD_DOG, 1, start + Vector2i(200, 0)).ok,
+		"combo-advance dog spawns within attack range"
+	)
+	world.mobs[dog_id].max_hp = 100000
+	world.mobs[dog_id].hp = 100000
+	_check(world.process_command(_command(
+		GameplayProtocolV1.SELECT_TARGET, hero.character_id, 1, {"target_entity_id": dog_id}
+	)).ok, "combo-advance dog is selectable")
+	var mob_pos: Vector2i = world.mobs[dog_id].position
+	var dist_before: float = (mob_pos - start).length()
+	_check(world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, 2)).ok, "combo-advance attack lands")
+	var hero_after: Vector2i = hero.position
+	_check(hero_after.x > start.x, "el combo da un paso hacia el objetivo")
+	var dist_after: float = (mob_pos - hero_after).length()
+	_check(dist_after < dist_before, "el paso del combo acorta la distancia al objetivo")
+	_check(
+		dist_after >= float(GameplayCatalog.COMBO_ADVANCE_MIN_GAP) - 5.0,
+		"el avance no atraviesa al mob (respeta el gap mínimo)"
+	)
 
 
 func _test_melee_critical() -> void:

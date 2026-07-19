@@ -469,6 +469,21 @@ const COMBO_KNOCKDOWN_HIT := 4
 const COMBO_RESET_TICKS := 20
 const KNOCKBACK_DISTANCE := 250
 const KNOCKDOWN_TICKS := 16
+
+# Avance hacia delante de cada golpe del combo, en unidades source. Es el valor REAL
+# |Accumulation.Y| de cada onehand_sword/combo_0*.msa: el personaje da un paso hacia
+# el enemigo con cada golpe (el "se desplaza al atacar" fiel del original, que la
+# extracción in-place perdió al poner el root a 0). Se aplica hacia el objetivo y se
+# acota para no atravesarlo (COMBO_ADVANCE_MIN_GAP).
+const COMBO_FORWARD_ADVANCE := [0, 132, 85, 143, 106]  # índice = nº de golpe (1..4)
+const COMBO_ADVANCE_MIN_GAP := 125  # no acercarse más que esto al objetivo (unidades source)
+
+
+# Avance hacia delante del golpe de combo nº combo_index (1..N), en unidades source.
+static func combo_forward_advance(combo_index: int) -> int:
+	if combo_index < 1 or combo_index >= COMBO_FORWARD_ADVANCE.size():
+		return 0
+	return int(COMBO_FORWARD_ADVANCE[combo_index])
 const ALPHA_PLACEHOLDER_MOB_RESPAWN_TICKS := 40
 const ALPHA_PLACEHOLDER_PLAYER_RESPAWN_TICKS := 30
 const ALPHA_PLACEHOLDER_INTERACTION_RANGE := 300

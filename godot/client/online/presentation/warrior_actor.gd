@@ -64,18 +64,30 @@ const SWORD_STANCE_MOTIONS := {
 	"general_walk": "sword_walk",
 	"general_run": "sword_run",
 }
-# Fracción de la motion a partir de la cual se admite encadenar el siguiente golpe
-# de combo (DirectInputTime ≈ 0.53 en onehand_sword/combo_01.msa). Antes de esto,
-# pulsar de nuevo NO relanza la motion (esto elimina el spam de sonido/animación).
-const COMBO_INPUT_RATIO := 0.53
+# Fracción de la motion a partir de la cual se admite encadenar el siguiente golpe.
+# Valor REAL por motion = DirectInputTime / MotionDuration del .msa canónico
+# (onehand_sword/combo_0*.msa, Group ComboInputData). Antes de esta fracción, pulsar
+# de nuevo NO relanza la motion (elimina el spam de sonido/animación).
+#   combo_01: 0.5333/1.0000 = 0.533   combo_02: 0.5432/0.9333 = 0.582
+#   combo_03: 0.4185/1.0667 = 0.392   combo_04: 1.0577/1.2667 = 0.835 (finisher)
+const COMBO_INPUT_RATIO_BY_MOTION := {
+	"sword_combo_1": 0.533,
+	"sword_combo_2": 0.582,
+	"sword_combo_3": 0.392,
+	"sword_combo_4": 0.835,
+}
+# Fracción por defecto para las motions sin ComboInputData propio (ataques sueltos,
+# puño): la del primer combo de espada.
+const COMBO_INPUT_RATIO := 0.533
 # Blend (cross-fade) entre golpes de combo (fBlendTime=0.1 del cliente original).
 const ATTACK_COMBO_BLEND := 0.1
-# Velocidad de reproducción de las motions de golpe (fSpeedRatio del SetAttackSpeed
-# original, derivado de la velocidad de ataque). Las clips de combo (combo_01..03)
-# duran ~1.0 s en crudo; a 1.6× cada golpe dura ~0.6 s y la ventana de combo (0.53)
-# abre a ~0.33 s, así mantener espacio encadena ágil sin bajar del cooldown del
-# servidor (250 ms) — ningún golpe se rechaza.
-const ATTACK_PLAYBACK_SPEED := 1.6
+# Velocidad de reproducción de las motions de golpe = fSpeedRatio del SetAttackSpeed
+# canónico: `CInstanceBase::SetAttackSpeed(uAtkSpd/100.0f)` (InstanceBaseMovement.cpp:11).
+# A velocidad de ataque BASE (uAtkSpd=100, todas las clases en el alpha) el ratio es
+# 1.0 → la motion va a su velocidad natural, NO acelerada. Escalará solo cuando existan
+# items/afecciones de POINT_ATT_SPEED (ratio = att_speed/100). El ritmo del combo lo
+# marca entonces el DirectInputTime real por motion, no un multiplicador inventado.
+const ATTACK_PLAYBACK_SPEED := 1.0
 # Estela del arma: vida (CWeaponTrace m_fLifeTime=0.18) y largo de hoja aprox.
 const WEAPON_TRACE_LIFETIME := 0.18
 const WEAPON_TRACE_TIP_OFFSET := 0.85
@@ -409,14 +421,16 @@ func _stance_motion(motion: String) -> String:
 
 
 # ¿La motion de ataque en curso ha alcanzado su ventana de encadenado de combo?
-# Antes de COMBO_INPUT_RATIO, un nuevo golpe se ignora (no relanza la motion).
+# La fracción es la real del .msa (DirectInputTime/Duration) por motion; antes de
+# ella, un nuevo golpe se ignora (no relanza la motion).
 func _in_combo_window() -> bool:
 	if _player == null or _current_motion != _attack_motion:
 		return true
 	var length := _player.current_animation_length
 	if length <= 0.0:
 		return true
-	return _player.current_animation_position / length >= COMBO_INPUT_RATIO
+	var ratio: float = COMBO_INPUT_RATIO_BY_MOTION.get(_attack_motion, COMBO_INPUT_RATIO)
+	return _player.current_animation_position / length >= ratio
 
 
 func is_attacking() -> bool:

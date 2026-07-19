@@ -358,8 +358,11 @@ func _attack(state, command: Dictionary) -> Dictionary:
 		return _failure("ATTACK_COOLDOWN", command.sequence)
 
 	# Índice del combo de espada (1..N): sube si el golpe encadena dentro de la
-	# ventana, se reinicia si no. El 3º golpe (COMBO_KNOCKDOWN_HIT) derriba al mob.
+	# ventana, se reinicia si no. El último golpe (COMBO_KNOCKDOWN_HIT) derriba al mob.
 	var combo_index := _advance_combo(state.character_id)
+	# Paso hacia delante del combo (Accumulation del .msa): el personaje avanza hacia
+	# el objetivo con cada golpe, sin atravesarlo. Es el desplazamiento fiel del combo.
+	_advance_player_with_combo(state, mob, combo_index)
 	var damage: int = _roll_player_melee_damage(state, mob)
 	# Cadencia derivada de la velocidad de ataque (base 100 => 5 ticks, como antes);
 	# escalará sola cuando existan buffs/items de POINT_ATT_SPEED.
@@ -414,6 +417,29 @@ func _advance_combo(character_id: int) -> int:
 	combo.last_tick = tick
 	_combo_state[character_id] = combo
 	return int(combo.index)
+
+
+# Avance del combo: mueve al jugador hacia el objetivo el paso (Accumulation) del
+# golpe actual, sin acercarse más que COMBO_ADVANCE_MIN_GAP (para no atravesar al
+# mob) y respetando la colisión. Es el desplazamiento fiel del combo del original.
+func _advance_player_with_combo(state, mob: Dictionary, combo_index: int) -> void:
+	var advance := GameplayCatalog.combo_forward_advance(combo_index)
+	if advance <= 0:
+		return
+	var mob_pos: Vector2i = mob.position
+	var hero_pos: Vector2i = state.position
+	var to_mob := Vector2(float(mob_pos.x - hero_pos.x), float(mob_pos.y - hero_pos.y))
+	var dist := to_mob.length()
+	if dist <= float(GameplayCatalog.COMBO_ADVANCE_MIN_GAP):
+		return
+	var step := minf(float(advance), dist - float(GameplayCatalog.COMBO_ADVANCE_MIN_GAP))
+	var direction := to_mob / dist
+	var destination := hero_pos + Vector2i(
+		int(round(direction.x * step)), int(round(direction.y * step))
+	)
+	state.position = _walkable_step_toward(
+		state.map_id, hero_pos, destination, int(ceil(step))
+	)
 
 
 # Knockback del último golpe del combo: empuja al mob KNOCKBACK_DISTANCE unidades
