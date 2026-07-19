@@ -351,9 +351,11 @@ func _attack(state, command: Dictionary) -> Dictionary:
 		return _failure("ATTACK_COOLDOWN", command.sequence)
 
 	var damage: int = _roll_player_melee_damage(state, mob)
+	# Cadencia derivada de la velocidad de ataque (base 100 => 5 ticks, como antes);
+	# escalará sola cuando existan buffs/items de POINT_ATT_SPEED.
 	state.next_attack_tick = mini(
 		GameplayCharacterState.MAX_INTEGER,
-		tick + GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS
+		tick + GameplayCatalog.player_attack_interval_ticks(GameplayCatalog.DEFAULT_ATTACK_SPEED)
 	)
 	mob.hp = maxi(0, int(mob.hp) - damage)
 	mobs[target_id] = mob

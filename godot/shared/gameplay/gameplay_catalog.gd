@@ -442,6 +442,16 @@ static func calculate_duration(speed: int, duration_ms: int) -> int:
 # A velocidad 100 => 2000 ms => 40 ticks (el original; no 20 como el placeholder).
 static func mob_attack_interval_ticks(attack_speed: int) -> int:
 	return maxi(1, calculate_duration(attack_speed, MOB_ATTACK_BASE_MS) / MS_PER_TICK)
+
+
+# Cadencia del jugador. En el original la marca la animación (cliente) y el
+# servidor solo veta lo groseramente rápido; el port es autoritativo, así que el
+# intervalo escala con la velocidad de ataque desde una base de 250 ms (5 ticks a
+# velocidad 100, idéntico al valor previo). Cuando afecciones/items suban
+# POINT_ATT_SPEED, la cadencia se acorta sola.
+const PLAYER_ATTACK_BASE_MS := 250
+static func player_attack_interval_ticks(attack_speed: int) -> int:
+	return maxi(1, calculate_duration(attack_speed, PLAYER_ATTACK_BASE_MS) / MS_PER_TICK)
 const ALPHA_PLACEHOLDER_MOB_RESPAWN_TICKS := 40
 const ALPHA_PLACEHOLDER_PLAYER_RESPAWN_TICKS := 30
 const ALPHA_PLACEHOLDER_INTERACTION_RANGE := 300
