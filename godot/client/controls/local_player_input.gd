@@ -88,17 +88,19 @@ func _emit_intent(intent: Variant) -> void:
 
 
 func _ensure_default_input_actions() -> void:
-	_ensure_key_action(&"move_forward", KEY_W)
-	_ensure_key_action(&"move_backward", KEY_S)
-	_ensure_key_action(&"move_left", KEY_A)
-	_ensure_key_action(&"move_right", KEY_D)
+	# WASD + flechas de dirección, como el cliente original (game.py bindea ambas).
+	_ensure_key_action(&"move_forward", [KEY_W, KEY_UP])
+	_ensure_key_action(&"move_backward", [KEY_S, KEY_DOWN])
+	_ensure_key_action(&"move_left", [KEY_A, KEY_LEFT])
+	_ensure_key_action(&"move_right", [KEY_D, KEY_RIGHT])
 
 
-static func _ensure_key_action(action: StringName, physical_keycode: Key) -> void:
+static func _ensure_key_action(action: StringName, physical_keycodes: Array) -> void:
 	if not InputMap.has_action(action):
 		InputMap.add_action(action, 0.2)
 	if not InputMap.action_get_events(action).is_empty():
 		return
-	var key_event := InputEventKey.new()
-	key_event.physical_keycode = physical_keycode
-	InputMap.action_add_event(action, key_event)
+	for physical_keycode: Key in physical_keycodes:
+		var key_event := InputEventKey.new()
+		key_event.physical_keycode = physical_keycode
+		InputMap.action_add_event(action, key_event)

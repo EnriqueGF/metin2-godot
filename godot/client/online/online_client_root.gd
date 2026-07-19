@@ -155,6 +155,23 @@ func request_pickup_drop(drop_entity_id: int) -> int:
 	return _submit(OnlineCommands.PICKUP_DROP, {"drop_entity_id": drop_entity_id})
 
 
+# Recoge el objeto del suelo visible más cercano al jugador. El servidor valida
+# distancia y propiedad del drop.
+func _pickup_nearest_drop() -> void:
+	var best_id := 0
+	var best_distance := INF
+	for drop_variant: Variant in state.visible_drops:
+		var drop: Dictionary = drop_variant
+		var dx := float(int(drop.get("position_x", 0)) - state.position_x)
+		var dy := float(int(drop.get("position_y", 0)) - state.position_y)
+		var distance := dx * dx + dy * dy
+		if distance < best_distance:
+			best_distance = distance
+			best_id = int(drop.get("entity_id", 0))
+	if best_id != 0:
+		request_pickup_drop(best_id)
+
+
 func request_use_item(slot: int) -> int:
 	return _submit(OnlineCommands.USE_ITEM, {"slot": slot})
 
@@ -618,6 +635,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.keycode == KEY_M:
 		hud.call("toggle_minimap")
+		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_Z or event.keycode == KEY_QUOTELEFT:
+		# Recoger el objeto del suelo más cercano (game.py Z / ` -> PickUpItem).
+		_pickup_nearest_drop()
 		get_viewport().set_input_as_handled()
 
 
