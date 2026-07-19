@@ -62,6 +62,8 @@ La UI del cliente original está definida por datos + lógica:
 | Variedad de ítems: pociones roja/azul M/G + materiales de loot | `item_proto.txt` (VALUE0=cura HP, VALUE1=cura SP, columna gold=precio); iconos `icon/icon/item/<vnum>.tga` |
 | Cada mob de campo suelta su DROP_ITEM real | `mob_proto.txt` columna DROP_ITEM (lobo→30028, jabalí→30004, oso→30010, tigre→30038) |
 | Diario de misiones (Q) — 0.4.1 no tiene diario persistente | `root/uiquest.py` QuestDialog sobre `uiscript/questdialog.py` (board 350x300); reconstrucción fiel anotada |
+| Armadura de cuerpo cambia el modelo visible (Monje/León/Escama) | `item_proto.txt` (ARMOR_BODY, VALUE1=defensa); modelos `warrior_nahan/saja/cheongrin` (nombre del set = nombre del modelo) |
+| Ventana de habilidades (K) — Skill_Page del characterwindow | `uiscript/characterwindow.py` (24 slots activos + 12 de apoyo, cotas exactas); slots vacíos hasta el sistema de skills |
 
 ## Assets extraídos de la source (GR2 → GLB, bajo generated/, gitignored)
 
@@ -97,12 +99,16 @@ inicial (`item/.../weapon/00010.gr2`), 6 cuerpos-armadura, guerrera femenina
   con iconos reales y cada mob de campo soltando su DROP_ITEM canónico.
 - Números de daño flotantes sobre los mobs al golpearlos.
 - Diario de misiones fiel abrible con Q (muestra la misión inicial y su progreso X/N).
+- Armadura de cuerpo equipable que cambia el modelo visible del guerrero (3 sets
+  canónicos con defensa real), re-adjuntando pelo y arma.
+- Ventana de habilidades fiel abrible con K (rejilla de slots del Skill_Page).
 
 ## Pendiente (recreación fiel)
 
-- Ventanas restantes (skill/quest/belt/exchange/safebox/party/guild/messenger)
-  desde `uiscript`+`root`; las 4 base (inventario/personaje/tienda/sistema) ya están.
-- SP como recurso + framework de affects/buffs (habilita habilidades).
-- Variedad de mobs de campo y jefes desde `mob_proto`/`group.txt` (en curso).
-- Creación de personaje al 100% (4 clases + género/aspecto) y selección fiel.
+- Ventanas restantes (belt/exchange/safebox/party/guild/messenger) desde
+  `uiscript`+`root`; ya están inventario/personaje/tienda/sistema/misiones/habilidades.
+- SP como recurso + framework de affects/buffs (habilita el contenido de la
+  ventana de habilidades).
+- Creación de personaje al 100% (4 clases + género/aspecto) y selección fiel;
+  los modelos assassin_m/shaman_m/sura_m ya están extraídos.
 - Loop inicial ampliado: más misiones desde los ficheros de quest del source.
