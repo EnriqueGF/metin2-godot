@@ -391,6 +391,22 @@ func toggle_safebox() -> void:
 		_windows.toggle_safebox()
 
 
+# Ventana de mensajero / lista de amigos. El HUD sólo expone el toggle; el keybind lo decide
+# el root, fuera de esta pieza. Los dos grupos (Amigos/Gremio) van vacíos (estado inerte)
+# hasta que exista el sistema de mensajería.
+func toggle_messenger() -> void:
+	if _windows != null:
+		_windows.toggle_messenger()
+
+
+# HUD de grupo (boards de miembro). El HUD sólo expone el toggle; el keybind lo decide el
+# root, fuera de esta pieza. Los boards van vacíos (estado inerte) hasta que exista el
+# sistema de grupo.
+func toggle_party() -> void:
+	if _windows != null:
+		_windows.toggle_party()
+
+
 func toggle_minimap() -> void:
 	if _minimap != null:
 		_minimap.toggle()

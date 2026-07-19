@@ -19,6 +19,8 @@ const QuestWindow = preload("res://client/online/ui/windows/quest_window.gd")
 const SkillWindow = preload("res://client/online/ui/windows/skill_window.gd")
 const ExchangeWindow = preload("res://client/online/ui/windows/exchange_window.gd")
 const SafeboxWindow = preload("res://client/online/ui/windows/safebox_window.gd")
+const MessengerWindow = preload("res://client/online/ui/windows/messenger_window.gd")
+const PartyWindow = preload("res://client/online/ui/windows/party_window.gd")
 
 signal use_item_requested(slot: int)
 signal equip_item_requested(slot: int)
@@ -58,6 +60,8 @@ var _quest_modal: QuestWindow
 var _skill_modal: SkillWindow
 var _exchange_modal: ExchangeWindow
 var _safebox_modal: SafeboxWindow
+var _messenger_modal: MessengerWindow
+var _party_modal: PartyWindow
 var _travel_destination_map_id := 0
 var _selected_npc_entity_id := 0
 
@@ -230,6 +234,23 @@ func _build_modular_windows() -> void:
 	_safebox_modal.position = Vector2(140.0, 90.0)
 	add_child(_safebox_modal)
 
+	# Ventana de mensajero / lista de amigos (dos grupos canónicos Amigos/Gremio VACÍOS
+	# hasta que exista el sistema de mensajería): sólo se alterna y se refresca con
+	# render(state); no emite acciones. Recreada 1:1 de messengerwindow.py (170x300). La
+	# posición canónica del original es (SCREEN_WIDTH-200, SCREEN_HEIGHT-450); se desplaza a
+	# la derecha sin solapar el inventario (1104).
+	_messenger_modal = MessengerWindow.new(_kit.textures)
+	_messenger_modal.position = Vector2(920.0, 120.0)
+	add_child(_messenger_modal)
+
+	# HUD de grupo (8 boards de miembro canónicos VACÍOS hasta que exista el sistema de
+	# grupo): sólo se alterna y se refresca con render(state); no emite acciones. Recreado
+	# 1:1 de partymemberinfoboard.py apilado como root/uiparty.py. Posición canónica del
+	# PartyWindow original (uiparty.py:560: x=10, y=52).
+	_party_modal = PartyWindow.new(_kit.textures)
+	_party_modal.position = Vector2(10.0, 52.0)
+	add_child(_party_modal)
+
 
 func _on_music_volume_changed(percent: int) -> void:
 	_set_bus_volume("Music", percent)
@@ -303,6 +324,16 @@ func toggle_exchange() -> void:
 func toggle_safebox() -> void:
 	if _safebox_modal != null:
 		_safebox_modal.toggle_window()
+
+
+func toggle_messenger() -> void:
+	if _messenger_modal != null:
+		_messenger_modal.toggle_window()
+
+
+func toggle_party() -> void:
+	if _party_modal != null:
+		_party_modal.toggle_window()
 
 
 func render(state: RefCounted) -> void:
@@ -412,6 +443,13 @@ func render(state: RefCounted) -> void:
 		_exchange_modal.render(state)
 	if _safebox_modal != null:
 		_safebox_modal.render(state)
+	# Mensajero y grupo: recreaciones fieles del layout, INERTES hasta que existan sus
+	# sistemas de mensajería/grupo; se refrescan con el estado (no pintan nada) y su
+	# visibilidad la controla el jugador desde el toggle correspondiente.
+	if _messenger_modal != null:
+		_messenger_modal.render(state)
+	if _party_modal != null:
+		_party_modal.render(state)
 
 	var quest_stage := int(state.quest_flags.get("main_quest_lv1.stage", 0))
 	var wild_dogs := int(state.quest_flags.get("main_quest_lv1.wild_dogs", 0))
