@@ -59,6 +59,9 @@ La UI del cliente original está definida por datos + lógica:
 | Preview de selección reposa en INTRO_WAIT (no en la pose de elegido) | `root/introselect.py` MakeCharacter (SetLoopMotion MOTION_INTRO_WAIT) / StartGame (PushOnceMotion MOTION_INTRO_SELECTED) |
 | Enter abre y enfoca el chat | `root/game.py` (Enter escribe / Enter envía) |
 | Vender ítems a la tienda (mitad del precio de compra) | `char_item.cpp CHARACTER::SellItem` (valor del ítem; recompra con descuento) |
+| Variedad de ítems: pociones roja/azul M/G + materiales de loot | `item_proto.txt` (VALUE0=cura HP, VALUE1=cura SP, columna gold=precio); iconos `icon/icon/item/<vnum>.tga` |
+| Cada mob de campo suelta su DROP_ITEM real | `mob_proto.txt` columna DROP_ITEM (lobo→30028, jabalí→30004, oso→30010, tigre→30038) |
+| Diario de misiones (Q) — 0.4.1 no tiene diario persistente | `root/uiquest.py` QuestDialog sobre `uiscript/questdialog.py` (board 350x300); reconstrucción fiel anotada |
 
 ## Assets extraídos de la source (GR2 → GLB, bajo generated/, gitignored)
 
@@ -89,7 +92,11 @@ inicial (`item/.../weapon/00010.gr2`), 6 cuerpos-armadura, guerrera femenina
 - Pantalla de selección: el preview reposa en INTRO_WAIT y sólo hace la pose de
   elegido una vez al pulsar Empezar; flechas de slot en cotas canónicas.
 - Enter abre y enfoca el chat.
-- Vender ítems a la tienda General (mitad del precio de compra).
+- Vender ítems a la tienda General (mitad del precio de compra), UI extremo a extremo.
+- Variedad de ítems (pociones roja/azul M/G con curación real + 4 materiales de loot),
+  con iconos reales y cada mob de campo soltando su DROP_ITEM canónico.
+- Números de daño flotantes sobre los mobs al golpearlos.
+- Diario de misiones fiel abrible con Q (muestra la misión inicial y su progreso X/N).
 
 ## Pendiente (recreación fiel)
 
