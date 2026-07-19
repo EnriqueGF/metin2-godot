@@ -40,7 +40,35 @@ func _run_all() -> void:
 	_test_body_armor_equipment()
 	_test_main_quest_lv2_chain()
 	_test_class_active_skills()
+	_test_attack_speed_cadence()
 	_test_full_authoritative_traversal()
+
+
+func _test_attack_speed_cadence() -> void:
+	# Fórmula canónica utils.cpp:119 CalculateDuration(spd, dur): 100 = normal,
+	# <100 más lento, >100 más rápido.
+	_check_equal(GameplayCatalog.calculate_duration(100, 2000), 2000, "cadencia a velocidad 100 = base")
+	_check_equal(GameplayCatalog.calculate_duration(50, 2000), 3000, "velocidad 50 alarga a 3000 ms")
+	_check_equal(GameplayCatalog.calculate_duration(150, 2000), 1333, "velocidad 150 acorta a 1333 ms")
+	# El intervalo de golpe del mob a velocidad 100 = 2000 ms = 40 ticks (canónico),
+	# no los 20 ticks del placeholder anterior.
+	_check_equal(GameplayCatalog.mob_attack_interval_ticks(100), 40, "cadencia de mob a vel. 100 = 40 ticks (2 s)")
+	# El mob espacia sus golpes según ese intervalo.
+	var world := AuthoritativeGameplay.new()
+	var hero = GameplayCharacterState.create_warrior(1801, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world.add_character(hero).ok, "cadence-test hero joins")
+	var dog_position: Vector2i = hero.position + Vector2i(60, 0)
+	_check(world.spawn_mob(180_101, GameplayCatalog.MOB_WILD_DOG, 1, dog_position).ok, "cadence-test dog spawns")
+	_check_equal(int(world.mobs[180_101].attack_speed), 100, "el mob arranca con velocidad de ataque base 100")
+	# El perro agrede y golpea; tras el primer golpe, el siguiente next_attack_tick
+	# queda ~40 ticks por delante.
+	var hp_before: int = hero.hp
+	var safety := 0
+	while hero.hp == hp_before and safety < 200:
+		world.advance_ticks(1)
+		safety += 1
+	_check(hero.hp < hp_before, "el perro golpea al héroe (agro)")
+	_check(int(world.mobs[180_101].next_attack_tick) - world.tick >= 30, "el siguiente golpe del mob se espacia ~40 ticks")
 
 
 func _test_body_armor_equipment() -> void:

@@ -126,6 +126,8 @@ static func create_character(
 	# El personaje nuevo empieza con la espada de grado inicial (vnum 10,
 	# "chogeup"/초급), como el arranque del cliente original: "una pequeña espada".
 	# En Alpha es el único arma inicial del catálogo; se concede a las 4 clases.
+	# Empieza en el inventario (se equipa desde la ventana de personaje), como el
+	# arranque canónico. Al equiparla, el ataque muestra el combo de espada.
 	state.inventory[0] = {
 		"instance_id": state.next_item_instance_id,
 		"vnum": GameplayCatalog.ITEM_SWORD_PLUS_0,

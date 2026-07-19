@@ -125,6 +125,8 @@ func spawn_mob(entity_id: int, vnum: int, map_id: int, position: Vector2i) -> Di
 		"alive": true,
 		"target_character_id": 0,
 		"next_attack_tick": 0,
+		# Velocidad de ataque del mob (POINT_ATT_SPEED): fija su cadencia de golpe.
+		"attack_speed": int(definition.get("attack_speed", GameplayCatalog.DEFAULT_ATTACK_SPEED)),
 		"respawn_at_tick": 0,
 		# Nº de umbrales de HP de oleada ya disparados (solo piedras Metin).
 		"wave_count_triggered": 0,
@@ -1062,9 +1064,11 @@ func _process_mob_tick() -> void:
 			)
 		elif tick >= int(mob.next_attack_tick):
 			if _segment_is_walkable(mob.map_id, mob.position, target.position):
+				# Cadencia canónica: CalculateDuration(ATT_SPEED, 2000) ≈ 2000 ms
+				# (40 ticks a velocidad 100), no los 1000 ms del placeholder.
 				mob.next_attack_tick = mini(
 					GameplayCharacterState.MAX_INTEGER,
-					tick + GameplayCatalog.ALPHA_PLACEHOLDER_MOB_ATTACK_COOLDOWN_TICKS
+					tick + GameplayCatalog.mob_attack_interval_ticks(int(mob.attack_speed))
 				)
 				var mob_damage := _roll_mob_melee_damage(int(mob.vnum), target)
 				_damage_player(target, mob_damage, int(mob.entity_id))

@@ -417,6 +417,31 @@ const ALPHA_PLACEHOLDER_MOB_AGGRO_RANGE := 800
 const ALPHA_PLACEHOLDER_MOB_LEASH_RANGE := 2400
 const ALPHA_PLACEHOLDER_MOB_MOVE_PER_TICK := 35
 const ALPHA_PLACEHOLDER_MOB_ATTACK_COOLDOWN_TICKS := 20
+# --- Cadencia de ataque canónica (POINT_ATT_SPEED) ---------------------------
+# Velocidad de ataque base = 100 para todas las clases PC y para el mob salvo que
+# su tabla diga otra cosa (char.cpp:2189/2199). El servidor corre a 20 Hz.
+const DEFAULT_ATTACK_SPEED := 100
+const MS_PER_TICK := 50
+# El mob solo puede volver a golpear tras CalculateDuration(ATT_SPEED, 2000) ms
+# (char_state.cpp:1064); base 2000 ms a velocidad 100.
+const MOB_ATTACK_BASE_MS := 2000
+
+
+# Reproduce utils.cpp:119 CalculateDuration(iSpd, iDur): a velocidad 100 devuelve
+# iDur; más lento por debajo de 100, más rápido por encima. Determinista.
+static func calculate_duration(speed: int, duration_ms: int) -> int:
+	var spd := clampi(speed, 1, 250)
+	if spd < 100:
+		return duration_ms * (200 - spd) / 100
+	if spd > 100:
+		return duration_ms * 100 / spd
+	return duration_ms
+
+
+# Ticks entre golpes de un mob según su velocidad de ataque (base 2000 ms a 100).
+# A velocidad 100 => 2000 ms => 40 ticks (el original; no 20 como el placeholder).
+static func mob_attack_interval_ticks(attack_speed: int) -> int:
+	return maxi(1, calculate_duration(attack_speed, MOB_ATTACK_BASE_MS) / MS_PER_TICK)
 const ALPHA_PLACEHOLDER_MOB_RESPAWN_TICKS := 40
 const ALPHA_PLACEHOLDER_PLAYER_RESPAWN_TICKS := 30
 const ALPHA_PLACEHOLDER_INTERACTION_RANGE := 300
