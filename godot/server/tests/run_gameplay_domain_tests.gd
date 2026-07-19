@@ -31,7 +31,27 @@ func _run_all() -> void:
 	_test_v1_schema_migration()
 	_test_real_combat_formula()
 	_test_natural_regen()
+	_test_death_exp_penalty()
 	_test_full_authoritative_traversal()
+
+
+func _test_death_exp_penalty() -> void:
+	# Morir resta EXP (char_battle.cpp DeathPenalty): un % (por nivel) de la EXP
+	# del siguiente nivel. Nivel 1 no penaliza; nivel 2+ sí.
+	var world := AuthoritativeGameplay.new()
+	var victim = GameplayCharacterState.create_warrior(960, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world.add_character(victim).ok, "death-penalty warrior joins")
+	victim.grant_experience(GameplayCatalog.exp_for_level(1))
+	_check_equal(victim.level, 2, "victim reaches level 2")
+	victim.experience = GameplayCatalog.exp_for_level(2) - 1
+	var exp_before: int = victim.experience
+	var expected_loss: int = (
+		GameplayCatalog.exp_for_level(2) * GameplayCatalog.exp_loss_percent(2) / 100
+	)
+	_check(expected_loss > 0, "level 2 has a non-zero death penalty")
+	world._damage_player(victim, victim.hp, 12345)
+	_check(victim.is_dead, "victim dies from lethal damage")
+	_check_equal(victim.experience, exp_before - expected_loss, "death subtracts the EXP penalty")
 
 
 func _test_natural_regen() -> void:

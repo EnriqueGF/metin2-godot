@@ -894,9 +894,19 @@ func _damage_player(state, damage: int, mob_entity_id: int) -> void:
 		tick + GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_RESPAWN_TICKS
 	)
 	selected_targets[state.character_id] = 0
+	# Penalización de EXP al morir (char_battle.cpp DeathPenalty): se pierde un
+	# porcentaje (por nivel) de la EXP necesaria para el siguiente nivel. No
+	# baja de 0 ni de-nivela en el alpha.
+	var exp_loss: int = (
+		GameplayCatalog.exp_for_level(state.level)
+		* GameplayCatalog.exp_loss_percent(state.level) / 100
+	)
+	exp_loss = mini(exp_loss, int(state.experience))
+	state.experience -= exp_loss
 	_record_event("player_died", {
 		"character_id": state.character_id,
 		"mob_entity_id": mob_entity_id,
+		"exp_lost": exp_loss,
 	})
 
 

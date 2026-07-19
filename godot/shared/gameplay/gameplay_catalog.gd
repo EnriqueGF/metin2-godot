@@ -101,9 +101,9 @@ const ALPHA_PLACEHOLDER_SP_PER_LEVEL := 20
 const WARRIOR_DEXTERITY := 3
 const WARRIOR_INTELLIGENCE := 3
 const WARRIOR_BASE_MAX_SP := 200
-# EXP otorgada por entidad (mob_proto es binario; valores Alpha por nivel de
-# amenaza, marcados como placeholder hasta extraer el proto exacto).
-const ALPHA_PLACEHOLDER_WILD_DOG_EXP := 40
+# EXP otorgada por entidad. Perro salvaje (vnum 101): valor canónico de
+# server/gamefiles/conf/mob_proto.txt columna EXP = 15.
+const ALPHA_PLACEHOLDER_WILD_DOG_EXP := 15
 const ALPHA_PLACEHOLDER_METIN_STONE_EXP := 600
 
 static var EXP_TABLE := PackedInt64Array([
