@@ -32,7 +32,31 @@ func _run_all() -> void:
 	_test_real_combat_formula()
 	_test_natural_regen()
 	_test_death_exp_penalty()
+	_test_metin_stone_waves()
 	_test_full_authoritative_traversal()
+
+
+func _test_metin_stone_waves() -> void:
+	# Al cruzar un umbral de HP hacia abajo, la piedra Metin invoca una oleada de
+	# mobs (char_state.cpp __StateIdle_Stone).
+	var world := AuthoritativeGameplay.new()
+	var hero = GameplayCharacterState.create_warrior(970, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world.add_character(hero).ok, "wave-test warrior joins")
+	var stone_vnum: int = GameplayCatalog.METIN_STONE_VNUMS[0]
+	var stone_position: Vector2i = hero.position + Vector2i(100, 0)
+	_check(world.spawn_mob(100_009_100, stone_vnum, 1, stone_position).ok, "wave-test stone spawns")
+	var mobs_before: int = world.mobs.size()
+	# Deja la piedra justo por debajo del primer umbral (50%).
+	world.mobs[100_009_100].hp = world.mobs[100_009_100].max_hp / 2 - 1
+	_check(world.process_command(_command(
+		GameplayProtocolV1.SELECT_TARGET, hero.character_id, 1, {"target_entity_id": 100_009_100}
+	)).ok, "wave-test stone is selectable")
+	world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, 2))
+	_check(world.mobs.size() > mobs_before, "crossing 50% HP invokes a mob wave")
+	_check_equal(
+		int(world.mobs[100_009_100].wave_count_triggered), 1,
+		"exactly one wave threshold triggers"
+	)
 
 
 func _test_death_exp_penalty() -> void:
@@ -230,6 +254,9 @@ func _test_metin_stone_is_destructible() -> void:
 	var safety := 0
 	var drop_id := 0
 	while world.mobs[100_008_001].alive and safety < 400:
+		# La piedra ahora invoca oleadas de mobs que atacan al héroe; lo mantenemos
+		# vivo para verificar que la piedra se rompe y suelta su drop.
+		hero.hp = hero.max_hp
 		world.advance_ticks(GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS)
 		var strike := world.process_command(
 			_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence)

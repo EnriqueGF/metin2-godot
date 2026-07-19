@@ -33,6 +33,8 @@ var selected_targets: Dictionary = {}
 # Último tick en que cada personaje dio o recibió daño; la regeneración natural
 # solo actúa tras estar fuera de combate durante el intervalo.
 var _last_combat_tick: Dictionary = {}
+# Rango de entity_id reservado para los mobs invocados por las oleadas de piedra.
+var _next_wave_entity_id: int = 900_000_000
 var events: Array[Dictionary] = []
 var position_validator: Callable
 var town_spawns: Dictionary = {}
@@ -113,6 +115,8 @@ func spawn_mob(entity_id: int, vnum: int, map_id: int, position: Vector2i) -> Di
 		"target_character_id": 0,
 		"next_attack_tick": 0,
 		"respawn_at_tick": 0,
+		# Nº de umbrales de HP de oleada ya disparados (solo piedras Metin).
+		"wave_count_triggered": 0,
 	}
 	return _success({"entity_id": entity_id})
 
@@ -340,6 +344,9 @@ func _attack(state, command: Dictionary) -> Dictionary:
 		"target_entity_id": target_id,
 		"damage": damage,
 	})
+	# Piedra Metin: al cruzar umbrales de HP invoca oleadas de mobs.
+	if mob.hp > 0 and GameplayCatalog.is_metin_stone(int(mob.vnum)):
+		_maybe_spawn_metin_waves(mob)
 	var drop_entity_id := 0
 	if mob.hp == 0:
 		drop_entity_id = _kill_mob(mob, state.character_id)
@@ -712,6 +719,38 @@ func _process_player_regen() -> void:
 				"hp": state.hp,
 				"sp": state.sp,
 			})
+
+
+# Invoca las oleadas de la piedra Metin que correspondan a su HP actual
+# (char_state.cpp __StateIdle_Stone): cada umbral cruzado hacia abajo dispara
+# una oleada, una sola vez.
+func _maybe_spawn_metin_waves(stone: Dictionary) -> void:
+	var max_hp := maxi(1, int(stone.max_hp))
+	var hp_percent := int(stone.hp) * 100 / max_hp
+	var should_have := 0
+	for threshold in GameplayCatalog.METIN_WAVE_HP_THRESHOLDS:
+		if hp_percent <= int(threshold):
+			should_have += 1
+	while int(stone.wave_count_triggered) < should_have:
+		_spawn_metin_wave(stone)
+		stone.wave_count_triggered = int(stone.wave_count_triggered) + 1
+
+
+# Spawnea un grupo de mobs repartidos alrededor de la piedra. spawn_mob valida
+# mapa/colisión; los puntos no válidos se omiten.
+func _spawn_metin_wave(stone: Dictionary) -> void:
+	var center: Vector2i = stone.position
+	var map_id := int(stone.map_id)
+	var count := GameplayCatalog.METIN_WAVE_MOB_COUNT
+	for wave_index in range(count):
+		var angle := TAU * float(wave_index) / float(count)
+		var offset := Vector2i(
+			roundi(cos(angle) * GameplayCatalog.METIN_WAVE_SPAWN_RADIUS),
+			roundi(sin(angle) * GameplayCatalog.METIN_WAVE_SPAWN_RADIUS)
+		)
+		var entity_id := _next_wave_entity_id
+		_next_wave_entity_id += 1
+		spawn_mob(entity_id, GameplayCatalog.MOB_WILD_DOG, map_id, center + offset)
 
 
 func _process_mob_tick() -> void:

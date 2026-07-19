@@ -171,6 +171,13 @@ static func max_sp_for(character_level: int, intelligence: int) -> int:
 # romperse. HP y drop son adaptaciones Alpha explícitas.
 const METIN_STONE_VNUMS := [8001, 8002, 8003, 8004, 8005, 8006, 8007]
 const ALPHA_PLACEHOLDER_METIN_STONE_MAX_HP := 3000
+# Oleadas de la piedra Metin (char_state.cpp __StateIdle_Stone): al cruzar
+# umbrales de HP hacia abajo, invoca un grupo de mobs alrededor. Alpha: en cada
+# umbral spawnea METIN_WAVE_MOB_COUNT perros en un radio; el original usa el
+# grupo definido en el proto de la piedra.
+static var METIN_WAVE_HP_THRESHOLDS := PackedInt32Array([50, 30, 10])
+const METIN_WAVE_MOB_COUNT := 3
+const METIN_WAVE_SPAWN_RADIUS := 500
 
 # conf/item_proto.txt vnum 27001 VALUE0.
 const RED_POTION_HEAL_HP := 300
