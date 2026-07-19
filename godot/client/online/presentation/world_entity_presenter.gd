@@ -187,6 +187,10 @@ func _process(delta: float) -> void:
 	var alive := entity_kind != "mob" or bool(record.get("alive", false))
 	if not alive:
 		return
+	# No pisar la animación de ataque del mob mientras dura (la gatea el WarriorActor
+	# con is_attacking); al terminar el golpe se reanuda la locomoción normal.
+	if _actor.has_method("is_attacking") and bool(_actor.call("is_attacking")):
+		return
 	var planar := Vector3(
 		global_position.x - previous.x, 0.0, global_position.z - previous.z
 	)
@@ -199,6 +203,15 @@ func _process(delta: float) -> void:
 			)
 	elif _actor.has_method("play_motion"):
 		_actor.call("play_motion", "general_wait")
+
+
+## Reproduce la animación de ataque del mob (general_attack). La dispara el root
+## cuando el jugador recibe daño de este mob (inferido por su caída de HP, ya que los
+## eventos de gameplay no viajan por el cable; solo snapshots). El WarriorActor gatea
+## is_attacking mientras dura, así la locomoción no la pisa.
+func play_attack_animation() -> void:
+	if _actor != null and _actor.has_method("play_attack"):
+		_actor.call("play_attack", false)
 
 
 func set_client_selected(value: bool) -> void:
@@ -318,7 +331,8 @@ func _update_label_and_color() -> void:
 	if _actor != null and _actor.has_method("play_motion"):
 		if entity_kind == "mob" and not bool(record.get("alive", false)):
 			_actor.call("play_motion", "general_dead")
-		else:
+		elif not (_actor.has_method("is_attacking") and bool(_actor.call("is_attacking"))):
+			# Reposo salvo mientras dura la animación de ataque del mob.
 			_actor.call("play_motion", "general_wait")
 	_apply_color()
 

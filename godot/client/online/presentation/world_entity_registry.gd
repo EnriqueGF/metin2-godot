@@ -68,6 +68,27 @@ func presenter_for(kind: String, entity_id: int) -> Node3D:
 	return entities.get(kind, {}).get(entity_id) as Node3D
 
 
+## Presentador del mob VIVO más cercano a una posición source (o null si no hay).
+## Lo usa el root para animar el ataque del mob que acaba de golpear al jugador.
+func nearest_alive_mob(position_x: int, position_y: int) -> Node3D:
+	var best: Node3D = null
+	var best_distance := INF
+	for entity_id: Variant in entities["mob"]:
+		var presenter := entities["mob"][entity_id] as Node3D
+		if presenter == null or not is_instance_valid(presenter):
+			continue
+		var mob_record: Dictionary = presenter.call("selection_record")
+		if not bool(mob_record.get("alive", false)):
+			continue
+		var dx := float(int(mob_record.get("position_x", 0)) - position_x)
+		var dy := float(int(mob_record.get("position_y", 0)) - position_y)
+		var distance := dx * dx + dy * dy
+		if distance < best_distance:
+			best_distance = distance
+			best = presenter
+	return best
+
+
 func entity_count() -> int:
 	var count := 0
 	for registry: Dictionary in entities.values():

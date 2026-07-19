@@ -60,6 +60,10 @@ var _audio_prev_hp := 0
 var _audio_prev_gold := 0
 var _audio_prev_is_dead := false
 var _audio_state_primed := false
+# Presentación de combate del mob: HP del jugador en el snapshot previo. Cuando baja,
+# el mob vivo más cercano acaba de golpear y se anima su ataque (general_attack).
+var _combat_prev_hp := 0
+var _combat_presentation_primed := false
 
 
 func configure(
@@ -109,6 +113,23 @@ func _schedule_auto_flow_retry() -> void:
 func _process(_delta: float) -> void:
 	if transport != null and transport.has_method("pump"):
 		transport.call("pump")
+	_poll_held_attack()
+
+
+# Ataque sostenido: en Metin2 MANTENER la tecla de ataque encadena el combo
+# (combo_01 -> combo_02 -> combo_03...), no hace falta pulsar por golpe. Se sondea
+# la tecla cada frame; request_attack -> play_attack ya gatea por la ventana de combo
+# (devuelve false fuera de ella), así que sondear siempre es seguro y no spamea: solo
+# lanza un golpe nuevo cuando la motion en curso alcanza su ventana de encadenado.
+func _poll_held_attack() -> void:
+	if state.phase != OnlineClientState.Phase.WORLD:
+		return
+	# No atacar mientras se escribe en un campo de texto (chat).
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	if focus != null and (focus is LineEdit or focus is TextEdit):
+		return
+	if Input.is_physical_key_pressed(KEY_SPACE):
+		request_attack()
 
 
 func set_transport(new_transport: RefCounted) -> void:
@@ -438,6 +459,7 @@ func _on_transport_gameplay_snapshot(snapshot: Dictionary) -> void:
 		snapshot_rejected.emit(str(result.code))
 		return
 	_sync_local_avatar_equipment()
+	_react_combat_presentation()
 	if transport != null and transport.has_method("synchronize_gameplay_sequence"):
 		transport.call(
 			"synchronize_gameplay_sequence",
@@ -488,6 +510,28 @@ func _react_state_audio() -> void:
 	_audio_prev_is_dead = state.is_dead
 
 
+# Cuando el HP del jugador baja entre snapshots, el mob vivo más cercano acaba de
+# golpearle: se reproduce su animación de ataque (general_attack). Es la señal fiel
+# disponible sin evento de red (los eventos de gameplay no viajan por el cable; solo
+# snapshots), análoga a cómo el daño recibido por el mob se infiere por su HP. Se
+# llama tras actualizar el registro de entidades para usar posiciones frescas.
+func _react_combat_presentation() -> void:
+	if state.phase != OnlineClientState.Phase.WORLD:
+		_combat_presentation_primed = false
+		return
+	if not _combat_presentation_primed:
+		_combat_presentation_primed = true
+		_combat_prev_hp = state.hp
+		return
+	if state.hp < _combat_prev_hp and not state.is_dead and entity_registry != null:
+		var attacker: Variant = entity_registry.call(
+			"nearest_alive_mob", state.position_x, state.position_y
+		)
+		if attacker != null and attacker.has_method("play_attack_animation"):
+			attacker.call("play_attack_animation")
+	_combat_prev_hp = state.hp
+
+
 func _update_loading_overlay() -> void:
 	# Muestra la pantalla de carga al entrar al mundo (la ciudad se carga de
 	# forma síncrona al llegar el primer snapshot) y la esconde al salir.
@@ -497,8 +541,10 @@ func _update_loading_overlay() -> void:
 		hud.call("show_loading", "")
 	elif not in_world and _world_entered:
 		_world_entered = false
-		# Al salir del mundo se re-ceba el diff de audio para no sonar al reentrar.
+		# Al salir del mundo se re-ceba el diff de audio y de combate para no
+		# disparar sonidos/animaciones al reentrar.
 		_audio_state_primed = false
+		_combat_presentation_primed = false
 		hud.call("hide_loading")
 
 

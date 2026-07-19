@@ -11,6 +11,7 @@ extends SceneTree
 #     --script client/online/presentation/tests/run_presentation_tests.gd
 
 const WarriorActor = preload("res://client/online/presentation/warrior_actor.gd")
+const WorldEntityPresenter = preload("res://client/online/presentation/world_entity_presenter.gd")
 const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
 
 var _checks := 0
@@ -24,6 +25,7 @@ func _init() -> void:
 	await _test_actor_body_swap()
 	await _test_actor_class_swap()
 	await _test_attack_combo_and_pacing()
+	await _test_mob_attack_animation()
 	if _failures.is_empty():
 		print("METIN2_PRESENTATION_TESTS_OK checks=%d" % _checks)
 		quit(0)
@@ -175,6 +177,48 @@ func _test_attack_combo_and_pacing() -> void:
 	await process_frame
 	_check(actor2.play_attack(false), "el golpe sin arma se lanza")
 	_check_equal(actor2.current_motion(), "general_attack", "sin arma la motion es el puño")
+	world.queue_free()
+	await process_frame
+
+
+func _test_mob_attack_animation() -> void:
+	# El presentador de mob reproduce general_attack al recibir play_attack_animation
+	# (lo dispara el root cuando el jugador recibe daño), y la locomoción no lo pisa.
+	var world := Node3D.new()
+	get_root().add_child(world)
+	var presenter := WorldEntityPresenter.new()
+	world.add_child(presenter)
+	# vnum 101 = Perro Salvaje (stray_dog): tiene GLB con general_attack.
+	var record := {
+		"kind": "mob",
+		"entity_id": 1,
+		"vnum": 101,
+		"name": "Perro Salvaje",
+		"position_x": 1000,
+		"position_y": 1000,
+		"hp": 100,
+		"max_hp": 100,
+		"alive": true,
+	}
+	_check(presenter.configure(record), "el presentador de mob se configura")
+	await process_frame
+	await process_frame
+	_check(presenter._actor != null, "el mob adjunta su actor GLB")
+	if presenter._actor != null:
+		presenter.play_attack_animation()
+		_check(bool(presenter._actor.call("is_attacking")), "el mob queda en estado de ataque")
+		_check_equal(
+			str(presenter._actor.call("current_motion")),
+			"general_attack",
+			"el mob reproduce general_attack al golpear"
+		)
+		# La locomoción de reposo no pisa la animación de ataque en curso.
+		presenter._update_label_and_color()
+		_check_equal(
+			str(presenter._actor.call("current_motion")),
+			"general_attack",
+			"la locomoción no pisa el ataque del mob mientras dura"
+		)
 	world.queue_free()
 	await process_frame
 
