@@ -104,17 +104,17 @@ inicial (`item/.../weapon/00010.gr2`), 6 cuerpos-armadura, guerrera femenina
 - Armadura de cuerpo equipable que cambia el modelo visible del guerrero (3 sets
   canónicos con defensa real), re-adjuntando pelo y arma.
 - Ventana de habilidades fiel abrible con K (rejilla de slots del Skill_Page).
-- Fundación de servidor de las 4 clases canónicas: stats base, HP/SP y att grade
-  por clase con las fórmulas reales; el Guerrero queda byte-idéntico. `class_id`
-  fluye de creación → protocolo de sesión → roster → estado. (UI de selección
-  de clase y modelos por clase: en curso.)
+- Las 4 clases canónicas jugables end-to-end: selector de clase en la creación,
+  stats/HP/att grade reales por clase (Guerrero byte-idéntico), y el avatar se
+  construye con el modelo de su clase (warrior_m/assassin_m/sura_m/shaman_m); el
+  guerrero conserva cuerpo y pelo. `class_id` fluye de creación → sesión → estado.
 
 ## Pendiente (recreación fiel)
 
 - Ventanas restantes (belt/exchange/safebox/party/guild/messenger) desde
   `uiscript`+`root`; ya están inventario/personaje/tienda/sistema/misiones/habilidades.
-- SP como recurso + framework de affects/buffs (habilita el contenido de la
-  ventana de habilidades).
-- Creación de personaje al 100% (4 clases + género/aspecto) y selección fiel;
-  los modelos assassin_m/shaman_m/sura_m ya están extraídos.
+- SP como recurso + framework de affects/buffs y habilidades por clase (habilita
+  el contenido de la ventana de habilidades y el ataque mágico de sura/chamán).
+- Modelo de clase para jugadores remotos (el world_snapshot aún no transporta
+  `class_id`; hoy los remotos usan el cuerpo por defecto).
 - Loop inicial ampliado: más misiones desde los ficheros de quest del source.
