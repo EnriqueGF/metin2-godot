@@ -106,6 +106,10 @@ inicial (`item/.../weapon/00010.gr2`), 6 cuerpos-armadura, guerrera femenina
 - Ventana de habilidades fiel abrible con K (rejilla de slots del Skill_Page).
 - Cinturón de quickslots funcional (8 huecos, `taskbar.py`): arrastrar un
   consumible del inventario a un hueco y usarlo con clic o teclas 1-9/F1-F4.
+- Los jugadores remotos se renderizan con el modelo de su clase (el `world_snapshot`
+  ya transporta `class_id`).
+- Segunda misión encadenada (adaptación Alpha): tras la de perros, el Guardia
+  ofrece cazar lobos; el contrato de quest_flags es genérico para N misiones.
 - Las 4 clases canónicas jugables end-to-end: selector de clase en la creación,
   stats/HP/att grade reales por clase (Guerrero byte-idéntico), y el avatar se
   construye con el modelo de su clase (warrior_m/assassin_m/sura_m/shaman_m); el
