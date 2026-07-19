@@ -578,14 +578,19 @@ func _reset_input_sequence() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if (
+	if not (
 		state.phase == OnlineClientState.Phase.WORLD
 		and event is InputEventKey
 		and event.pressed
 		and not event.echo
-		and event.physical_keycode == KEY_SPACE
 	):
+		return
+	if event.physical_keycode == KEY_SPACE:
 		request_attack()
+		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_ESCAPE:
+		# ESC abre/cierra el menú de sistema (menú de escape), como en Metin2.
+		hud.call("toggle_system_menu")
 		get_viewport().set_input_as_handled()
 
 

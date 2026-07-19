@@ -1304,7 +1304,8 @@ func _build_world_windows() -> void:
 func _build_modular_windows() -> void:
 	# Ventanas fieles recreadas desde uiscript (LegacyBoard); posición canónica.
 	_inventory_modal = InventoryWindow.new(_ui_textures)
-	_inventory_modal.position = Vector2(904.0, 118.0)
+	# Pegado al borde derecho de la pantalla (1280 - 176), altura canónica.
+	_inventory_modal.position = Vector2(1104.0, 118.0)
 	_world_panel.add_child(_inventory_modal)
 	_inventory_modal.use_item.connect(
 		func(slot: int) -> void: use_item_requested.emit(slot)
@@ -1401,6 +1402,12 @@ func _on_inventory_window_pressed() -> void:
 
 func _on_system_window_pressed() -> void:
 	_system_modal.toggle_window()
+
+
+# Menú de escape (tecla ESC), como en el cliente original.
+func toggle_system_menu() -> void:
+	if _system_modal != null:
+		_system_modal.toggle_window()
 
 
 func _on_minimap_close_pressed() -> void:
@@ -1559,8 +1566,10 @@ func _build_character_stage(parent: Control) -> void:
 	# encarar la cámara (situada en +Z), como en la pantalla de creación real.
 	_intro_warrior.rotation_degrees = Vector3(0.0, 197.0, 0.0)
 	viewport.add_child(_intro_warrior)
+	# Pose pasiva de "no seleccionado" al navegar; el original solo usa
+	# intro_selected en el hueco realmente seleccionado (introselect.py).
 	if _intro_warrior.has_method("play_motion"):
-		_intro_warrior.call("play_motion", "intro_wait")
+		_intro_warrior.call("play_motion", "intro_not_selected")
 
 	var camera := Camera3D.new()
 	camera.position = Vector3(0.0, 1.16, 3.1)
