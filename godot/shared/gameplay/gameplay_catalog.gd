@@ -724,6 +724,9 @@ const MOBS := {
 		"max_hp": WILD_BOAR_MAX_HP,
 		"damage_min": WILD_BOAR_DAMAGE_MIN,
 		"damage_max": WILD_BOAR_DAMAGE_MAX,
+		# ENCHANT_CRITICAL de mob_proto.txt (col 39, vnum=108): 5% crudo => 2% real
+		# tras el ajuste canónico. Único mob de campo del alpha con crítico.
+		"critical_pct": 5,
 		"source_attack_range": WILD_BOAR_SOURCE_ATTACK_RANGE,
 		"source_aggressive_sight": WILD_BOAR_SOURCE_AGGRESSIVE_SIGHT,
 		# DROP_ITEM canónico de mob_proto.txt vnum=108.
@@ -1045,6 +1048,18 @@ static func compute_melee_damage(
 		# Golpe mínimo garantizado: el original tira Random(1,5).
 		dam = low_roll
 	return dam
+
+
+# Probabilidad de crítico melee ajustada (char_battle.cpp:1668). critical_pct es el
+# valor crudo (ENCHANT_CRITICAL del mob / POINT_CRITICAL_PCT del PC, que en el alpha
+# es 0 sin items/skills): si >=10 => 5 + (x-10)/4 (div entera); si no => x/2. Se le
+# resta la resistencia del defensor (POINT_RESIST_CRITICAL, 0 en alpha). En un golpe
+# crítico el daño se DOBLA. Devuelve 0 si no hay crítico posible.
+static func melee_critical_chance(critical_pct: int, resist_critical: int = 0) -> int:
+	if critical_pct <= 0:
+		return 0
+	var adjusted: int = (5 + (critical_pct - 10) / 4) if critical_pct >= 10 else (critical_pct / 2)
+	return maxi(0, adjusted - resist_critical)
 
 
 # --- Fundación de habilidades activas (Alpha 0.1) -----------------------------

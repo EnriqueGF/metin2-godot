@@ -1246,7 +1246,7 @@ func _roll_mob_melee_damage(mob_vnum: int, target) -> int:
 		int(definition.get("damage_max", 0))
 	)
 	var low_roll := _rng.randi_range(1, 5)
-	return GameplayCatalog.compute_melee_damage(
+	var damage := GameplayCatalog.compute_melee_damage(
 		att_grade,
 		mob_level,
 		weapon_roll,
@@ -1255,6 +1255,13 @@ func _roll_mob_melee_damage(mob_vnum: int, target) -> int:
 		def_grade,
 		low_roll
 	)
+	# Crítico del mob (ENCHANT_CRITICAL de mob_proto): el jugador no tiene resistencia
+	# al crítico en el alpha (sin items). Solo se tira el dado si el mob puede critear,
+	# así el resto de mobs conservan su secuencia de RNG. En crítico el daño se dobla.
+	var crit_chance := GameplayCatalog.melee_critical_chance(int(definition.get("critical_pct", 0)))
+	if crit_chance > 0 and _rng.randi_range(1, 100) <= crit_chance:
+		damage *= 2
+	return damage
 
 
 func _damage_player(state, damage: int, mob_entity_id: int) -> void:

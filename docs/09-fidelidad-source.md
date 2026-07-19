@@ -58,6 +58,8 @@ La UI del cliente original está definida por datos + lógica:
 | --- | --- |
 | Stats base por job, MaxHP/MaxSP | `server/src/game/src/constants.cpp` (JobInitialPoints), `char.cpp` ComputePoints |
 | Fórmula de combate melee | `battle.cpp` CalcMeleeDamage/CalcAttackRating, `char.cpp` ComputeBattlePoints |
+| Stats → combate (auditoría 1:1) | Verificado línea a línea contra `battle.cpp:364` CalcMeleeDamage + `:178` CalcBattleDamage (el escalado LVDELTA está COMENTADO en la source). ST→ATT_GRADE (`char.cpp:2012` iStatAtk por clase), DX→CalcAttackRating, VIT/HT→DEF_GRADE, nivel→±nivel*2, arma→rango+refino(value5). Los bonus de `CalcAttBonus` (POINT_ATT_BONUS, ATTBONUS_* por raza/job, PARTY, marriage, resist) son 0 en el alpha (vienen de items/afecciones). Crítico/penetración (`char_battle.cpp:1668`) = 0 para el PC (sin items/skills). |
+| Crítico de mob (ENCHANT_CRITICAL) | `mob_proto.txt` col 39; el jabalí (108) trae 5 => 2% real tras el ajuste canónico (`char_battle.cpp:1668`: `>=10 ? 5+(x-10)/4 : x/2`, menos RESIST_CRITICAL). En crítico el daño se DOBLA. `melee_critical_chance` + `_roll_mob_melee_damage`. DAM_MULTIPLY (col 52) = 1.0 para todos los mobs de campo del alpha (sin efecto). |
 | Niveles/EXP | `char.cpp` PointChange POINT_EXP; tabla exp |
 | Contenido de ciudad (regen/boss/stone) | `server/gamefiles/data/map/metin2_map_*`, parser `regen.cpp` |
 | Regeneración natural HP/SP fuera de combate | `char.cpp` regen pasivo (POINT_HP/SP), gated por último tick de combate |

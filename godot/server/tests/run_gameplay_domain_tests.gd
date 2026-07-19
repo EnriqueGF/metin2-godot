@@ -42,6 +42,7 @@ func _run_all() -> void:
 	_test_class_active_skills()
 	_test_attack_speed_cadence()
 	_test_combo_knockback()
+	_test_melee_critical()
 	_test_full_authoritative_traversal()
 
 
@@ -864,6 +865,22 @@ func _test_combo_knockback() -> void:
 	var reset_hit := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence))
 	_check(reset_hit.ok, "ataque tras el derribo conecta")
 	_check_equal(int(reset_hit.data.combo_index), 1, "el combo arranca de nuevo en 1 tras el derribo")
+
+
+func _test_melee_critical() -> void:
+	# Fórmula de crítico melee (char_battle.cpp:1668): ajuste del % crudo + resistencia.
+	# El PC del alpha no tiene crítico (0, sin items/skills). El jabalí (108) es el
+	# único mob de campo con crítico (ENCHANT_CRITICAL=5 => 2% real).
+	_check_equal(GameplayCatalog.melee_critical_chance(0), 0, "sin crítico base (PC en alpha) => 0%")
+	_check_equal(GameplayCatalog.melee_critical_chance(5), 2, "jabalí crudo 5 => 2% real (rama x/2)")
+	_check_equal(GameplayCatalog.melee_critical_chance(10), 5, "crudo 10 => 5% (rama >=10)")
+	_check_equal(GameplayCatalog.melee_critical_chance(50), 15, "crudo 50 => 5+(40/4)=15%")
+	_check_equal(GameplayCatalog.melee_critical_chance(50, 10), 5, "la resistencia del defensor resta al %")
+	_check_equal(
+		int(GameplayCatalog.mob(GameplayCatalog.MOB_WILD_BOAR).get("critical_pct", 0)),
+		5,
+		"el jabalí trae ENCHANT_CRITICAL=5 en su definición"
+	)
 
 
 func _test_mob_drops_gold() -> void:
