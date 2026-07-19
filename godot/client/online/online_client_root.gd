@@ -231,15 +231,16 @@ func request_use_skill(skill_vnum: int, target_entity_id: int) -> int:
 	})
 
 
-# Lanza la habilidad activa de la clase del jugador sobre el mob seleccionado.
-# Devuelve -1 (sin enviar) si no hay skill de clase o no hay objetivo válido.
-func request_use_active_skill() -> int:
+# Lanza la habilidad activa Nº `skill_index` de la clase del jugador (0 = primera,
+# 1 = segunda, ...) sobre el mob seleccionado. Devuelve -1 (sin enviar) si la clase no
+# tiene esa habilidad o no hay objetivo válido. El servidor revalida clase/SP/cooldown.
+func request_use_active_skill(skill_index: int = 0) -> int:
 	var class_id := str(state.selected_character().get("class_id", ""))
-	var skill := GameplayCatalog.class_active_skill(class_id)
+	var skills := GameplayCatalog.class_active_skills(class_id)
 	var target_id := int(state.selected_entity.get("entity_id", 0))
-	if skill.is_empty() or target_id <= 0:
+	if skill_index < 0 or skill_index >= skills.size() or target_id <= 0:
 		return -1
-	return request_use_skill(int(skill.vnum), target_id)
+	return request_use_skill(int(skills[skill_index].vnum), target_id)
 
 
 # Clic en la habilidad de la ventana de skills: la lanza sobre el mob seleccionado.
@@ -738,10 +739,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		request_attack()
 		get_viewport().set_input_as_handled()
 	elif event.physical_keycode == KEY_R:
-		# Lanza la habilidad activa de la clase sobre el objetivo seleccionado.
+		# Lanza la PRIMERA habilidad activa de la clase sobre el objetivo seleccionado.
 		# Atajo Alpha: el cliente 0.4.1 usa habilidades por quickslot/ventana de
 		# skills (aún por cablear); 'R' es una comodidad temporal para el alpha.
-		request_use_active_skill()
+		request_use_active_skill(0)
+		get_viewport().set_input_as_handled()
+	elif event.physical_keycode == KEY_T:
+		# Lanza la SEGUNDA habilidad activa de la clase sobre el objetivo seleccionado.
+		# Misma comodidad Alpha que 'R' (habilidades por quickslot/ventana aún por
+		# cablear); 'T' queda junto a 'R' para la segunda habilidad de cada clase.
+		request_use_active_skill(1)
 		get_viewport().set_input_as_handled()
 	elif event.keycode == KEY_ESCAPE:
 		# ESC abre/cierra el menú de sistema (menú de escape), como en Metin2.

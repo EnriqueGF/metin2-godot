@@ -938,6 +938,43 @@ func _test_class_active_skills() -> void:
 	# Fail-closed: un vnum de skill inexistente no resuelve.
 	_check(GameplayCatalog.skill(999_999).is_empty(), "un vnum de skill inexistente no resuelve")
 
+	# 1b) Cada clase tiene AHORA 2 skills activas de ataque, ordenadas por vnum. El
+	# accesor generalizado class_active_skills las devuelve todas; class_active_skill
+	# sigue devolviendo la PRIMERA (menor vnum) por compatibilidad con lo ya cableado.
+	var expected_second_vnums := {
+		GameplayCatalog.CLASS_WARRIOR: GameplayCatalog.SKILL_WARRIOR_GIRO_ESPADA,
+		GameplayCatalog.CLASS_ASSASSIN: GameplayCatalog.SKILL_ASSASSIN_ATAQUE_RAPIDO,
+		GameplayCatalog.CLASS_SURA: GameplayCatalog.SKILL_SURA_REMOLINO_DRAGON,
+		GameplayCatalog.CLASS_SHAMAN: GameplayCatalog.SKILL_SHAMAN_DISPARO_DRAGON,
+	}
+	for class_id: String in GameplayCatalog.SUPPORTED_CLASSES:
+		var class_skills := GameplayCatalog.class_active_skills(class_id)
+		_check_equal(class_skills.size(), 2, "la clase %s tiene 2 skills activas" % class_id)
+		if class_skills.size() < 2:
+			continue
+		_check(
+			int(class_skills[0].vnum) < int(class_skills[1].vnum),
+			"las skills activas de %s van ordenadas por vnum ascendente" % class_id
+		)
+		_check_equal(
+			int(class_skills[0].vnum),
+			int(GameplayCatalog.class_active_skill(class_id).vnum),
+			"class_active_skill(%s) es la primera de class_active_skills" % class_id
+		)
+		_check_equal(
+			int(class_skills[0].vnum), int(expected_vnums[class_id]),
+			"la 1ª skill de %s conserva su vnum real" % class_id
+		)
+		_check_equal(
+			int(class_skills[1].vnum), int(expected_second_vnums[class_id]),
+			"la 2ª skill de %s mapea al vnum real de la siguiente de su rama" % class_id
+		)
+		for class_skill: Dictionary in class_skills:
+			_check_equal(String(class_skill.class_id), class_id, "cada skill activa de %s declara su clase" % class_id)
+			_check(int(class_skill.sp_cost) > 0, "cada skill activa de %s cuesta SP > 0" % class_id)
+			_check(int(class_skill.cooldown_ticks) > 0, "cada skill activa de %s tiene cooldown > 0" % class_id)
+			_check(int(class_skill.power_percent) > 100, "cada skill activa de %s pega más que un golpe normal" % class_id)
+
 	var skill := GameplayCatalog.class_active_skill(GameplayCatalog.CLASS_WARRIOR)
 	var power: int = int(skill.power_percent)
 	var sp_cost: int = int(skill.sp_cost)
@@ -1050,6 +1087,56 @@ func _test_class_active_skills() -> void:
 		GameplayCatalog.ITEM_RED_POTION_SMALL,
 		"el drop es el ítem canónico del Perro Salvaje"
 	)
+
+	# 7) La SEGUNDA skill activa del guerrero también consume EXACTAMENTE su SP y hace
+	# daño escalado por su PROPIO power. Mismo patrón de dos mundos con RNG sembrado que
+	# la sección 2: el golpe normal y la 2ª skill tiran el MISMO daño base, así que la
+	# 2ª skill = base * power2/100 exacto (y > golpe normal porque power2 > 100).
+	var second := GameplayCatalog.class_active_skills(GameplayCatalog.CLASS_WARRIOR)[1]
+	_check(int(second.vnum) != int(skill.vnum), "la 2ª skill del guerrero es distinta de la 1ª")
+	var power2: int = int(second.power_percent)
+	var sp_cost2: int = int(second.sp_cost)
+
+	var world_c := AuthoritativeGameplay.new()
+	var hero_c = GameplayCharacterState.create_warrior(3105, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world_c.add_character(hero_c).ok, "skill2: héroe de referencia entra")
+	_equip_starter_sword(hero_c)
+	_check(world_c.spawn_mob(310_501, GameplayCatalog.MOB_WILD_DOG, 1, hero_c.position + Vector2i(100, 0)).ok, "skill2: perro de referencia aparece")
+	_check(world_c.process_command(_command(
+		GameplayProtocolV1.SELECT_TARGET, hero_c.character_id, 1, {"target_entity_id": 310_501}
+	)).ok, "skill2: perro de referencia seleccionable")
+	var normal_c := world_c.process_command(_command(GameplayProtocolV1.ATTACK, hero_c.character_id, 2))
+	_check(normal_c.ok, "skill2: golpe normal de referencia aterriza")
+	var normal_damage2: int = int(normal_c.data.damage)
+
+	var world_d := AuthoritativeGameplay.new()
+	var hero_d = GameplayCharacterState.create_warrior(3105, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world_d.add_character(hero_d).ok, "skill2: héroe de la 2ª habilidad entra")
+	_equip_starter_sword(hero_d)
+	_check(world_d.spawn_mob(310_501, GameplayCatalog.MOB_WILD_DOG, 1, hero_d.position + Vector2i(100, 0)).ok, "skill2: perro de la 2ª habilidad aparece")
+	var sp_before2: int = hero_d.sp
+	var used2 := world_d.process_command(_command(
+		GameplayProtocolV1.USE_SKILL, hero_d.character_id, 1,
+		{"skill_vnum": int(second.vnum), "target_entity_id": 310_501}
+	))
+	_check(used2.ok, "skill2: USE_SKILL de la 2ª habilidad aterriza")
+	_check_equal(hero_d.sp, sp_before2 - sp_cost2, "usar la 2ª skill consume EXACTAMENTE su coste de SP")
+	_check_equal(int(used2.data.damage), normal_damage2 * power2 / 100, "el daño de la 2ª skill = daño base melee * power2/100")
+	_check(int(used2.data.damage) > normal_damage2, "con power>100 la 2ª skill pega más que el golpe normal")
+	_check_equal(int(used2.data.cooldown_ticks), int(second.cooldown_ticks), "la respuesta expone el cooldown de la 2ª skill")
+	_check(_event_seen(world_d.events, "skill_used"), "se registra el evento skill_used de la 2ª skill")
+
+	# 8) La 2ª skill también respeta la barrera de clase: un guerrero no puede lanzar la
+	# 2ª skill del asesino (SKILL_WRONG_CLASS), igual que con la 1ª.
+	var world_wrong2 := AuthoritativeGameplay.new()
+	var hero_wrong2 = GameplayCharacterState.create_warrior(3106, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world_wrong2.add_character(hero_wrong2).ok, "skill2: héroe de clase entra")
+	_check(world_wrong2.spawn_mob(310_601, GameplayCatalog.MOB_WILD_DOG, 1, hero_wrong2.position + Vector2i(100, 0)).ok, "skill2: perro de clase aparece")
+	var wrong2 := world_wrong2.process_command(_command(
+		GameplayProtocolV1.USE_SKILL, hero_wrong2.character_id, 1,
+		{"skill_vnum": GameplayCatalog.SKILL_ASSASSIN_ATAQUE_RAPIDO, "target_entity_id": 310_601}
+	))
+	_check_equal(wrong2.code, "SKILL_WRONG_CLASS", "un guerrero no puede usar la 2ª skill del asesino")
 
 
 func _test_full_authoritative_traversal() -> void:

@@ -1022,6 +1022,17 @@ const SKILL_ASSASSIN_EMBOSCADA := 31     # 암습   (bType 2, MELEE)
 const SKILL_SURA_GOLPE_DEDO := 61        # 쇄령지 (bType 3, MELEE, PENETRATE)
 const SKILL_SHAMAN_TALISMAN := 91        # 비파부 (bType 4, MAGIC, SPLASH)
 
+# SEGUNDA habilidad activa de ataque por clase: la siguiente por vnum en la MISMA
+# rama ofensiva de cada clase en skilltable.txt (guerrero espada a una mano 1->2,
+# asesino daga 31->32, sura arma 61->62, chamán dragón 91->92). Misma procedencia
+# que las primeras: SP y cooldown REALES de skilltable.txt (evaluando el polinomio
+# a nivel 1, k=0.05, con el truncamiento (int) del servidor char_skill.cpp:2416/2435
+# /2456), `power_percent` como ALPHA_PLACEHOLDER informado por su POINT_POLY.
+const SKILL_WARRIOR_GIRO_ESPADA := 2     # 팔방풍우 (bType 1, MELEE)
+const SKILL_ASSASSIN_ATAQUE_RAPIDO := 32 # 궁신탄영 (bType 2, MELEE)
+const SKILL_SURA_REMOLINO_DRAGON := 62   # 용권파   (bType 3, MELEE, SPLASH)
+const SKILL_SHAMAN_DISPARO_DRAGON := 92  # 용파산   (bType 4, MAGIC, ATTACK_FIRE_CONT)
+
 # Tasa de ticks del servidor (20 Hz), igual que la regen natural (60 ticks = 3 s).
 # Convierte el cooldown REAL en segundos de skilltable.txt a ticks del dominio.
 const SKILL_TICKS_PER_SECOND := 20
@@ -1087,6 +1098,67 @@ const SKILLS := {
 		"provenance": "skilltable.txt/skilldesc.txt vnum=91 (비파부); SP=30+160*k@L1=38; cd=7s; POINT_POLY=-(70+4*lv+(20*iq+5*mwep+50)*ar*k)",
 		"alpha_placeholder_fields": ["power_percent"],
 	},
+	# --- SEGUNDAS habilidades activas de ataque por clase ---------------------
+	SKILL_WARRIOR_GIRO_ESPADA: {
+		"vnum": SKILL_WARRIOR_GIRO_ESPADA,
+		"display_name_es": "Giro de espada",
+		"class_id": CLASS_WARRIOR,
+		# REAL: SP_COST_POLY "50+130*k" @ L1 (k=0.05) = 56.5 -> (int) 56.
+		"sp_cost": 56,
+		# REAL: COOLDOWN_POLY = 15 s -> 15 * 20 = 300 ticks.
+		"cooldown_ticks": 15 * SKILL_TICKS_PER_SECOND,
+		# alpha_placeholder. Real POINT_POLY: -(3*atk+(0.8*atk+str*5+dex*3+con)*k)
+		# (base 3*atk, golpe pesado giratorio; pega más que el 1.1*atk de la 1ª).
+		"power_percent": 180,
+		"skill_type": "melee",
+		"provenance": "skilltable.txt/skilldesc.txt vnum=2 (팔방풍우); SP=50+130*k@L1=56.5->56; cd=15s; POINT_POLY=-(3*atk+(0.8*atk+str*5+dex*3+con)*k)",
+		"alpha_placeholder_fields": ["power_percent"],
+	},
+	SKILL_ASSASSIN_ATAQUE_RAPIDO: {
+		"vnum": SKILL_ASSASSIN_ATAQUE_RAPIDO,
+		"display_name_es": "Ataque rápido",
+		"class_id": CLASS_ASSASSIN,
+		# REAL: SP_COST_POLY "40+160*k" @ L1 (k=0.05) = 48.
+		"sp_cost": 48,
+		# REAL: COOLDOWN_POLY = 20 s -> 20 * 20 = 400 ticks.
+		"cooldown_ticks": 20 * SKILL_TICKS_PER_SECOND,
+		# alpha_placeholder. Real POINT_POLY:
+		# -(atk+(1.6*atk+number(200,300)+dex*7+str*7)*k) (embestida de mayor escalado).
+		"power_percent": 155,
+		"skill_type": "melee",
+		"provenance": "skilltable.txt/skilldesc.txt vnum=32 (궁신탄영); SP=40+160*k@L1=48; cd=20s; POINT_POLY=-(atk+(1.6*atk+number(200,300)+dex*7+str*7)*k)",
+		"alpha_placeholder_fields": ["power_percent"],
+	},
+	SKILL_SURA_REMOLINO_DRAGON: {
+		"vnum": SKILL_SURA_REMOLINO_DRAGON,
+		"display_name_es": "Remolino de Dragón",
+		"class_id": CLASS_SURA,
+		# REAL: SP_COST_POLY "50+150*k" @ L1 (k=0.05) = 57.5 -> (int) 57.
+		"sp_cost": 57,
+		# REAL: COOLDOWN_POLY = 15 s -> 15 * 20 = 300 ticks.
+		"cooldown_ticks": 15 * SKILL_TICKS_PER_SECOND,
+		# alpha_placeholder. Real POINT_POLY:
+		# -(1.1*atk+2*lv+iq*2+(1.5*atk+str+iq*12)*k) (flags SPLASH/IGNORE_TARGET_RATING).
+		"power_percent": 145,
+		"skill_type": "melee",
+		"provenance": "skilltable.txt/skilldesc.txt vnum=62 (용권파); SP=50+150*k@L1=57.5->57; cd=15s; POINT_POLY=-(1.1*atk+2*lv+iq*2+(1.5*atk+str+iq*12)*k)",
+		"alpha_placeholder_fields": ["power_percent"],
+	},
+	SKILL_SHAMAN_DISPARO_DRAGON: {
+		"vnum": SKILL_SHAMAN_DISPARO_DRAGON,
+		"display_name_es": "Disparo del Dragón",
+		"class_id": CLASS_SHAMAN,
+		# REAL: SP_COST_POLY "50+160*k" @ L1 (k=0.05) = 58.
+		"sp_cost": 58,
+		# REAL: COOLDOWN_POLY = 8 s -> 8 * 20 = 160 ticks.
+		"cooldown_ticks": 8 * SKILL_TICKS_PER_SECOND,
+		# alpha_placeholder. Real POINT_POLY (mágica, sin `atk`; aproximada sobre la
+		# tirada melee del Alpha): -(60+5*lv+(18*iq+6*mwep+120)*ar*k) (fuego continuo).
+		"power_percent": 165,
+		"skill_type": "magic",
+		"provenance": "skilltable.txt/skilldesc.txt vnum=92 (용파산); SP=50+160*k@L1=58; cd=8s; POINT_POLY=-(60+5*lv+(18*iq+6*mwep+120)*ar*k)",
+		"alpha_placeholder_fields": ["power_percent"],
+	},
 }
 
 
@@ -1094,13 +1166,28 @@ static func skill(vnum: int) -> Dictionary:
 	return SKILLS.get(vnum, {}).duplicate(true)
 
 
-# Única habilidad activa de ataque de una clase soportada. Devuelve {} para clases
-# sin skill registrada (fail-closed). El orden de SKILLS es estable (una por clase).
-static func class_active_skill(class_id: String) -> Dictionary:
+# TODAS las habilidades activas de ataque de una clase soportada, ordenadas por
+# vnum ascendente (la primera de la rama ofensiva primero). Devuelve [] para clases
+# sin skills registradas (fail-closed). El orden por vnum es estable y determinista.
+static func class_active_skills(class_id: String) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
 	for vnum in SKILLS:
 		if String(SKILLS[vnum].class_id) == class_id:
-			return SKILLS[vnum].duplicate(true)
-	return {}
+			result.append(SKILLS[vnum].duplicate(true))
+	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.vnum) < int(b.vnum)
+	)
+	return result
+
+
+# PRIMERA habilidad activa de ataque de una clase soportada (la de menor vnum de su
+# rama ofensiva). Devuelve {} para clases sin skill registrada (fail-closed). Se
+# mantiene por compatibilidad con lo ya cableado (atajo R, request_use_active_skill).
+static func class_active_skill(class_id: String) -> Dictionary:
+	var skills := class_active_skills(class_id)
+	if skills.is_empty():
+		return {}
+	return skills[0]
 
 
 static func is_supported_skill(vnum: int) -> bool:

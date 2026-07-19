@@ -115,8 +115,10 @@ const _GROUP_TEXT_COLOR := Color(0.95, 0.92, 0.80)
 # Celdas de skill creadas una sola vez en _init (inertes: sin sistema de skills, #10).
 var _active_slots: Array[Control] = []
 var _support_slots: Array[Control] = []
-# vnum de la habilidad activa de la clase mostrada en el primer slot (0 = ninguna).
-var _active_skill_vnum := 0
+# vnum de la habilidad activa mostrada en cada slot activo, por índice de slot
+# (0 = primera, 1 = segunda, ...). 0 significa "slot sin habilidad". Se rellena en
+# render() con GameplayCatalog.class_active_skills(class_id) en orden por vnum.
+var _active_skill_vnums: Array[int] = []
 var _group_buttons: Array[Button] = []
 
 
@@ -280,24 +282,32 @@ func render(state: RefCounted) -> void:
 	var client_state := state as OnlineClientState
 	if client_state == null:
 		return
-	# Alpha: cada clase tiene UNA habilidad activa (#10 en curso). Se muestra en el
-	# primer slot activo con su nombre; al pulsarla se lanza sobre el objetivo.
-	# El resto de slots siguen inertes hasta el árbol de skills completo.
+	# Alpha: cada clase tiene N habilidades activas (#10 en curso; hoy 2). Se muestran
+	# en los primeros N slots activos con su nombre (slot 0 = primera, slot 1 = segunda,
+	# ...); al pulsar una se lanza sobre el objetivo seleccionado. El resto de slots
+	# siguen inertes hasta el árbol de skills completo. Idempotente.
 	if _active_slots.is_empty():
 		return
 	var class_id := String(client_state.selected_character().get("class_id", ""))
-	var skill := GameplayCatalog.class_active_skill(class_id)
-	if skill.is_empty():
-		_active_skill_vnum = 0
-		_paint_active_skill_cell(_active_slots[0], "")
-		return
-	_active_skill_vnum = int(skill.vnum)
-	_paint_active_skill_cell(_active_slots[0], String(skill.get("display_name_es", "")))
+	var skills := GameplayCatalog.class_active_skills(class_id)
+	_active_skill_vnums.resize(_active_slots.size())
+	_active_skill_vnums.fill(0)
+	for slot_index in range(_active_slots.size()):
+		if slot_index < skills.size():
+			var skill: Dictionary = skills[slot_index]
+			_active_skill_vnums[slot_index] = int(skill.vnum)
+			_paint_active_skill_cell(
+				_active_slots[slot_index], slot_index, String(skill.get("display_name_es", ""))
+			)
+		else:
+			_paint_active_skill_cell(_active_slots[slot_index], slot_index, "")
 
 
-# Pinta (o limpia) la celda de la habilidad activa: la inicial del nombre como
-# marcador (sin icono inventado) y la hace pulsable para emitir skill_activated.
-func _paint_active_skill_cell(cell: Control, skill_name: String) -> void:
+# Pinta (o limpia) la celda de una habilidad activa: la inicial del nombre como
+# marcador (sin icono inventado) y la hace pulsable para emitir skill_activated con
+# el vnum del slot. `slot_index` se enlaza a la conexión gui_input para resolver el
+# vnum vigente en _active_skill_vnums al pulsar (soporta que render() lo actualice).
+func _paint_active_skill_cell(cell: Control, slot_index: int, skill_name: String) -> void:
 	var label := cell.get_node_or_null("SkillInitial") as Label
 	if label == null:
 		label = Label.new()
@@ -316,18 +326,25 @@ func _paint_active_skill_cell(cell: Control, skill_name: String) -> void:
 	label.text = skill_name.substr(0, 1).to_upper()
 	cell.tooltip_text = skill_name
 	cell.mouse_filter = Control.MOUSE_FILTER_STOP
-	if not cell.gui_input.is_connected(_on_active_skill_input):
-		cell.gui_input.connect(_on_active_skill_input)
+	# slot_index es constante para una celda dada entre renders, así que se enlaza el
+	# gui_input una sola vez (guardado por meta); el vnum vigente se resuelve al pulsar.
+	if not cell.has_meta("skill_click_bound"):
+		cell.set_meta("skill_click_bound", true)
+		cell.gui_input.connect(_on_active_skill_input.bind(slot_index))
 
 
-func _on_active_skill_input(event: InputEvent) -> void:
-	if (
+func _on_active_skill_input(event: InputEvent, slot_index: int) -> void:
+	if not (
 		event is InputEventMouseButton
 		and event.pressed
 		and event.button_index == MOUSE_BUTTON_LEFT
-		and _active_skill_vnum > 0
 	):
-		skill_activated.emit(_active_skill_vnum)
+		return
+	if slot_index < 0 or slot_index >= _active_skill_vnums.size():
+		return
+	var vnum := _active_skill_vnums[slot_index]
+	if vnum > 0:
+		skill_activated.emit(vnum)
 
 
 # --- Accesores (para el HUD y los tests) ------------------------------------

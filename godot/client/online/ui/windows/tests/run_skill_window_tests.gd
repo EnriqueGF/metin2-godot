@@ -11,13 +11,16 @@ extends SceneTree
 #   characterwindow.py:654-667) con paso (37,36) = step(32) + blank(5,4)
 #   (PythonGridSlotWindow.cpp:289): primera celda (índice 101) en (18,245),
 # - hay 2 botones de grupo del guerrero (Group1/Group2, characterwindow.py:530-557),
-# - los slots van VACÍOS (sin sistema de skills, #10): el Icon de cada celda está oculto
-#   y NO se inventan iconos,
+# - los slots NACEN vacíos (sin icono inventado: el Icon de cada celda está oculto);
+#   render() con la clase seleccionada puebla los PRIMEROS N slots activos con las N
+#   habilidades activas de esa clase (hoy 2: slot 0 = 1ª, slot 1 = 2ª) — nombre + tooltip
+#   y clic -> skill_activated.emit(vnum); el resto de slots siguen inertes,
 # - render() alimentado con un OnlineClientState real no rompe y es idempotente.
 
 const SkillWindow = preload("res://client/online/ui/windows/skill_window.gd")
 const OnlineClientState = preload("res://client/online/online_client_state.gd")
 const Catalog = preload("res://client/online/ui/legacy_ui_asset_catalog.gd")
+const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
 
 var _checks := 0
 var _failures: Array[String] = []
@@ -106,8 +109,68 @@ func _run() -> void:
 	window.render(null)
 	_check(window.active_slot_count() == 24, "render(null) es inocuo (fail-closed)")
 
+	# 7) Con un guerrero seleccionado, render() puebla los 2 primeros slots activos con
+	# las 2 habilidades activas del guerrero (slot 0 = 1ª, slot 1 = 2ª) por orden de vnum.
+	var warrior_state := OnlineClientState.new()
+	warrior_state.characters = [{"character_id": 1, "class_id": GameplayCatalog.CLASS_WARRIOR}]
+	warrior_state.selected_character_id = 1
+	var warrior_skills := GameplayCatalog.class_active_skills(GameplayCatalog.CLASS_WARRIOR)
+	_check(warrior_skills.size() == 2, "el catálogo expone 2 skills activas del guerrero")
+	# Idempotente: dos renders no duplican conexiones ni emisiones.
+	window.render(warrior_state)
+	window.render(warrior_state)
+	var slot0: Control = window._active_slots[0]
+	var slot1: Control = window._active_slots[1]
+	var name0: String = String(warrior_skills[0].display_name_es)
+	var name1: String = String(warrior_skills[1].display_name_es)
+	_check(
+		slot0.tooltip_text == name0,
+		"el slot 0 muestra la 1ª habilidad del guerrero (%s)" % name0,
+	)
+	_check(
+		slot1.tooltip_text == name1,
+		"el slot 1 muestra la 2ª habilidad del guerrero (%s)" % name1,
+	)
+	_check(
+		(slot0.get_node("SkillInitial") as Label).text == name0.substr(0, 1).to_upper(),
+		"el slot 0 marca la inicial de la 1ª habilidad",
+	)
+	_check(
+		(slot1.get_node("SkillInitial") as Label).text == name1.substr(0, 1).to_upper(),
+		"el slot 1 marca la inicial de la 2ª habilidad",
+	)
+	_check(
+		slot0.mouse_filter == Control.MOUSE_FILTER_STOP
+		and slot1.mouse_filter == Control.MOUSE_FILTER_STOP,
+		"los slots con habilidad son pulsables (mouse STOP)",
+	)
+	# El 3er slot activo (sin 3ª habilidad) queda inerte.
+	var slot2: Control = window._active_slots[2]
+	_check(
+		slot2.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		"el 3er slot activo sigue inerte (sin 3ª habilidad)",
+	)
+
+	# 8) Clic izquierdo en cada slot poblado emite skill_activated con el vnum correcto.
+	var emitted: Array[int] = []
+	window.skill_activated.connect(func(vnum: int) -> void: emitted.append(vnum))
+	slot0.gui_input.emit(_left_click())
+	slot1.gui_input.emit(_left_click())
+	_check(
+		emitted == [int(warrior_skills[0].vnum), int(warrior_skills[1].vnum)],
+		"cada slot emite el vnum de SU habilidad (1ª y 2ª) sin duplicar por doble render",
+	)
+
 	window.free()
 	layer.free()
+
+
+# Un evento de clic izquierdo pulsado, para simular la activación de un slot.
+func _left_click() -> InputEventMouseButton:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = true
+	return event
 
 
 func _check(condition: bool, label: String) -> void:
