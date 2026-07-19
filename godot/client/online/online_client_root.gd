@@ -228,11 +228,19 @@ func request_use_skill(skill_vnum: int, target_entity_id: int) -> int:
 # Lanza la habilidad activa de la clase del jugador sobre el mob seleccionado.
 # Devuelve -1 (sin enviar) si no hay skill de clase o no hay objetivo válido.
 func request_use_active_skill() -> int:
-	var skill := GameplayCatalog.class_active_skill(str(state.class_id))
+	var class_id := str(state.selected_character().get("class_id", ""))
+	var skill := GameplayCatalog.class_active_skill(class_id)
 	var target_id := int(state.selected_entity.get("entity_id", 0))
 	if skill.is_empty() or target_id <= 0:
 		return -1
 	return request_use_skill(int(skill.vnum), target_id)
+
+
+# Clic en la habilidad de la ventana de skills: la lanza sobre el mob seleccionado.
+func _on_skill_activated(skill_vnum: int) -> void:
+	var target_id := int(state.selected_entity.get("entity_id", 0))
+	if skill_vnum > 0 and target_id > 0:
+		request_use_skill(skill_vnum, target_id)
 
 
 func request_accept_quest(npc_entity_id: int) -> int:
@@ -320,6 +328,7 @@ func _connect_hud() -> void:
 	hud.unequip_item_requested.connect(request_unequip_item)
 	hud.shop_buy_requested.connect(request_shop_buy)
 	hud.shop_sell_requested.connect(request_shop_sell)
+	hud.skill_activated.connect(_on_skill_activated)
 	hud.quest_accept_requested.connect(request_accept_quest)
 	hud.travel_requested.connect(request_travel)
 	hud.distribute_stat_requested.connect(request_distribute_stat)

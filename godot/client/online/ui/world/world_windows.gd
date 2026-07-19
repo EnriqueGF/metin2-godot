@@ -30,6 +30,7 @@ signal shop_sell_requested(npc_entity_id: int, inventory_slot: int, count: int)
 signal quest_accept_requested(npc_entity_id: int)
 signal travel_requested(destination_map_id: int)
 signal distribute_stat_requested(stat_name: String)
+signal skill_activated(skill_vnum: int)
 signal return_to_select_requested
 signal attack_requested
 signal pickup_requested
@@ -216,6 +217,9 @@ func _build_modular_windows() -> void:
 	# (characterwindow.py:18-19: x=24, y centrada), sin solapar personaje ni tienda.
 	_skill_modal = SkillWindow.new(_kit.textures)
 	_skill_modal.position = Vector2(300.0, 118.0)
+	_skill_modal.skill_activated.connect(
+		func(skill_vnum: int) -> void: skill_activated.emit(skill_vnum)
+	)
 	add_child(_skill_modal)
 
 	# Ventana de intercambio entre jugadores (dos rejillas de 12 celdas, VACÍAS hasta

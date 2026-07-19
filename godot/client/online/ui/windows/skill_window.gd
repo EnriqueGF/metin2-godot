@@ -47,6 +47,11 @@ extends LegacyBoard
 ## exista el sistema de habilidades; entonces se poblarán aquí sin mover geometría.
 
 const OnlineClientState = preload("res://client/online/online_client_state.gd")
+const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
+
+## Se emite al pulsar el slot de la habilidad activa de la clase (se lanza sobre
+## el objetivo seleccionado; el HUD reenvía a request_use_skill).
+signal skill_activated(skill_vnum: int)
 
 # Board de la ventana de personaje que hospeda la página de skills
 # (characterwindow.py:21-22 / 34-35: CharacterWindow 253x361).
@@ -110,6 +115,8 @@ const _GROUP_TEXT_COLOR := Color(0.95, 0.92, 0.80)
 # Celdas de skill creadas una sola vez en _init (inertes: sin sistema de skills, #10).
 var _active_slots: Array[Control] = []
 var _support_slots: Array[Control] = []
+# vnum de la habilidad activa de la clase mostrada en el primer slot (0 = ninguna).
+var _active_skill_vnum := 0
 var _group_buttons: Array[Button] = []
 
 
@@ -273,8 +280,54 @@ func render(state: RefCounted) -> void:
 	var client_state := state as OnlineClientState
 	if client_state == null:
 		return
-	# Sin datos de habilidad todavía: nada que pintar. Cuando exista el sistema de
-	# skills (#10) se poblarán aquí las celdas de _active_slots / _support_slots.
+	# Alpha: cada clase tiene UNA habilidad activa (#10 en curso). Se muestra en el
+	# primer slot activo con su nombre; al pulsarla se lanza sobre el objetivo.
+	# El resto de slots siguen inertes hasta el árbol de skills completo.
+	if _active_slots.is_empty():
+		return
+	var class_id := String(client_state.selected_character().get("class_id", ""))
+	var skill := GameplayCatalog.class_active_skill(class_id)
+	if skill.is_empty():
+		_active_skill_vnum = 0
+		_paint_active_skill_cell(_active_slots[0], "")
+		return
+	_active_skill_vnum = int(skill.vnum)
+	_paint_active_skill_cell(_active_slots[0], String(skill.get("display_name_es", "")))
+
+
+# Pinta (o limpia) la celda de la habilidad activa: la inicial del nombre como
+# marcador (sin icono inventado) y la hace pulsable para emitir skill_activated.
+func _paint_active_skill_cell(cell: Control, skill_name: String) -> void:
+	var label := cell.get_node_or_null("SkillInitial") as Label
+	if label == null:
+		label = Label.new()
+		label.name = "SkillInitial"
+		label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.add_theme_color_override("font_color", Color(0.86, 0.78, 0.44))
+		cell.add_child(label)
+	if skill_name.is_empty():
+		label.text = ""
+		cell.tooltip_text = ""
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return
+	label.text = skill_name.substr(0, 1).to_upper()
+	cell.tooltip_text = skill_name
+	cell.mouse_filter = Control.MOUSE_FILTER_STOP
+	if not cell.gui_input.is_connected(_on_active_skill_input):
+		cell.gui_input.connect(_on_active_skill_input)
+
+
+func _on_active_skill_input(event: InputEvent) -> void:
+	if (
+		event is InputEventMouseButton
+		and event.pressed
+		and event.button_index == MOUSE_BUTTON_LEFT
+		and _active_skill_vnum > 0
+	):
+		skill_activated.emit(_active_skill_vnum)
 
 
 # --- Accesores (para el HUD y los tests) ------------------------------------
