@@ -409,6 +409,26 @@ func _exercise_alpha_gameplay(alpha, alpha_id: int) -> bool:
 	)
 	_check(not quest_started.is_empty(), "quest mutation is visible only after wire snapshot")
 
+	# El personaje entra al mundo con la espada inicial YA equipada (create_character),
+	# como el arranque armado del cliente original. Para reejercitar la compra +
+	# equipado desde una mano libre, primero se desequipa esa espada de arranque.
+	var starter_armed := await _wait_gameplay_snapshot(
+		alpha,
+		Callable(self, "_snapshot_weapon_equipped"),
+	)
+	_check(not starter_armed.is_empty(), "character enters the world with the starter sword equipped")
+	if not await _gameplay_ok(
+		alpha,
+		GameplayProtocolV1.UNEQUIP_ITEM,
+		{"equipment_slot": GameplayCatalog.EQUIPMENT_WEAPON},
+	):
+		return false
+	var starter_unequipped := await _wait_gameplay_snapshot(
+		alpha,
+		Callable(self, "_snapshot_weapon_unequipped"),
+	)
+	_check(not starter_unequipped.is_empty(), "starter sword can be unequipped to a free hand")
+
 	_check(_fixture_place_live(alpha_id, shop.position), "fixture places aggregate by the real shop")
 	if not await _gameplay_ok(
 		alpha,
@@ -837,6 +857,10 @@ func _snapshot_has_inventory_vnum(packet: Dictionary, vnum: int) -> bool:
 func _snapshot_weapon_equipped(packet: Dictionary) -> bool:
 	var weapon: Variant = packet.local_state.equipment.weapon
 	return weapon != null and int(weapon.vnum) == GameplayCatalog.ITEM_SWORD_PLUS_0
+
+
+func _snapshot_weapon_unequipped(packet: Dictionary) -> bool:
+	return packet.local_state.equipment.weapon == null
 
 
 func _snapshot_player_is_damaged(packet: Dictionary) -> bool:

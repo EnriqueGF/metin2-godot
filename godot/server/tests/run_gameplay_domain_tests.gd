@@ -410,14 +410,11 @@ func _test_experience_and_level_progression() -> void:
 	var slayer = GameplayCharacterState.create_warrior(802, GameplayCatalog.EMPIRE_SHINSOO)
 	_check(world.add_character(slayer).ok, "exp-test warrior joins")
 	# Con la fórmula real un puño nivel 1 apenas hace daño al perro; el guerrero
-	# entra al combate con espada para matarlo en un número acotado de golpes.
-	var slayer_sword: Dictionary = slayer.add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 1)
-	_check(slayer_sword.ok, "exp-test warrior receives a sword")
+	# arranca YA con la espada equipada (create_warrior) para matarlo en un número
+	# acotado de golpes.
 	_check(
-		slayer.move_inventory_item_to_equipment(
-			slayer_sword.slot, GameplayCatalog.EQUIPMENT_WEAPON
-		).ok,
-		"exp-test warrior equips the sword"
+		slayer.equipment.get(GameplayCatalog.EQUIPMENT_WEAPON) != null,
+		"exp-test warrior starts with the sword equipped"
 	)
 	var dog_position: Vector2i = slayer.position + Vector2i(100, 0)
 	_check(world.spawn_mob(100_000_701, GameplayCatalog.MOB_WILD_DOG, 1, dog_position).ok, "exp-test dog spawns")
@@ -557,12 +554,18 @@ func _test_character_state_bounds() -> void:
 	_check_equal(state.inventory.size(), GameplayCharacterState.INVENTORY_CAPACITY, "inventory has fixed capacity")
 	_check_equal(state.map_id, 1, "Shinsoo Warrior starts in City1")
 	_check_equal(state.position, CityMapRules.default_spawn(1), "Warrior starts at Town.txt spawn")
-	# El guerrero arranca con la espada inicial (vnum 10) en el slot 0.
-	_check_equal(int(state.inventory[0].vnum), GameplayCatalog.ITEM_SWORD_PLUS_0, "warrior starts with the beginner sword")
+	# El guerrero arranca con la espada inicial (vnum 10) YA EQUIPADA, no en el
+	# inventario, así el ataque muestra el combo de espada desde el primer golpe.
+	_check(
+		state.equipment.get(GameplayCatalog.EQUIPMENT_WEAPON) != null,
+		"warrior starts with the beginner sword equipped"
+	)
+	_check_equal(int(state.equipment[GameplayCatalog.EQUIPMENT_WEAPON].vnum), GameplayCatalog.ITEM_SWORD_PLUS_0, "equipped weapon is the beginner sword")
+	_check(state.inventory[0] == null, "starter inventory is empty (sword is worn, not stored)")
 
-	# Quedan 15 slots libres; llenarlos completa el inventario (16) y el
-	# siguiente no cabe.
-	_check(state.add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 15).ok, "bounded inventory fills the remaining fifteen slots")
+	# El inventario arranca vacío (16 slots libres); llenarlos completa el
+	# inventario y el siguiente no cabe.
+	_check(state.add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 16).ok, "bounded inventory fills all sixteen slots")
 	_check(not state.can_add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 1), "a seventeenth non-stackable item does not fit")
 	_check_equal(
 		state.add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 1).code,
@@ -692,9 +695,9 @@ func _test_all_classes_creation_and_att_grade() -> void:
 		_check_equal(state.max_sp, int(expect.max_sp), "%s MaxSP = 200 + IQ*20" % class_id)
 		_check_equal(state.sp, state.max_sp, "%s arranca con SP al máximo" % class_id)
 		_check_equal(
-			int(state.inventory[0].vnum),
+			int(state.equipment[GameplayCatalog.EQUIPMENT_WEAPON].vnum),
 			GameplayCatalog.ITEM_SWORD_PLUS_0,
-			"%s arranca con la espada inicial" % class_id
+			"%s arranca con la espada inicial equipada" % class_id
 		)
 		# att grade de nivel 1 por clase (iStatAtk + 2*nivel, divisiones enteras).
 		_check_equal(
@@ -776,13 +779,9 @@ func _test_real_combat_formula() -> void:
 	var world := AuthoritativeGameplay.new()
 	var hero = GameplayCharacterState.create_warrior(880, GameplayCatalog.EMPIRE_SHINSOO)
 	_check(world.add_character(hero).ok, "combat-formula warrior joins")
-	var sword_add: Dictionary = hero.add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 1)
-	_check(sword_add.ok, "combat-formula warrior receives a sword")
 	_check(
-		hero.move_inventory_item_to_equipment(
-			sword_add.slot, GameplayCatalog.EQUIPMENT_WEAPON
-		).ok,
-		"combat-formula warrior equips the sword"
+		hero.equipment.get(GameplayCatalog.EQUIPMENT_WEAPON) != null,
+		"combat-formula warrior starts with the sword equipped"
 	)
 	var dog_position: Vector2i = hero.position + Vector2i(100, 0)
 	_check(
@@ -817,12 +816,10 @@ func _test_mob_drops_gold() -> void:
 	var world := AuthoritativeGameplay.new()
 	var hero = GameplayCharacterState.create_warrior(1401, GameplayCatalog.EMPIRE_SHINSOO)
 	_check(world.add_character(hero).ok, "gold-drop Warrior joins")
-	# Espada equipada para que el combate termine en un bound acotado.
-	var sword: Dictionary = hero.add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 1)
-	_check(sword.ok, "gold-drop hero receives a starter sword")
+	# Espada equipada desde el arranque para que el combate termine en un bound acotado.
 	_check(
-		hero.move_inventory_item_to_equipment(sword.slot, GameplayCatalog.EQUIPMENT_WEAPON).ok,
-		"gold-drop hero equips the sword"
+		hero.equipment.get(GameplayCatalog.EQUIPMENT_WEAPON) != null,
+		"gold-drop hero starts with the sword equipped"
 	)
 	var dog_position: Vector2i = hero.position + Vector2i(100, 0)
 	_check(world.spawn_mob(140_101, GameplayCatalog.MOB_WILD_DOG, 1, dog_position).ok, "gold-drop Wild Dog spawns")
@@ -1181,17 +1178,12 @@ func _test_full_authoritative_traversal() -> void:
 	_check(world.spawn_npc(9_003_001, GameplayCatalog.NPC_GENERAL_STORE, 1, shop_position).ok, "original General Store NPC spawns")
 	_check(world.spawn_mob(101_001, GameplayCatalog.MOB_WILD_DOG, 1, mob_position).ok, "original Wild Dog mob spawns")
 
-	# El guerrero afronta al perro con la espada equipada: con la fórmula real el
-	# golpe a puño nivel 1 apenas hace daño y el perro no muere en un bound acotado.
-	# Se equipa por la vía directa de estado (sin comandos) para no perturbar la
-	# secuencia; más adelante se guarda antes de la sección de tienda.
-	var starter_sword: Dictionary = hero.add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 1)
-	_check(starter_sword.ok, "hero receives a starter sword for the intro fight")
+	# El guerrero afronta al perro con la espada equipada desde el arranque: con la
+	# fórmula real el golpe a puño nivel 1 apenas hace daño y el perro no muere en un
+	# bound acotado. La espada viene puesta de create_warrior.
 	_check(
-		hero.move_inventory_item_to_equipment(
-			starter_sword.slot, GameplayCatalog.EQUIPMENT_WEAPON
-		).ok,
-		"hero equips the starter sword"
+		hero.equipment.get(GameplayCatalog.EQUIPMENT_WEAPON) != null,
+		"hero starts the intro fight with the sword equipped"
 	)
 
 	var sequence := 1
@@ -1451,12 +1443,10 @@ func _test_main_quest_lv2_chain() -> void:
 		world.spawn_npc(guard_id, GameplayCatalog.NPC_CITY_GUARD, 1, town + Vector2i(50, 0)).ok,
 		"lv2-chain City Guard spawns"
 	)
-	# La espada inicial acota el combate; se equipa por la vía de estado directa.
-	var sword: Dictionary = hero.add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 1)
-	_check(sword.ok, "lv2-chain hero receives a starter sword")
+	# La espada inicial acota el combate; viene equipada desde create_warrior.
 	_check(
-		hero.move_inventory_item_to_equipment(sword.slot, GameplayCatalog.EQUIPMENT_WEAPON).ok,
-		"lv2-chain hero equips the starter sword"
+		hero.equipment.get(GameplayCatalog.EQUIPMENT_WEAPON) != null,
+		"lv2-chain hero starts with the sword equipped"
 	)
 
 	var sequence := 1
@@ -1593,11 +1583,11 @@ func _quest_completed_seen(events: Array[Dictionary], quest: String) -> bool:
 
 
 func _equip_starter_sword(hero) -> void:
-	var sword: Dictionary = hero.add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 1)
-	_check(sword.ok, "skill: el héroe recibe la espada inicial")
+	# El héroe ya arranca con la espada inicial EQUIPADA (create_character); esta
+	# función solo lo verifica para las pruebas de combate que la usaban.
 	_check(
-		hero.move_inventory_item_to_equipment(sword.slot, GameplayCatalog.EQUIPMENT_WEAPON).ok,
-		"skill: el héroe equipa la espada inicial"
+		hero.equipment.get(GameplayCatalog.EQUIPMENT_WEAPON) != null,
+		"el héroe arranca con la espada inicial equipada"
 	)
 
 
