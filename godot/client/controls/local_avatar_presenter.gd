@@ -116,19 +116,18 @@ func get_reconciliation_remaining() -> Vector3:
 func _physics_process(delta: float) -> void:
 	var safe_delta := minf(maxf(delta, 0.0), 0.1)
 	_apply_reconciliation(safe_delta)
-	if is_attacking():
-		# Como el cliente original (isLock/EndWalking, InstanceBaseBattle.cpp:369):
-		# durante la motion de ataque el movimiento se BLOQUEA — el personaje se para
-		# a golpear en el sitio y reanuda el desplazamiento al terminar el golpe.
-		velocity = Vector3.ZERO
-	else:
-		match _active_kind:
-			MovementIntent.Kind.DIRECTIONAL:
-				_move_directional(safe_delta)
-			MovementIntent.Kind.MOVE_TO:
-				_move_to_preview_target(safe_delta)
-			_:
-				velocity = Vector3.ZERO
+	# El personaje SE DESPLAZA mientras ataca: el servidor autoritativo integra el
+	# movimiento sin bloquearlo por ataque (set_character_position_from_movement solo
+	# valida mapa/colisión), así que la predicción del cliente también avanza durante
+	# el golpe — atacar y andar a la vez, como pide el juego. La motion de ataque
+	# sigue reproduciéndose por encima de la locomoción (no la pisa _update_motion).
+	match _active_kind:
+		MovementIntent.Kind.DIRECTIONAL:
+			_move_directional(safe_delta)
+		MovementIntent.Kind.MOVE_TO:
+			_move_to_preview_target(safe_delta)
+		_:
+			velocity = Vector3.ZERO
 	_update_facing(safe_delta)
 	_update_motion_animation()
 

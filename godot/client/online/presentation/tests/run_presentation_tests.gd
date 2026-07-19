@@ -155,6 +155,18 @@ func _test_attack_combo_and_pacing() -> void:
 	# se ignora -> esto elimina el spam de sonido/animación al pulsar repetidamente.
 	_check(not actor.play_attack(true), "un segundo golpe inmediato se ignora (anti-spam)")
 	_check_equal(actor.current_motion(), "sword_attack", "la motion no se reinicia por el spam")
+	# Progresión del combo: al avanzar la motion más allá de la ventana de combo
+	# (COMBO_INPUT_RATIO) y volver a atacar, se ENCADENA el siguiente golpe del combo
+	# de espada EN ORDEN (sword_attack -> _1 -> _2) y luego cicla al primero.
+	_seek_past_combo_window(actor)
+	_check(actor.play_attack(true), "dentro de la ventana, el segundo golpe encadena")
+	_check_equal(actor.current_motion(), "sword_attack_1", "el segundo golpe del combo es sword_attack_1")
+	_seek_past_combo_window(actor)
+	_check(actor.play_attack(true), "el tercer golpe encadena")
+	_check_equal(actor.current_motion(), "sword_attack_2", "el tercer golpe del combo es sword_attack_2")
+	_seek_past_combo_window(actor)
+	_check(actor.play_attack(true), "el cuarto golpe encadena")
+	_check_equal(actor.current_motion(), "sword_attack", "el combo cicla de vuelta al primer golpe")
 	# Sin arma: el puño (general_attack), un solo golpe (no combo de espada).
 	var actor2 := WarriorActor.new()
 	actor2.set("character_id", "warrior")
@@ -165,6 +177,14 @@ func _test_attack_combo_and_pacing() -> void:
 	_check_equal(actor2.current_motion(), "general_attack", "sin arma la motion es el puño")
 	world.queue_free()
 	await process_frame
+
+
+# Avanza la motion de ataque en curso justo pasada la ventana de combo
+# (COMBO_INPUT_RATIO) para que el siguiente golpe pueda encadenar en la prueba.
+func _seek_past_combo_window(actor) -> void:
+	var player: AnimationPlayer = actor._player
+	var length: float = player.current_animation_length
+	player.seek(length * (WarriorActor.COMBO_INPUT_RATIO + 0.05), true)
 
 
 func _test_actor_body_swap() -> void:

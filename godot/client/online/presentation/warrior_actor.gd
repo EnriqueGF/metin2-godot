@@ -50,6 +50,12 @@ const SWORD_ATTACK_MOTIONS: Array[String] = [
 const COMBO_INPUT_RATIO := 0.53
 # Blend (cross-fade) entre golpes de combo (fBlendTime=0.1 del cliente original).
 const ATTACK_COMBO_BLEND := 0.1
+# Velocidad de reproducción de las motions de golpe. Las clips de espada extraídas
+# duran 1.667 s en crudo; el cliente original las reproduce a un fSpeedRatio derivado
+# de la velocidad de ataque (SetAttackSpeed). A velocidad base el golpe es ágil: con
+# 2.5× el swing dura ~0.67 s y la ventana de combo (0.53) abre a ~0.35 s, encadenando
+# más lento que el cooldown del servidor (250 ms) para que ningún golpe se rechace.
+const ATTACK_PLAYBACK_SPEED := 2.5
 # Estela del arma: vida (CWeaponTrace m_fLifeTime=0.18) y largo de hoja aprox.
 const WEAPON_TRACE_LIFETIME := 0.18
 const WEAPON_TRACE_TIP_OFFSET := 0.85
@@ -329,9 +335,9 @@ func play_attack(has_weapon: bool = false) -> bool:
 	_attacking = true
 	_attack_motion = motion
 	_current_motion = motion
-	_player.play(motion, ATTACK_COMBO_BLEND)
+	_player.play(motion, ATTACK_COMBO_BLEND, ATTACK_PLAYBACK_SPEED)
 	if _hair_player != null and _hair_player.has_animation(motion):
-		_hair_player.play(motion, ATTACK_COMBO_BLEND)
+		_hair_player.play(motion, ATTACK_COMBO_BLEND, ATTACK_PLAYBACK_SPEED)
 	return true
 
 
