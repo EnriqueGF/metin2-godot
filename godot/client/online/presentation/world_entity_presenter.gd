@@ -5,14 +5,16 @@ const WarriorActor = preload("res://client/online/presentation/warrior_actor.gd"
 const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
 
 # Personajes canónicos ya extraídos por vnum; el resto conserva el
-# placeholder geométrico explícito.
-# Los mobs de campo añadidos en Alpha (lobo 102, jabalí 108, oso 110, tigre 114)
-# no tienen GLB extraído todavía: intencionadamente NO se mapean aquí para que
-# _maybe_attach_actor deje `target_character` vacío y usen el MISMO fallback de
-# cápsula (_build_placeholder("mob")) que cualquier mob sin modelo. Se añadirán a
-# este mapa cuando se extraiga su malla canónica.
+# placeholder geométrico explícito. Los mobs de campo (lobo 102, jabalí 108,
+# oso 110, tigre 114) ya tienen su GLB extraído en
+# generated/gr2-spike/<folder>-character/portable/model.glb, así que se mapean a
+# su malla canónica igual que el Perro Salvaje (stray_dog).
 const CHARACTER_BY_VNUM := {
 	101: "stray_dog",
+	102: "wolf",
+	108: "wild_boar",
+	110: "bear",
+	114: "tiger",
 	9001: "arms",
 	9002: "defence",
 	9003: "goods",
