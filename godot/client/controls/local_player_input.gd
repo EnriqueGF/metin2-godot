@@ -26,6 +26,12 @@ func _physics_process(_delta: float) -> void:
 		Input.get_axis(&"move_left", &"move_right"),
 		Input.get_axis(&"move_backward", &"move_forward")
 	)
+	# Fiel al original (CanMove = !isLock): durante la motion de ataque el
+	# movimiento se bloquea, así que no se emite intención de desplazamiento; al
+	# terminar el golpe, las teclas de dirección aún pulsadas reanudan la marcha.
+	if presentation_anchor != null and presentation_anchor.has_method("is_attacking") \
+			and bool(presentation_anchor.call("is_attacking")):
+		raw_axis = Vector2.ZERO
 	var intent: Variant = intent_state.sample_keyboard(raw_axis, camera.global_basis)
 	_emit_intent(intent)
 

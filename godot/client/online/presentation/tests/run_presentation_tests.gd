@@ -23,6 +23,7 @@ func _init() -> void:
 	_test_class_models_load()
 	await _test_actor_body_swap()
 	await _test_actor_class_swap()
+	await _test_attack_combo_and_pacing()
 	if _failures.is_empty():
 		print("METIN2_PRESENTATION_TESTS_OK checks=%d" % _checks)
 		quit(0)
@@ -132,6 +133,38 @@ func _test_actor_class_swap() -> void:
 	)
 	_check(actor._hair_player != null, "el guerrero recupera el pelo overlay")
 	world.queue_free()
+
+
+func _test_attack_combo_and_pacing() -> void:
+	# Verifica la máquina de combo con pacing: el primer golpe se lanza; un segundo
+	# golpe inmediato (antes de la ventana de combo) se IGNORA (anti-spam); y con
+	# arma la motion es de espada (combo), no el puño.
+	var world := Node3D.new()
+	get_root().add_child(world)
+	var actor := WarriorActor.new()
+	actor.set("character_id", "warrior")
+	world.add_child(actor)
+	await process_frame
+	await process_frame
+	_check(bool(actor.status.get("ok", false)), "el actor de combate arranca OK")
+	# Con arma: primer golpe del combo de espada.
+	_check(actor.play_attack(true), "el primer golpe con arma se lanza")
+	_check(actor.is_attacking(), "el actor queda en estado de ataque")
+	_check_equal(actor.current_motion(), "sword_attack", "el primer golpe es la motion de espada (no el puño)")
+	# Segundo golpe inmediato (posición ~0 de la motion, antes de COMBO_INPUT_RATIO):
+	# se ignora -> esto elimina el spam de sonido/animación al pulsar repetidamente.
+	_check(not actor.play_attack(true), "un segundo golpe inmediato se ignora (anti-spam)")
+	_check_equal(actor.current_motion(), "sword_attack", "la motion no se reinicia por el spam")
+	# Sin arma: el puño (general_attack), un solo golpe (no combo de espada).
+	var actor2 := WarriorActor.new()
+	actor2.set("character_id", "warrior")
+	world.add_child(actor2)
+	await process_frame
+	await process_frame
+	_check(actor2.play_attack(false), "el golpe sin arma se lanza")
+	_check_equal(actor2.current_motion(), "general_attack", "sin arma la motion es el puño")
+	world.queue_free()
+	await process_frame
 
 
 func _test_actor_body_swap() -> void:

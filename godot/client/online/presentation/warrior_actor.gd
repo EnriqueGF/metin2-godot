@@ -36,15 +36,20 @@ const LOOPING_MOTIONS: Array[String] = [
 ]
 # Golpe desarmado (puñetazo) del set general.
 const GENERAL_ATTACK_MOTION := "general_attack"
-# Combos de ataque con espada de una mano (onehand_sword/attack{,_1,_2}.gr2).
-# Con arma equipada se elige uno al azar por golpe, como GetRandomMotionKey del
-# cliente original. Si el GLB aún no incluye estas animaciones, play_attack cae
-# de vuelta al puñetazo sin romperse.
+# Cadena de combo de espada de una mano EN ORDEN (onehand_sword/attack{,_1,_2}),
+# encadenada golpe a golpe como el ComboIndexVector del cliente original, NO al
+# azar. Si el GLB aún no incluye estas animaciones, play_attack cae al puñetazo.
 const SWORD_ATTACK_MOTIONS: Array[String] = [
 	"sword_attack",
 	"sword_attack_1",
 	"sword_attack_2",
 ]
+# Fracción de la motion a partir de la cual se admite encadenar el siguiente golpe
+# de combo (DirectInputTime ≈ 0.53 en onehand_sword/combo_01.msa). Antes de esto,
+# pulsar de nuevo NO relanza la motion (esto elimina el spam de sonido/animación).
+const COMBO_INPUT_RATIO := 0.53
+# Blend (cross-fade) entre golpes de combo (fBlendTime=0.1 del cliente original).
+const ATTACK_COMBO_BLEND := 0.1
 
 static var _cached_models: Dictionary = {}
 
@@ -55,6 +60,10 @@ var _current_motion := ""
 var _attacking := false
 # Nombre del golpe en curso; is_attacking() se libera cuando ESTE termina.
 var _attack_motion := ""
+# Índice del golpe de combo en curso (0=primero). Avanza al encadenar dentro de
+# la ventana de combo y se reinicia al volver a reposo (como m_dwcurComboIndex del
+# cliente original, ActorInstanceBattle.cpp).
+var _combo_index := 0
 var _hair_player: AnimationPlayer
 var _skeleton: Skeleton3D
 var _weapon_attachment: Node3D
@@ -288,39 +297,60 @@ func play_motion(motion: String) -> bool:
 	return true
 
 
-## Reproduce el golpe una vez; is_attacking() bloquea que la animación de
-## locomoción lo pise hasta que termina (animation_finished). Con arma equipada
-## (has_weapon) y animaciones de espada presentes reproduce uno de los tres
-## combos al azar; si no, el puñetazo desarmado.
+## Lanza un golpe SOLO cuando procede (máquina de combo con pacing), como el
+## InputComboAttackCommand del cliente original. Devuelve true si se ha lanzado un
+## golpe NUEVO (para que el llamador reproduzca el sonido 1× y envíe el comando).
+## - En reposo: primer golpe del combo.
+## - Atacando dentro de la ventana de combo (>= COMBO_INPUT_RATIO de la motion):
+##   encadena el siguiente golpe.
+## - Atacando antes de la ventana: se ignora (return false) → sin spam de sonido
+##   ni de animación al pulsar Espacio repetidamente.
 func play_attack(has_weapon: bool = false) -> bool:
 	if _player == null:
 		return false
-	var motion := _select_attack_motion(has_weapon)
-	if motion.is_empty():
+	var combo := _attack_combo(has_weapon)
+	if combo.is_empty():
 		return false
+	if _attacking:
+		if not _in_combo_window():
+			return false
+		_combo_index = (_combo_index + 1) % combo.size()
+	else:
+		_combo_index = 0
+	var motion: String = combo[_combo_index]
 	_attacking = true
 	_attack_motion = motion
 	_current_motion = motion
-	_player.play(motion, MOTION_BLEND_SECONDS)
+	_player.play(motion, ATTACK_COMBO_BLEND)
 	if _hair_player != null and _hair_player.has_animation(motion):
-		_hair_player.play(motion, MOTION_BLEND_SECONDS)
+		_hair_player.play(motion, ATTACK_COMBO_BLEND)
 	return true
 
 
-# Elige el golpe: con arma, un combo de espada al azar entre los disponibles
-# (GetRandomMotionKey); sin arma o sin animaciones de espada, el puñetazo.
-# Devuelve "" si no hay ninguna animación de ataque reproducible.
-func _select_attack_motion(has_weapon: bool) -> String:
+# Cadena de motions de golpe según el arma: con arma, el combo de espada EN ORDEN
+# (solo las clips presentes en el GLB); sin arma o sin espada, el puñetazo. La
+# elección por presencia de clip es el equivalente Alpha al motion-mode del
+# original (aún no modelamos two-hand/daga/arco). Vacío si no hay ninguna.
+func _attack_combo(has_weapon: bool) -> Array[String]:
+	var out: Array[String] = []
 	if has_weapon:
-		var available: Array[String] = []
 		for motion in SWORD_ATTACK_MOTIONS:
 			if _player.has_animation(motion):
-				available.append(motion)
-		if not available.is_empty():
-			return available[randi() % available.size()]
-	if _player.has_animation(GENERAL_ATTACK_MOTION):
-		return GENERAL_ATTACK_MOTION
-	return ""
+				out.append(motion)
+	if out.is_empty() and _player.has_animation(GENERAL_ATTACK_MOTION):
+		out.append(GENERAL_ATTACK_MOTION)
+	return out
+
+
+# ¿La motion de ataque en curso ha alcanzado su ventana de encadenado de combo?
+# Antes de COMBO_INPUT_RATIO, un nuevo golpe se ignora (no relanza la motion).
+func _in_combo_window() -> bool:
+	if _player == null or _current_motion != _attack_motion:
+		return true
+	var length := _player.current_animation_length
+	if length <= 0.0:
+		return true
+	return _player.current_animation_position / length >= COMBO_INPUT_RATIO
 
 
 func is_attacking() -> bool:
@@ -328,9 +358,13 @@ func is_attacking() -> bool:
 
 
 func _on_animation_finished(animation_name: StringName) -> void:
+	# Solo la ÚLTIMA motion del combo llega aquí con su nombre == _attack_motion (si
+	# se encadenó otro golpe, _attack_motion ya es el nuevo). Al terminar sin
+	# encadenar, se vuelve a reposo y se reinicia el índice de combo.
 	if String(animation_name) == _attack_motion:
 		_attacking = false
 		_attack_motion = ""
+		_combo_index = 0
 
 
 func current_motion() -> String:

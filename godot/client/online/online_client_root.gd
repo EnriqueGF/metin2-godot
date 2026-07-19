@@ -151,13 +151,19 @@ func request_select_target(target_entity_id: int) -> int:
 
 
 func request_attack() -> int:
-	# Predicción visual inmediata del golpe; el servidor decide el resultado.
-	# Con arma equipada se reproduce la animación de espada; sin arma, el puño
-	# (mismo criterio que el sonido de ataque).
+	# El actor decide, por su ventana de combo/ritmo, si este golpe procede: solo
+	# entonces suena (1×) y se envía el comando. Así pulsar Espacio repetidamente no
+	# spamea sonido ni ataques (el original gatea el input, no la pulsación).
 	var local_avatar: Variant = avatar_registry.get("local_avatar")
-	if local_avatar != null and local_avatar.has_method("play_attack"):
-		var has_weapon := typeof(state.equipment.get("weapon", null)) == TYPE_DICTIONARY
-		local_avatar.call("play_attack", has_weapon)
+	if local_avatar == null or not local_avatar.has_method("play_attack"):
+		return _submit(OnlineCommands.ATTACK, {})
+	var has_weapon := typeof(state.equipment.get("weapon", null)) == TYPE_DICTIONARY
+	if not bool(local_avatar.call("play_attack", has_weapon)):
+		return -1
+	# El sonido de golpe se dispara aquí, 1× por swing aceptado (equivalente al
+	# evento de sonido del frame de la motion en el cliente original).
+	if _audio_manager != null:
+		_audio_manager.play_attack(has_weapon)
 	return _submit(OnlineCommands.ATTACK, {})
 
 
@@ -689,8 +695,10 @@ func _on_audio_content_load_finished(map_id: int, error: int) -> void:
 func _on_audio_command_submitted(_request_id: int, command: String) -> void:
 	if _audio_manager == null:
 		return
-	if command == OnlineCommands.ATTACK or command == OnlineCommands.USE_SKILL:
+	if command == OnlineCommands.USE_SKILL:
 		# La habilidad reutiliza el swing/sonido de ataque (motion propia por extraer).
+		# El ATTACK normal ya reproduce su sonido en request_attack (gateado por swing),
+		# así que NO se dispara aquí para evitar el doble sonido / spam.
 		var has_weapon := typeof(state.equipment.get("weapon", null)) == TYPE_DICTIONARY
 		_audio_manager.play_attack(has_weapon)
 	elif command == OnlineCommands.USE_ITEM:

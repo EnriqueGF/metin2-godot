@@ -116,13 +116,19 @@ func get_reconciliation_remaining() -> Vector3:
 func _physics_process(delta: float) -> void:
 	var safe_delta := minf(maxf(delta, 0.0), 0.1)
 	_apply_reconciliation(safe_delta)
-	match _active_kind:
-		MovementIntent.Kind.DIRECTIONAL:
-			_move_directional(safe_delta)
-		MovementIntent.Kind.MOVE_TO:
-			_move_to_preview_target(safe_delta)
-		_:
-			velocity = Vector3.ZERO
+	if is_attacking():
+		# Como el cliente original (isLock/EndWalking, InstanceBaseBattle.cpp:369):
+		# durante la motion de ataque el movimiento se BLOQUEA — el personaje se para
+		# a golpear en el sitio y reanuda el desplazamiento al terminar el golpe.
+		velocity = Vector3.ZERO
+	else:
+		match _active_kind:
+			MovementIntent.Kind.DIRECTIONAL:
+				_move_directional(safe_delta)
+			MovementIntent.Kind.MOVE_TO:
+				_move_to_preview_target(safe_delta)
+			_:
+				velocity = Vector3.ZERO
 	_update_facing(safe_delta)
 	_update_motion_animation()
 
@@ -166,9 +172,17 @@ func _update_facing(delta: float) -> void:
 		rotation.y = wrapf(rotation.y + signf(diff) * step, -PI, PI)
 
 
-func play_attack(has_weapon: bool = false) -> void:
+## Devuelve true si se lanzó un golpe NUEVO (para que el root reproduzca el sonido
+## 1× y envíe el comando). false si el actor ignoró la pulsación (mitad de golpe /
+## fuera de la ventana de combo), evitando el spam.
+func play_attack(has_weapon: bool = false) -> bool:
 	if _actor != null and _actor.has_method("play_attack"):
-		_actor.call("play_attack", has_weapon)
+		return bool(_actor.call("play_attack", has_weapon))
+	return false
+
+
+func is_attacking() -> bool:
+	return _actor != null and _actor.has_method("is_attacking") and bool(_actor.call("is_attacking"))
 
 
 func set_equipped_weapon(vnum: int) -> void:
