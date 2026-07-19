@@ -104,6 +104,8 @@ inicial (`item/.../weapon/00010.gr2`), 6 cuerpos-armadura, guerrera femenina
 - Armadura de cuerpo equipable que cambia el modelo visible del guerrero (3 sets
   canónicos con defensa real), re-adjuntando pelo y arma.
 - Ventana de habilidades fiel abrible con K (rejilla de slots del Skill_Page).
+- Cinturón de quickslots funcional (8 huecos, `taskbar.py`): arrastrar un
+  consumible del inventario a un hueco y usarlo con clic o teclas 1-9/F1-F4.
 - Las 4 clases canónicas jugables end-to-end: selector de clase en la creación,
   stats/HP/att grade reales por clase (Guerrero byte-idéntico), y el avatar se
   construye con el modelo de su clase (warrior_m/assassin_m/sura_m/shaman_m); el
@@ -111,8 +113,8 @@ inicial (`item/.../weapon/00010.gr2`), 6 cuerpos-armadura, guerrera femenina
 
 ## Pendiente (recreación fiel)
 
-- Ventanas restantes (belt/exchange/safebox/party/guild/messenger) desde
-  `uiscript`+`root`; ya están inventario/personaje/tienda/sistema/misiones/habilidades.
+- Ventanas restantes (exchange/safebox/party/guild/messenger) desde `uiscript`+`root`;
+  ya están inventario/personaje/tienda/sistema/misiones/habilidades/minimapa/cinturón.
 - SP como recurso + framework de affects/buffs y habilidades por clase (habilita
   el contenido de la ventana de habilidades y el ataque mágico de sura/chamán).
 - Modelo de clase para jugadores remotos (el world_snapshot aún no transporta
