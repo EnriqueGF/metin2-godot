@@ -64,6 +64,8 @@ La UI del cliente original está definida por datos + lógica:
 | Diario de misiones (Q) — 0.4.1 no tiene diario persistente | `root/uiquest.py` QuestDialog sobre `uiscript/questdialog.py` (board 350x300); reconstrucción fiel anotada |
 | Armadura de cuerpo cambia el modelo visible (Monje/León/Escama) | `item_proto.txt` (ARMOR_BODY, VALUE1=defensa); modelos `warrior_nahan/saja/cheongrin` (nombre del set = nombre del modelo) |
 | Ventana de habilidades (K) — Skill_Page del characterwindow | `uiscript/characterwindow.py` (24 slots activos + 12 de apoyo, cotas exactas); slots vacíos hasta el sistema de skills |
+| 4 clases (Guerrero/Asesino/Sura/Chamán): stats base y HP/SP por clase | `constants.cpp` JobInitialPoints (st/ht/dx/iq + hp_base 600/650/650/700, sp_base 200) |
+| Att grade por clase | `char.cpp:2012-2029` iStatAtk: guerrero/sura `2·ST`, asesino `(4·ST+2·DX)/3`, chamán `(4·ST+2·IQ)/3` (guerrero byte-idéntico) |
 
 ## Assets extraídos de la source (GR2 → GLB, bajo generated/, gitignored)
 
@@ -102,6 +104,10 @@ inicial (`item/.../weapon/00010.gr2`), 6 cuerpos-armadura, guerrera femenina
 - Armadura de cuerpo equipable que cambia el modelo visible del guerrero (3 sets
   canónicos con defensa real), re-adjuntando pelo y arma.
 - Ventana de habilidades fiel abrible con K (rejilla de slots del Skill_Page).
+- Fundación de servidor de las 4 clases canónicas: stats base, HP/SP y att grade
+  por clase con las fórmulas reales; el Guerrero queda byte-idéntico. `class_id`
+  fluye de creación → protocolo de sesión → roster → estado. (UI de selección
+  de clase y modelos por clase: en curso.)
 
 ## Pendiente (recreación fiel)
 
