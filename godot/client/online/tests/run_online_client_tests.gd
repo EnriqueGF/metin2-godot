@@ -31,6 +31,9 @@ const OnlineWorldEntityRegistry = preload(
 	"res://client/online/presentation/world_entity_registry.gd"
 )
 const SelectionRaycast = preload("res://client/controls/selection_raycast.gd")
+const LegacyCursorManager = preload(
+	"res://client/online/ui/legacy_cursor_manager.gd"
+)
 
 var _assertion_count := 0
 var _failures: Array[String] = []
@@ -53,6 +56,7 @@ func _run_tests() -> void:
 	_test_root_mock_flow_and_hud_commands()
 	_test_cross_channel_map_order_and_guidance()
 	_test_sandbox_scene_instantiates()
+	_test_cursor_manager_orbit_selection()
 	if _failures.is_empty():
 		print("METIN2_ONLINE_CLIENT_TEST_OK assertions=%d" % _assertion_count)
 		quit(0)
@@ -854,6 +858,75 @@ func _test_sandbox_scene_instantiates() -> void:
 		"online sandbox instantiates the injectable client root",
 	)
 	sandbox.free()
+
+
+func _test_cursor_manager_orbit_selection() -> void:
+	# Lógica pura: el estado de arrastre elige el cursor.
+	_assert_equal(
+		LegacyCursorManager.cursor_id_for_state(false),
+		"cursor_normal",
+		"sin arrastre el cursor es el puntero normal",
+	)
+	_assert_equal(
+		LegacyCursorManager.cursor_id_for_state(true),
+		"cursor_camera",
+		"al orbitar el cursor es el icono de giro",
+	)
+
+	# Fail-closed: sin texturas de cursor no se aplica nada (no crashea).
+	var bare := LegacyCursorManager.new()
+	root.add_child(bare)
+	bare.apply_default_cursor()
+	bare.set_orbiting(true)
+	_assert_equal(
+		bare.get_active_cursor_id(),
+		"",
+		"sin assets de cursor el gestor no toca el cursor del sistema",
+	)
+	_assert_equal(bare.apply_count, 0, "sin assets no hay aplicaciones de cursor")
+	bare.free()
+
+	# Con texturas inyectadas: máquina de estados y anti-parpadeo.
+	var manager := LegacyCursorManager.new()
+	root.add_child(manager)
+	manager.set_cursor_textures(
+		_solid_texture(Color.WHITE),
+		_solid_texture(Color.BLACK),
+	)
+	manager.apply_default_cursor()
+	_assert_equal(
+		manager.get_active_cursor_id(),
+		"cursor_normal",
+		"el arranque aplica el puntero por defecto",
+	)
+	_assert_equal(manager.apply_count, 1, "el puntero por defecto se aplica una vez")
+	manager.set_orbiting(true)
+	_assert_equal(
+		manager.get_active_cursor_id(),
+		"cursor_camera",
+		"el arrastre con botón derecho conmuta al cursor de giro",
+	)
+	_assert_equal(manager.apply_count, 2, "el giro se aplica una vez")
+	manager.set_orbiting(true)
+	_assert_equal(
+		manager.apply_count,
+		2,
+		"un arrastre continuado no reaplica el cursor (sin parpadeos)",
+	)
+	manager.set_orbiting(false)
+	_assert_equal(
+		manager.get_active_cursor_id(),
+		"cursor_normal",
+		"al soltar vuelve el puntero normal",
+	)
+	_assert_equal(manager.apply_count, 3, "soltar reaplica el puntero una vez")
+	manager.free()
+
+
+func _solid_texture(color: Color) -> ImageTexture:
+	var image := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	image.fill(color)
+	return ImageTexture.create_from_image(image)
 
 
 func _raw_local_state(
