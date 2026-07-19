@@ -70,6 +70,18 @@ static func patrol_model_for(vnum: int) -> String:
 
 const ITEM_SWORD_PLUS_0 := 10
 const ITEM_RED_POTION_SMALL := 27001
+# Variedad canónica de pociones (item_proto.txt, ITEM_USE/USE_POTION). Las rojas
+# curan HP (VALUE0); las azules restauran SP (VALUE1). Tamaños (P)/(M)/(G).
+const ITEM_RED_POTION_MEDIUM := 27002
+const ITEM_RED_POTION_LARGE := 27003
+const ITEM_BLUE_POTION_MEDIUM := 27005
+const ITEM_BLUE_POTION_LARGE := 27006
+# Materiales de loot de los mobs de campo (item_proto.txt, ITEM_MATERIAL). Son el
+# DROP_ITEM real de cada mob (mob_proto.txt columna DROP_ITEM).
+const ITEM_WOLF_CLAW := 30028
+const ITEM_BOAR_TOOTH := 30004
+const ITEM_BEAR_GALL := 30010
+const ITEM_TIGER_SKIN := 30038
 
 const EQUIPMENT_WEAPON := "weapon"
 const EQUIPMENT_BODY := "body"
@@ -102,9 +114,9 @@ const WILD_DOG_GOLD_MAX := 27
 # Nombres localizados de server/gamefiles/conf/mob_names_es.txt. Cada bloque
 # documenta el vnum y la columna del proto (VNUM/LEVEL/ST/DX/HT/DAMAGE_MIN/
 # DAMAGE_MAX/MAX_HP/GOLD_MIN/GOLD_MAX/EXP/DEF/AGGRESSIVE_SIGHT/ATTACK_RANGE).
-# El DROP_ITEM canónico de estos mobs (30028/30004/30010/30038) no existe aún en
-# el catálogo Alpha, así que su drop se sustituye por ITEM_RED_POTION_SMALL
-# (marcado como placeholder). El resto son valores de source verbatim.
+# El DROP_ITEM canónico de cada mob (30028/30004/30010/30038) ya existe en el
+# catálogo (ITEMS): cada mob de campo suelta su material real. El resto son
+# valores de source verbatim.
 
 # mob_proto.txt vnum=102 (folder=wolf). DROP_ITEM canónico=30028.
 const WOLF_LEVEL := 3
@@ -261,8 +273,15 @@ static var METIN_WAVE_HP_THRESHOLDS := PackedInt32Array([50, 30, 10])
 const METIN_WAVE_MOB_COUNT := 3
 const METIN_WAVE_SPAWN_RADIUS := 500
 
-# conf/item_proto.txt vnum 27001 VALUE0.
+# conf/item_proto.txt VALUE0 = curación HP absoluta de USE_POTION (char_item.cpp).
+# Rojas: 27001=300 (P), 27002=800 (M), 27003=1200 (G).
 const RED_POTION_HEAL_HP := 300
+const RED_POTION_MEDIUM_HEAL_HP := 800
+const RED_POTION_LARGE_HEAL_HP := 1200
+# conf/item_proto.txt VALUE1 = restauración SP absoluta de USE_POTION.
+# Azules: 27005=250 (M), 27006=400 (G).
+const BLUE_POTION_MEDIUM_HEAL_SP := 250
+const BLUE_POTION_LARGE_HEAL_SP := 400
 
 # conf/item_proto.txt vnum 10 VALUE1/VALUE2.
 const SWORD_DAMAGE_MIN := 15
@@ -298,7 +317,15 @@ const NATURAL_HP_REGEN_PERCENT := 5
 const NATURAL_SP_REGEN_FLAT := 2
 const NATURAL_SP_REGEN_PERCENT := 1
 const ALPHA_PLACEHOLDER_SWORD_SHOP_PRICE := 100
+# conf/item_proto.txt columna precio (gold). El precio real de la poción roja
+# pequeña (27001) es 32, que coincide con este valor "placeholder" histórico.
 const ALPHA_PLACEHOLDER_POTION_SHOP_PRICE := 32
+# Precios de tienda REALES de item_proto.txt (columna gold) de las pociones
+# nuevas: 27002=96, 27003=160, 27005=288, 27006=480.
+const RED_POTION_MEDIUM_SHOP_PRICE := 96
+const RED_POTION_LARGE_SHOP_PRICE := 160
+const BLUE_POTION_MEDIUM_SHOP_PRICE := 288
+const BLUE_POTION_LARGE_SHOP_PRICE := 480
 const ALPHA_PLACEHOLDER_INTRO_REWARD_GOLD := 50
 const ALPHA_PLACEHOLDER_INTRO_REQUIRED_WILD_DOGS := 1
 
@@ -330,6 +357,93 @@ const ITEMS := {
 		"max_stack": 200,
 		"heal_hp": RED_POTION_HEAL_HP,
 		"provenance": "server/conf/item_proto.txt:vnum=27001",
+		"alpha_placeholder_fields": ["max_stack"],
+	},
+	ITEM_RED_POTION_MEDIUM: {
+		"vnum": ITEM_RED_POTION_MEDIUM,
+		"display_name_es": "Poción Roja (M)",
+		"kind": "consumable",
+		"equipment_slot": "",
+		"stackable": true,
+		"max_stack": 200,
+		"heal_hp": RED_POTION_MEDIUM_HEAL_HP,
+		"provenance": "server/conf/item_proto.txt:vnum=27002",
+		"alpha_placeholder_fields": ["max_stack"],
+	},
+	ITEM_RED_POTION_LARGE: {
+		"vnum": ITEM_RED_POTION_LARGE,
+		"display_name_es": "Poción Roja (G)",
+		"kind": "consumable",
+		"equipment_slot": "",
+		"stackable": true,
+		"max_stack": 200,
+		"heal_hp": RED_POTION_LARGE_HEAL_HP,
+		"provenance": "server/conf/item_proto.txt:vnum=27003",
+		"alpha_placeholder_fields": ["max_stack"],
+	},
+	ITEM_BLUE_POTION_MEDIUM: {
+		"vnum": ITEM_BLUE_POTION_MEDIUM,
+		"display_name_es": "Poción Azul (M)",
+		"kind": "consumable",
+		"equipment_slot": "",
+		"stackable": true,
+		"max_stack": 200,
+		"heal_sp": BLUE_POTION_MEDIUM_HEAL_SP,
+		"provenance": "server/conf/item_proto.txt:vnum=27005",
+		"alpha_placeholder_fields": ["max_stack"],
+	},
+	ITEM_BLUE_POTION_LARGE: {
+		"vnum": ITEM_BLUE_POTION_LARGE,
+		"display_name_es": "Poción Azul (G)",
+		"kind": "consumable",
+		"equipment_slot": "",
+		"stackable": true,
+		"max_stack": 200,
+		"heal_sp": BLUE_POTION_LARGE_HEAL_SP,
+		"provenance": "server/conf/item_proto.txt:vnum=27006",
+		"alpha_placeholder_fields": ["max_stack"],
+	},
+	# --- Materiales de loot de mobs de campo (ITEM_MATERIAL) ------------------
+	# Sin efecto de uso ni equipo: sólo se apilan y venden. Son el DROP_ITEM real
+	# de cada mob de campo (mob_proto.txt columna DROP_ITEM).
+	ITEM_WOLF_CLAW: {
+		"vnum": ITEM_WOLF_CLAW,
+		"display_name_es": "Garra de Lobo",
+		"kind": "material",
+		"equipment_slot": "",
+		"stackable": true,
+		"max_stack": 200,
+		"provenance": "server/conf/item_proto.txt:vnum=30028",
+		"alpha_placeholder_fields": ["max_stack"],
+	},
+	ITEM_BOAR_TOOTH: {
+		"vnum": ITEM_BOAR_TOOTH,
+		"display_name_es": "Diente de Jabalí",
+		"kind": "material",
+		"equipment_slot": "",
+		"stackable": true,
+		"max_stack": 200,
+		"provenance": "server/conf/item_proto.txt:vnum=30004",
+		"alpha_placeholder_fields": ["max_stack"],
+	},
+	ITEM_BEAR_GALL: {
+		"vnum": ITEM_BEAR_GALL,
+		"display_name_es": "Vesícula de Oso",
+		"kind": "material",
+		"equipment_slot": "",
+		"stackable": true,
+		"max_stack": 200,
+		"provenance": "server/conf/item_proto.txt:vnum=30010",
+		"alpha_placeholder_fields": ["max_stack"],
+	},
+	ITEM_TIGER_SKIN: {
+		"vnum": ITEM_TIGER_SKIN,
+		"display_name_es": "Piel de Tigre",
+		"kind": "material",
+		"equipment_slot": "",
+		"stackable": true,
+		"max_stack": 200,
+		"provenance": "server/conf/item_proto.txt:vnum=30038",
 		"alpha_placeholder_fields": ["max_stack"],
 	},
 }
@@ -375,15 +489,14 @@ const MOBS := {
 		"damage_max": WOLF_DAMAGE_MAX,
 		"source_attack_range": WOLF_SOURCE_ATTACK_RANGE,
 		"source_aggressive_sight": WOLF_SOURCE_AGGRESSIVE_SIGHT,
-		# DROP_ITEM canónico 30028 no está en el catálogo Alpha: se sustituye.
-		"drop_vnum": ITEM_RED_POTION_SMALL,
+		# DROP_ITEM canónico de mob_proto.txt vnum=102.
+		"drop_vnum": ITEM_WOLF_CLAW,
 		"gold_min": WOLF_GOLD_MIN,
 		"gold_max": WOLF_GOLD_MAX,
 		"exp_reward": WOLF_EXP,
 		"provenance": "server/conf/mob_proto.txt:vnum=102",
 		"alpha_placeholder_fields": [
 			"deterministic_drop",
-			"drop_substitute",
 			"aggro_range",
 			"leash_range",
 			"move_per_tick",
@@ -404,15 +517,14 @@ const MOBS := {
 		"damage_max": WILD_BOAR_DAMAGE_MAX,
 		"source_attack_range": WILD_BOAR_SOURCE_ATTACK_RANGE,
 		"source_aggressive_sight": WILD_BOAR_SOURCE_AGGRESSIVE_SIGHT,
-		# DROP_ITEM canónico 30004 no está en el catálogo Alpha: se sustituye.
-		"drop_vnum": ITEM_RED_POTION_SMALL,
+		# DROP_ITEM canónico de mob_proto.txt vnum=108.
+		"drop_vnum": ITEM_BOAR_TOOTH,
 		"gold_min": WILD_BOAR_GOLD_MIN,
 		"gold_max": WILD_BOAR_GOLD_MAX,
 		"exp_reward": WILD_BOAR_EXP,
 		"provenance": "server/conf/mob_proto.txt:vnum=108",
 		"alpha_placeholder_fields": [
 			"deterministic_drop",
-			"drop_substitute",
 			"aggro_range",
 			"leash_range",
 			"move_per_tick",
@@ -433,15 +545,14 @@ const MOBS := {
 		"damage_max": BEAR_DAMAGE_MAX,
 		"source_attack_range": BEAR_SOURCE_ATTACK_RANGE,
 		"source_aggressive_sight": BEAR_SOURCE_AGGRESSIVE_SIGHT,
-		# DROP_ITEM canónico 30010 no está en el catálogo Alpha: se sustituye.
-		"drop_vnum": ITEM_RED_POTION_SMALL,
+		# DROP_ITEM canónico de mob_proto.txt vnum=110.
+		"drop_vnum": ITEM_BEAR_GALL,
 		"gold_min": BEAR_GOLD_MIN,
 		"gold_max": BEAR_GOLD_MAX,
 		"exp_reward": BEAR_EXP,
 		"provenance": "server/conf/mob_proto.txt:vnum=110",
 		"alpha_placeholder_fields": [
 			"deterministic_drop",
-			"drop_substitute",
 			"aggro_range",
 			"leash_range",
 			"move_per_tick",
@@ -462,15 +573,14 @@ const MOBS := {
 		"damage_max": TIGER_DAMAGE_MAX,
 		"source_attack_range": TIGER_SOURCE_ATTACK_RANGE,
 		"source_aggressive_sight": TIGER_SOURCE_AGGRESSIVE_SIGHT,
-		# DROP_ITEM canónico 30038 no está en el catálogo Alpha: se sustituye.
-		"drop_vnum": ITEM_RED_POTION_SMALL,
+		# DROP_ITEM canónico de mob_proto.txt vnum=114.
+		"drop_vnum": ITEM_TIGER_SKIN,
 		"gold_min": TIGER_GOLD_MIN,
 		"gold_max": TIGER_GOLD_MAX,
 		"exp_reward": TIGER_EXP,
 		"provenance": "server/conf/mob_proto.txt:vnum=114",
 		"alpha_placeholder_fields": [
 			"deterministic_drop",
-			"drop_substitute",
 			"aggro_range",
 			"leash_range",
 			"move_per_tick",
@@ -546,6 +656,10 @@ const NPCS := {
 const GENERAL_STORE_OFFERS := {
 	ITEM_SWORD_PLUS_0: ALPHA_PLACEHOLDER_SWORD_SHOP_PRICE,
 	ITEM_RED_POTION_SMALL: ALPHA_PLACEHOLDER_POTION_SHOP_PRICE,
+	ITEM_RED_POTION_MEDIUM: RED_POTION_MEDIUM_SHOP_PRICE,
+	ITEM_RED_POTION_LARGE: RED_POTION_LARGE_SHOP_PRICE,
+	ITEM_BLUE_POTION_MEDIUM: BLUE_POTION_MEDIUM_SHOP_PRICE,
+	ITEM_BLUE_POTION_LARGE: BLUE_POTION_LARGE_SHOP_PRICE,
 }
 
 

@@ -443,22 +443,39 @@ func _use_item(state, command: Dictionary) -> Dictionary:
 	var definition := GameplayCatalog.item(int(entry.vnum))
 	if definition.get("kind", "") != "consumable":
 		return _failure("ITEM_NOT_USABLE", command.sequence)
-	if int(entry.vnum) != GameplayCatalog.ITEM_RED_POTION_SMALL:
+	# Efecto genérico de USE_POTION (char_item.cpp): VALUE0 cura HP, VALUE1 SP.
+	# El catálogo expone esos valores como heal_hp/heal_sp. Un consumible sin
+	# efecto conocido se rechaza fail-closed hasta que se migre.
+	var heal_hp: int = int(definition.get("heal_hp", 0))
+	var heal_sp: int = int(definition.get("heal_sp", 0))
+	if heal_hp <= 0 and heal_sp <= 0:
 		return _failure("ITEM_NOT_IMPLEMENTED", command.sequence)
-	if state.hp >= state.max_hp:
+	# Fail-closed como en el original: una poción sólo se consume si tiene algo
+	# que restaurar. Una de HP puro no se gasta con la vida llena; una de SP puro
+	# no se gasta con el maná lleno.
+	if heal_hp > 0 and heal_sp <= 0 and state.hp >= state.max_hp:
 		return _failure("HP_ALREADY_FULL", command.sequence)
+	if heal_sp > 0 and heal_hp <= 0 and state.sp >= state.max_sp:
+		return _failure("SP_ALREADY_FULL", command.sequence)
 	var hp_before: int = state.hp
-	state.hp = mini(state.max_hp, state.hp + int(definition.heal_hp))
+	var sp_before: int = state.sp
+	if heal_hp > 0:
+		state.hp = mini(state.max_hp, state.hp + heal_hp)
+	if heal_sp > 0:
+		state.sp = mini(state.max_sp, state.sp + heal_sp)
 	state.consume_one(slot)
 	_record_event("item_used", {
 		"character_id": state.character_id,
 		"vnum": entry.vnum,
 		"healed": state.hp - hp_before,
+		"restored_sp": state.sp - sp_before,
 	})
 	return _success({
 		"vnum": entry.vnum,
 		"healed": state.hp - hp_before,
+		"restored_sp": state.sp - sp_before,
 		"hp": state.hp,
+		"sp": state.sp,
 	}, command.sequence)
 
 

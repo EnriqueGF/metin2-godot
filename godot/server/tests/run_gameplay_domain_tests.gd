@@ -35,7 +35,107 @@ func _run_all() -> void:
 	_test_metin_stone_waves()
 	_test_mob_drops_gold()
 	_test_shop_sell()
+	_test_item_variety_and_field_drops()
 	_test_full_authoritative_traversal()
+
+
+func _test_item_variety_and_field_drops() -> void:
+	# Variedad de ítems canónicos: pociones roja (M/G) y azul (M/G) más los
+	# materiales de loot de los mobs de campo. Se comprueba que cada vnum resuelve
+	# en el catálogo con valores reales (>0), que la tienda ofrece las pociones
+	# nuevas a su precio real y que cada mob de campo suelta su DROP_ITEM real.
+
+	# 1) Las pociones de HP nuevas resuelven y curan (item_proto VALUE0).
+	for potion in [
+		{"vnum": GameplayCatalog.ITEM_RED_POTION_MEDIUM, "heal": GameplayCatalog.RED_POTION_MEDIUM_HEAL_HP},
+		{"vnum": GameplayCatalog.ITEM_RED_POTION_LARGE, "heal": GameplayCatalog.RED_POTION_LARGE_HEAL_HP},
+	]:
+		var definition: Dictionary = GameplayCatalog.item(int(potion.vnum))
+		_check(not definition.is_empty(), "poción de HP %d resuelve en el catálogo" % int(potion.vnum))
+		_check_equal(String(definition.get("kind", "")), "consumable", "poción de HP %d es consumible" % int(potion.vnum))
+		_check(int(definition.get("heal_hp", 0)) > 0, "poción de HP %d cura HP > 0" % int(potion.vnum))
+		_check_equal(int(definition.get("heal_hp", 0)), int(potion.heal), "poción de HP %d cura su valor de source" % int(potion.vnum))
+		_check(int(definition.get("max_stack", 0)) > 0, "poción de HP %d tiene max_stack positivo" % int(potion.vnum))
+
+	# 2) Las pociones de SP nuevas resuelven y restauran SP (item_proto VALUE1).
+	for potion in [
+		{"vnum": GameplayCatalog.ITEM_BLUE_POTION_MEDIUM, "heal": GameplayCatalog.BLUE_POTION_MEDIUM_HEAL_SP},
+		{"vnum": GameplayCatalog.ITEM_BLUE_POTION_LARGE, "heal": GameplayCatalog.BLUE_POTION_LARGE_HEAL_SP},
+	]:
+		var definition: Dictionary = GameplayCatalog.item(int(potion.vnum))
+		_check(not definition.is_empty(), "poción de SP %d resuelve en el catálogo" % int(potion.vnum))
+		_check_equal(String(definition.get("kind", "")), "consumable", "poción de SP %d es consumible" % int(potion.vnum))
+		_check(int(definition.get("heal_sp", 0)) > 0, "poción de SP %d restaura SP > 0" % int(potion.vnum))
+		_check_equal(int(definition.get("heal_sp", 0)), int(potion.heal), "poción de SP %d restaura su valor de source" % int(potion.vnum))
+
+	# 3) La tienda general ofrece cada poción nueva a su precio real (>0).
+	for offer in [
+		GameplayCatalog.ITEM_RED_POTION_MEDIUM,
+		GameplayCatalog.ITEM_RED_POTION_LARGE,
+		GameplayCatalog.ITEM_BLUE_POTION_MEDIUM,
+		GameplayCatalog.ITEM_BLUE_POTION_LARGE,
+	]:
+		var price := GameplayCatalog.shop_price(GameplayCatalog.NPC_GENERAL_STORE, int(offer))
+		_check(price > 0, "la tienda ofrece la poción %d a un precio positivo" % int(offer))
+
+	# 4) Cada mob de campo suelta su DROP_ITEM real y ese material existe.
+	var field_drops := {
+		GameplayCatalog.MOB_WOLF: GameplayCatalog.ITEM_WOLF_CLAW,
+		GameplayCatalog.MOB_WILD_BOAR: GameplayCatalog.ITEM_BOAR_TOOTH,
+		GameplayCatalog.MOB_BEAR: GameplayCatalog.ITEM_BEAR_GALL,
+		GameplayCatalog.MOB_TIGER: GameplayCatalog.ITEM_TIGER_SKIN,
+	}
+	for mob_vnum in field_drops:
+		var expected_drop: int = int(field_drops[mob_vnum])
+		var mob_definition: Dictionary = GameplayCatalog.mob(int(mob_vnum))
+		_check_equal(int(mob_definition.get("drop_vnum", 0)), expected_drop, "el mob %d suelta su DROP_ITEM real" % int(mob_vnum))
+		var material: Dictionary = GameplayCatalog.item(expected_drop)
+		_check(not material.is_empty(), "el material de drop %d existe en el catálogo" % expected_drop)
+		_check_equal(String(material.get("kind", "")), "material", "el drop %d es un material" % expected_drop)
+		_check(int(material.get("max_stack", 0)) > 0, "el material %d tiene max_stack positivo" % expected_drop)
+	# El Perro Salvaje conserva su drop Alpha (mob_proto DROP_ITEM=0).
+	_check_equal(
+		int(GameplayCatalog.mob(GameplayCatalog.MOB_WILD_DOG).get("drop_vnum", 0)),
+		GameplayCatalog.ITEM_RED_POTION_SMALL,
+		"el Perro Salvaje conserva su drop Alpha"
+	)
+
+	# 5) Cableado real: usar una poción de SP restaura SP y consume una unidad.
+	var world := AuthoritativeGameplay.new()
+	var hero = GameplayCharacterState.create_warrior(1601, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world.add_character(hero).ok, "item-variety warrior joins")
+	var blue: Dictionary = hero.add_item(GameplayCatalog.ITEM_BLUE_POTION_MEDIUM, 2)
+	_check(blue.ok, "hero receives blue potions")
+	hero.sp = 0
+	var sp_before: int = hero.sp
+	var use_blue := world.process_command(_command(
+		GameplayProtocolV1.USE_ITEM, hero.character_id, 1, {"inventory_slot": blue.slot}
+	))
+	_check(use_blue.ok, "using a blue potion succeeds")
+	_check(hero.sp > sp_before, "blue potion restores real SP")
+	_check_equal(hero.sp, mini(hero.max_sp, sp_before + GameplayCatalog.BLUE_POTION_MEDIUM_HEAL_SP), "blue potion restores its SP value")
+	_check_equal(hero.count_item(GameplayCatalog.ITEM_BLUE_POTION_MEDIUM), 1, "using a blue potion consumes exactly one")
+
+	# 6) Cableado real: una poción roja mediana cura HP con su valor de source.
+	var red: Dictionary = hero.add_item(GameplayCatalog.ITEM_RED_POTION_MEDIUM, 1)
+	_check(red.ok, "hero receives a medium red potion")
+	hero.hp = 1
+	var hp_before: int = hero.hp
+	var use_red := world.process_command(_command(
+		GameplayProtocolV1.USE_ITEM, hero.character_id, 2, {"inventory_slot": red.slot}
+	))
+	_check(use_red.ok, "using a medium red potion succeeds")
+	_check_equal(hero.hp, mini(hero.max_hp, hp_before + GameplayCatalog.RED_POTION_MEDIUM_HEAL_HP), "medium red potion heals its HP value")
+	_check_equal(hero.count_item(GameplayCatalog.ITEM_RED_POTION_MEDIUM), 0, "using the red potion consumes it")
+
+	# 7) Un material no es usable (fail-closed): no cura ni se consume.
+	var claw: Dictionary = hero.add_item(GameplayCatalog.ITEM_WOLF_CLAW, 1)
+	_check(claw.ok, "hero receives a loot material")
+	var use_material := world.process_command(_command(
+		GameplayProtocolV1.USE_ITEM, hero.character_id, 3, {"inventory_slot": claw.slot}
+	))
+	_check_equal(use_material.code, "ITEM_NOT_USABLE", "a loot material cannot be used as a consumable")
+	_check_equal(hero.count_item(GameplayCatalog.ITEM_WOLF_CLAW), 1, "a rejected use never consumes the material")
 
 
 func _test_metin_stone_waves() -> void:
