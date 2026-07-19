@@ -45,6 +45,9 @@ var _actor: Node3D
 var _actor_character := ""
 var _target_position := Vector3.ZERO
 var _has_smooth_target := false
+# Temblor de impacto (Shake(100) del original): fin del temblor en ms y semilla de
+# desplazamiento aleatorio aplicado al actor visual durante 100 ms tras cada golpe.
+var _shake_ends_at_ms := 0
 
 
 func configure(new_record: Dictionary) -> bool:
@@ -104,6 +107,7 @@ func apply_authoritative_record(new_record: Dictionary, position: Vector3) -> bo
 		if lost_hp > 0:
 			_spawn_damage_number(lost_hp)
 			_spawn_hit_effect()
+			_shake_on_hit()
 			took_damage.emit(vnum)
 	record = new_record.duplicate(true)
 	if _actor != null and _has_smooth_target:
@@ -164,9 +168,10 @@ func _spawn_hit_effect() -> void:
 	mesh.radius = 0.5
 	mesh.height = 1.0
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 0.86, 0.4)
+	# Color canónico del EFFECT_HIT (blow_1_low.mse): naranja cálido aditivo.
+	mat.albedo_color = Color(1.0, 0.517647, 0.286275)
 	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.8, 0.32)
+	mat.emission = Color(1.0, 0.517647, 0.286275)
 	mat.emission_energy_multiplier = 3.0
 	mesh.material = mat
 	sparks.mesh = mesh
@@ -178,7 +183,27 @@ func _spawn_hit_effect() -> void:
 	tween.tween_callback(sparks.queue_free)
 
 
+# Temblor de impacto: arranca 100 ms de sacudida del actor visual, como el Shake(100)
+# del cliente original (ActorInstanceBattle.cpp:721) en cada golpe recibido.
+func _shake_on_hit() -> void:
+	_shake_ends_at_ms = Time.get_ticks_msec() + 100
+
+
+# Aplica el desplazamiento aleatorio del temblor al actor visual (±10 u source ≈
+# ±0.1 m) mientras dura; al terminar, lo devuelve a su origen local.
+func _apply_hit_shake() -> void:
+	if _actor == null:
+		return
+	if Time.get_ticks_msec() < _shake_ends_at_ms:
+		_actor.position = Vector3(
+			randf_range(-0.1, 0.1), randf_range(-0.1, 0.1), randf_range(-0.1, 0.1)
+		)
+	elif _actor.position != Vector3.ZERO:
+		_actor.position = Vector3.ZERO
+
+
 func _process(delta: float) -> void:
+	_apply_hit_shake()
 	if not _has_smooth_target or _actor == null:
 		return
 	var weight := 1.0 - exp(-10.0 * clampf(delta, 0.0, 0.1))

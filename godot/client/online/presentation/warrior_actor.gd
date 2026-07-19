@@ -8,6 +8,12 @@ extends Node3D
 
 const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
 
+## Se emite cuando la motion de ataque en curso alcanza su FRAME DE IMPACTO real
+## (AttackingStartTime / MotionEventData del .msa), no al lanzar el golpe. El root lo
+## usa para reproducir el sonido de golpe sincronizado con el impacto — como el
+## SoundEventProcess del cliente original, que dispara el sonido en el frame exacto.
+signal attack_hit_frame(has_weapon: bool)
+
 const DEFAULT_CHARACTER := "warrior_m"
 # Mapa de clase canónica -> nombre del modelo GLB de cuerpo base. Las cuatro clases
 # jugables tienen su cuerpo extraído en generated/gr2-spike/<modelo>-character
@@ -79,6 +85,19 @@ const COMBO_INPUT_RATIO_BY_MOTION := {
 # Fracción por defecto para las motions sin ComboInputData propio (ataques sueltos,
 # puño): la del primer combo de espada.
 const COMBO_INPUT_RATIO := 0.533
+# Fracción de la motion en la que CONECTA el golpe (frame de impacto). Valor REAL =
+# AttackingStartTime/MotionDuration del .msa (combo_04 lo lleva en MotionEventData
+# Event01: 0.659/1.267). Ahí suena el golpe y se resuelve el daño/empuje, como el
+# SoundEventProcess/colisión del cliente original — NO al lanzar el swing.
+#   combo_01: 0.192/1.000=0.192  combo_02: 0.215/0.933=0.231
+#   combo_03: 0.181/1.067=0.169  combo_04: 0.659/1.267=0.521 (mucho más tardío)
+const HIT_FRAME_RATIO_BY_MOTION := {
+	"sword_combo_1": 0.192,
+	"sword_combo_2": 0.231,
+	"sword_combo_3": 0.169,
+	"sword_combo_4": 0.521,
+}
+const HIT_FRAME_RATIO_DEFAULT := 0.20
 # Blend (cross-fade) entre golpes de combo (fBlendTime=0.1 del cliente original).
 const ATTACK_COMBO_BLEND := 0.1
 # Velocidad de reproducción de las motions de golpe = fSpeedRatio del SetAttackSpeed
@@ -535,8 +554,11 @@ func _update_weapon_trace(delta: float) -> void:
 
 
 func _trace_color(age: float) -> Color:
-	var alpha := clampf(1.0 - age / WEAPON_TRACE_LIFETIME, 0.0, 1.0) * 0.55
-	return Color(0.75, 0.88, 1.0, alpha)
+	# Color y fundido canónicos del CWeaponTrace (WeaponTrace.cpp:229-235): cian claro
+	# RGB(0.3, 0.8, 1.0) y alpha con caída CUADRÁTICA de la punta a la cola.
+	var ttt := clampf(age / WEAPON_TRACE_LIFETIME, 0.0, 1.0)
+	var alpha := clampf((1.0 - ttt) * (1.0 - ttt) / 2.5 - 0.1, 0.0, 1.0)
+	return Color(0.3, 0.8, 1.0, alpha)
 
 
 func _add_trace_vertex(pos: Vector3, col: Color) -> void:

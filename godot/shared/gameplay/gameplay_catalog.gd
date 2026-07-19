@@ -414,7 +414,9 @@ const ALPHA_PLACEHOLDER_PLAYER_BASE_DAMAGE := 10
 # dentro de la fórmula canónica. Es una elección deliberada, no un valor legacy.
 const ALPHA_PLACEHOLDER_FIST_DAMAGE_MIN := 1
 const ALPHA_PLACEHOLDER_FIST_DAMAGE_MAX := 2
-const ALPHA_PLACEHOLDER_PLAYER_ATTACK_RANGE := 250
+# Rango melé del jugador: 300 unidades source, el valor canónico (battle.cpp:127,
+# battle_melee_attack usa max=300 por defecto para PC).
+const ALPHA_PLACEHOLDER_PLAYER_ATTACK_RANGE := 300
 const ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS := 5
 const ALPHA_PLACEHOLDER_MOB_AGGRO_RANGE := 800
 const ALPHA_PLACEHOLDER_MOB_LEASH_RANGE := 2400
@@ -456,19 +458,34 @@ const PLAYER_ATTACK_BASE_MS := 250
 static func player_attack_interval_ticks(attack_speed: int) -> int:
 	return maxi(1, calculate_duration(attack_speed, PLAYER_ATTACK_BASE_MS) / MS_PER_TICK)
 
-# Combo de espada de una mano. Por defecto son 4 golpes (la habilidad Combo del
-# jugador sube el número con libros hasta 7 en el original; nivel base = 4, verificado
-# in-game). El servidor cuenta los golpes encadenados: si el siguiente ataque llega
-# dentro de COMBO_RESET_TICKS del anterior, el combo continúa; si no, se reinicia. El
-# golpe COMBO_KNOCKDOWN_HIT (el último, 4º) derriba y DESPLAZA al mob (knockback): se
-# le empuja KNOCKBACK_DISTANCE unidades source alejándolo del jugador y queda aturdido
-# KNOCKDOWN_TICKS (no se mueve ni ataca). Provenance: ActorInstanceBattle.cpp
-# __RunNextCombo / ComboIndexVector + el derribo del último golpe del combo del guerrero.
+# Combo de espada de una mano (onehand_sword/combo_01..04). Por defecto 4 golpes
+# (verificado in-game; el nº crece con la habilidad Combo). El servidor cuenta los
+# golpes encadenados: si el siguiente ataque llega dentro de COMBO_RESET_TICKS, el
+# combo continúa; si no, se reinicia.
+#
+# EMPUJE: cada golpe empuja al mob una distancia proporcional al ExternalForce REAL de
+# su motion .msa (combo_01=8, _02=5, _03=5, _04=17). En 0.4.1 el empuje lo hacía el
+# CLIENTE (TEMP_Push) y lo sincronizaba al servidor; nosotros lo hacemos autoritativo
+# con el mismo resultado observable (aprobado). El 4º golpe (HittingType GREAT,
+# ExternalForce 17) es el gran empuje + DERRIBO (el mob reproduce DAMAGE_FLYING +
+# STAND_UP); los golpes 1-3 (GOOD) empujan poco y no derriban. Provenance: .msa
+# AttackingData/MotionEventData ExternalForce; client ActorInstanceBattle.cpp:610-621.
 const COMBO_DEFAULT_HITS := 4
 const COMBO_KNOCKDOWN_HIT := 4
 const COMBO_RESET_TICKS := 20
-const KNOCKBACK_DISTANCE := 250
+const COMBO_PUSH_FORCE := [0, 8, 5, 5, 17]  # ExternalForce por golpe (índice 1..4)
+const PUSH_FORCE_TO_UNITS := 15  # unidades source de empuje por punto de ExternalForce
+# Solo el golpe finisher (GREAT) derriba: el mob queda "en el suelo" (no actúa) mientras
+# dura su animación de vuelo+levantarse (DAMAGE_FLYING + STAND_UP).
 const KNOCKDOWN_TICKS := 16
+
+
+# Distancia de empuje del golpe de combo nº combo_index (1..N), en unidades source =
+# ExternalForce de la motion * PUSH_FORCE_TO_UNITS. 0 si el golpe no empuja.
+static func combo_push_distance(combo_index: int) -> int:
+	if combo_index < 1 or combo_index >= COMBO_PUSH_FORCE.size():
+		return 0
+	return int(COMBO_PUSH_FORCE[combo_index]) * PUSH_FORCE_TO_UNITS
 
 # Avance hacia delante de cada golpe del combo, en unidades source. Es el valor REAL
 # |Accumulation.Y| de cada onehand_sword/combo_0*.msa: el personaje da un paso hacia
@@ -1065,16 +1082,14 @@ static func compute_melee_damage(
 	return dam
 
 
-# Probabilidad de crítico melee ajustada (char_battle.cpp:1668). critical_pct es el
-# valor crudo (ENCHANT_CRITICAL del mob / POINT_CRITICAL_PCT del PC, que en el alpha
-# es 0 sin items/skills): si >=10 => 5 + (x-10)/4 (div entera); si no => x/2. Se le
-# resta la resistencia del defensor (POINT_RESIST_CRITICAL, 0 en alpha). En un golpe
-# crítico el daño se DOBLA. Devuelve 0 si no hay crítico posible.
+# Probabilidad de crítico del ataque melé NORMAL. Provenance: char_battle.cpp:1814-1830
+# (rama DAMAGE_TYPE_NORMAL): usa el valor DIRECTO de POINT_CRITICAL_PCT menos
+# RESIST_CRITICAL, SIN el ajuste ">=10 ? 5+(x-10)/4 : x/2" — ese ajuste es SOLO para el
+# daño de SKILLS (rama :1663-1746). Por eso el jabalí (ENCHANT_CRITICAL=5) tiene 5%
+# real en su auto-ataque, no 2%. En un golpe crítico el daño se DOBLA. El PC del alpha
+# no tiene crítico (POINT_CRITICAL_PCT=0 sin items/skills). Devuelve 0 si no hay.
 static func melee_critical_chance(critical_pct: int, resist_critical: int = 0) -> int:
-	if critical_pct <= 0:
-		return 0
-	var adjusted: int = (5 + (critical_pct - 10) / 4) if critical_pct >= 10 else (critical_pct / 2)
-	return maxi(0, adjusted - resist_critical)
+	return maxi(0, critical_pct - resist_critical)
 
 
 # --- Fundación de habilidades activas (Alpha 0.1) -----------------------------

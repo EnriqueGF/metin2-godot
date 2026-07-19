@@ -816,56 +816,53 @@ func _test_real_combat_formula() -> void:
 
 
 func _test_combo_knockback() -> void:
-	# El combo de espada encadena 1..4; el ÚLTIMO golpe (4º) derriba y DESPLAZA al mob
-	# (knockback), alejándolo del jugador y dejándolo aturdido. Un hueco largo entre
-	# golpes reinicia el combo.
+	# El combo encadena 1..4; CADA golpe empuja al mob una distancia ∝ ExternalForce
+	# (8/5/5/17), y el 4º (GREAT) es el gran empuje + DERRIBO (los GOOD no derriban). Un
+	# hueco largo reinicia el combo. Se recoloca el mob adyacente antes de cada golpe
+	# para aislar la lógica de combo/empuje del movimiento del mob.
 	var world := AuthoritativeGameplay.new()
 	var hero = GameplayCharacterState.create_warrior(3001, GameplayCatalog.EMPIRE_SHINSOO)
-	_check(world.add_character(hero).ok, "combo-knockback warrior joins")
+	_check(world.add_character(hero).ok, "combo-push warrior joins")
 	var dog_id := 3_001_101
-	var dog_position: Vector2i = hero.position + Vector2i(120, 0)
-	_check(world.spawn_mob(dog_id, GameplayCatalog.MOB_WILD_DOG, 1, dog_position).ok, "combo-knockback dog spawns")
-	# HP alto para que el perro sobreviva al combo entero (el knockback solo aplica
-	# si el mob sigue vivo tras el golpe).
+	var adjacent: Vector2i = hero.position + Vector2i(120, 0)
+	_check(world.spawn_mob(dog_id, GameplayCatalog.MOB_WILD_DOG, 1, adjacent).ok, "combo-push dog spawns")
+	# HP alto para que el perro sobreviva al combo entero (el empuje solo aplica vivo).
 	world.mobs[dog_id].max_hp = 100000
 	world.mobs[dog_id].hp = 100000
 	_check(world.process_command(_command(
 		GameplayProtocolV1.SELECT_TARGET, hero.character_id, 1, {"target_entity_id": dog_id}
-	)).ok, "combo-knockback dog is selectable")
+	)).ok, "combo-push dog is selectable")
 
 	var sequence := 2
-	var pos_before_combo: Vector2i = world.mobs[dog_id].position
 	for hit in range(4):
+		# Recoloca el mob adyacente y de pie antes de cada golpe.
+		world.mobs[dog_id].position = adjacent
+		world.mobs[dog_id].knockdown_until_tick = 0
+		var before: Vector2i = world.mobs[dog_id].position
 		var result := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence))
 		_check(result.ok, "combo hit %d conecta" % (hit + 1))
 		_check_equal(int(result.data.combo_index), hit + 1, "el índice de combo sube a %d" % (hit + 1))
+		var after: Vector2i = world.mobs[dog_id].position
+		_check((after - before).length() > 0.0, "el golpe %d empuja al mob (∝ ExternalForce)" % (hit + 1))
 		if hit < 3:
-			_check(not bool(result.data.knocked_back), "los golpes 1..3 no derriban")
+			_check(not bool(result.data.knocked_back), "los golpes 1..3 (GOOD) no derriban")
+			_check(int(world.mobs[dog_id].knockdown_until_tick) == 0, "los golpes GOOD no aturden")
 		else:
-			_check(bool(result.data.knocked_back), "el 4º golpe (último) derriba al mob")
+			_check(bool(result.data.knocked_back), "el 4º golpe (finisher GREAT) derriba al mob")
+			_check(int(world.mobs[dog_id].knockdown_until_tick) > world.tick, "el finisher deja al mob derribado")
 		sequence += 1
-		# Avanza justo el cooldown (5 ticks), dentro de la ventana de combo (20 ticks),
-		# salvo tras el último golpe.
+		# Avanza justo el cooldown (5 ticks), dentro de la ventana de combo (20 ticks).
 		if hit < 3:
 			world.advance_ticks(GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS)
 
-	# El knockback ha alejado al mob del jugador (distancia mayor que antes del combo).
-	var dog_now: Vector2i = world.mobs[dog_id].position
-	var hero_pos: Vector2i = hero.position
-	var dist_before: float = (pos_before_combo - hero_pos).length()
-	var dist_after: float = (dog_now - hero_pos).length()
-	_check(dist_after > dist_before, "el knockback aleja al mob del jugador")
-	_check(int(world.mobs[dog_id].knockdown_until_tick) > world.tick, "el mob queda derribado (aturdido) tras el 4º golpe")
-
-	# Tras el derribo, el combo arranca de nuevo: se deja pasar el aturdimiento y un
-	# hueco largo (> COMBO_RESET_TICKS), se recoloca el perro junto al héroe (aislando
-	# la lógica de combo del reposicionamiento del mob) y el siguiente golpe es el 1º.
+	# Tras el finisher, el combo arranca de nuevo: hueco largo (> COMBO_RESET_TICKS),
+	# se recoloca el perro de pie junto al héroe, y el siguiente golpe es el 1º.
 	world.advance_ticks(GameplayCatalog.COMBO_RESET_TICKS + GameplayCatalog.KNOCKDOWN_TICKS + 5)
-	world.mobs[dog_id].position = hero.position + Vector2i(120, 0)
+	world.mobs[dog_id].position = adjacent
 	world.mobs[dog_id].knockdown_until_tick = 0
 	var reset_hit := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence))
-	_check(reset_hit.ok, "ataque tras el derribo conecta")
-	_check_equal(int(reset_hit.data.combo_index), 1, "el combo arranca de nuevo en 1 tras el derribo")
+	_check(reset_hit.ok, "ataque tras el finisher conecta")
+	_check_equal(int(reset_hit.data.combo_index), 1, "el combo arranca de nuevo en 1 tras el finisher")
 
 
 func _test_combo_advance() -> void:
@@ -900,14 +897,13 @@ func _test_combo_advance() -> void:
 
 
 func _test_melee_critical() -> void:
-	# Fórmula de crítico melee (char_battle.cpp:1668): ajuste del % crudo + resistencia.
-	# El PC del alpha no tiene crítico (0, sin items/skills). El jabalí (108) es el
-	# único mob de campo con crítico (ENCHANT_CRITICAL=5 => 2% real).
+	# Crítico del ataque melé NORMAL (char_battle.cpp:1814): valor DIRECTO (sin el ajuste
+	# >=10, que es solo para skills), menos la resistencia. El PC del alpha no tiene
+	# crítico (0). El jabalí (108) trae ENCHANT_CRITICAL=5 => 5% real directo.
 	_check_equal(GameplayCatalog.melee_critical_chance(0), 0, "sin crítico base (PC en alpha) => 0%")
-	_check_equal(GameplayCatalog.melee_critical_chance(5), 2, "jabalí crudo 5 => 2% real (rama x/2)")
-	_check_equal(GameplayCatalog.melee_critical_chance(10), 5, "crudo 10 => 5% (rama >=10)")
-	_check_equal(GameplayCatalog.melee_critical_chance(50), 15, "crudo 50 => 5+(40/4)=15%")
-	_check_equal(GameplayCatalog.melee_critical_chance(50, 10), 5, "la resistencia del defensor resta al %")
+	_check_equal(GameplayCatalog.melee_critical_chance(5), 5, "jabalí crudo 5 => 5% real (DIRECTO en melé normal)")
+	_check_equal(GameplayCatalog.melee_critical_chance(50), 50, "crudo 50 => 50% directo (sin ajuste de skill)")
+	_check_equal(GameplayCatalog.melee_critical_chance(50, 10), 40, "la resistencia del defensor resta al %")
 	_check_equal(
 		int(GameplayCatalog.mob(GameplayCatalog.MOB_WILD_BOAR).get("critical_pct", 0)),
 		5,
@@ -1364,7 +1360,10 @@ func _test_full_authoritative_traversal() -> void:
 	sequence += 1
 	_check_equal(result.code, "PICKUP_OUT_OF_RANGE", "owner still cannot pick drop outside interaction range")
 	_check(world.drops.has(last_drop_id), "out-of-range pickup leaves drop intact")
-	_check(world.set_character_position_from_movement(hero.character_id, 1, town).ok, "trusted movement seam returns hero to Town")
+	# El drop está donde murió el perro, que el empuje del combo pudo desplazar; se
+	# recoloca al héroe SOBRE el drop para el pickup en rango (antes se asumía en Town).
+	var drop_pos: Vector2i = world.drops[last_drop_id].position
+	_check(world.set_character_position_from_movement(hero.character_id, 1, drop_pos).ok, "trusted movement seam returns hero to the drop")
 
 	var observer_pickup := _command(
 		GameplayProtocolV1.PICKUP_DROP,

@@ -371,14 +371,16 @@ func _attack(state, command: Dictionary) -> Dictionary:
 		tick + GameplayCatalog.player_attack_interval_ticks(GameplayCatalog.DEFAULT_ATTACK_SPEED)
 	)
 	mob.hp = maxi(0, int(mob.hp) - damage)
-	# Knockback: el último golpe del combo (3º) tira al mob al suelo y lo desplaza
-	# alejándolo del jugador, dejándolo aturdido un instante. Solo si sobrevive al
-	# golpe (si muere, se procesa su muerte normal). Reinicia el combo tras derribar.
+	# Empuje del combo: CADA golpe empuja al mob una distancia ∝ ExternalForce de su
+	# motion (8/5/5/17). El 4º (GREAT) es el gran empuje + DERRIBO. Solo si sobrevive
+	# al golpe (si muere, se procesa su muerte normal). Reinicia el combo tras el
+	# finisher. `knocked_back` = true solo en el golpe que derriba (el finisher).
 	var knocked_back := false
-	if mob.hp > 0 and combo_index >= GameplayCatalog.COMBO_KNOCKDOWN_HIT:
-		_apply_combo_knockback(state, mob)
-		knocked_back = true
-		_combo_state[state.character_id].index = 0
+	if mob.hp > 0:
+		_apply_combo_push(state, mob, combo_index)
+		if combo_index >= GameplayCatalog.COMBO_KNOCKDOWN_HIT:
+			knocked_back = true
+			_combo_state[state.character_id].index = 0
 	mobs[target_id] = mob
 	_last_combat_tick[state.character_id] = tick
 	_record_event("player_attack", {
@@ -442,11 +444,20 @@ func _advance_player_with_combo(state, mob: Dictionary, combo_index: int) -> voi
 	)
 
 
-# Knockback del último golpe del combo: empuja al mob KNOCKBACK_DISTANCE unidades
-# source alejándolo del jugador (parándose ante colisión) y lo deja aturdido
-# KNOCKDOWN_TICKS (no se mueve ni ataca). Mismo efecto que el derribo del combo del
-# guerrero en el original.
-func _apply_combo_knockback(state, mob: Dictionary) -> void:
+# Empuje del golpe de combo: desplaza al mob una distancia ∝ ExternalForce de la
+# motion (combo_push_distance) alejándolo del jugador (parándose ante colisión). Solo
+# el golpe finisher (GREAT, COMBO_KNOCKDOWN_HIT) lo DERRIBA además (knockdown_until_tick):
+# el mob queda en el suelo (no se mueve ni ataca) mientras dura su animación de
+# vuelo+levantarse. En 0.4.1 el empuje lo hacía el cliente; lo hacemos autoritativo con
+# el mismo resultado observable.
+func _apply_combo_push(state, mob: Dictionary, combo_index: int) -> void:
+	# Las piedras Metin (y en el original edificios/puertas/NPC/razas gigantes) NO se
+	# empujan (__CanPushDestActor, ActorInstanceBattle.cpp:555).
+	if GameplayCatalog.is_metin_stone(int(mob.vnum)):
+		return
+	var push := GameplayCatalog.combo_push_distance(combo_index)
+	if push <= 0:
+		return
 	var mob_pos: Vector2i = mob.position
 	var hero_pos: Vector2i = state.position
 	var away := Vector2(float(mob_pos.x - hero_pos.x), float(mob_pos.y - hero_pos.y))
@@ -454,15 +465,14 @@ func _apply_combo_knockback(state, mob: Dictionary) -> void:
 		away = Vector2(1.0, 0.0)
 	away = away.normalized()
 	var destination := mob_pos + Vector2i(
-		int(round(away.x * GameplayCatalog.KNOCKBACK_DISTANCE)),
-		int(round(away.y * GameplayCatalog.KNOCKBACK_DISTANCE))
+		int(round(away.x * push)), int(round(away.y * push))
 	)
-	mob.position = _walkable_step_toward(
-		mob.map_id, mob_pos, destination, GameplayCatalog.KNOCKBACK_DISTANCE
-	)
-	mob.knockdown_until_tick = mini(
-		GameplayCharacterState.MAX_INTEGER, tick + GameplayCatalog.KNOCKDOWN_TICKS
-	)
+	mob.position = _walkable_step_toward(mob.map_id, mob_pos, destination, push)
+	# Derribo solo en el finisher (GREAT).
+	if combo_index >= GameplayCatalog.COMBO_KNOCKDOWN_HIT:
+		mob.knockdown_until_tick = mini(
+			GameplayCharacterState.MAX_INTEGER, tick + GameplayCatalog.KNOCKDOWN_TICKS
+		)
 
 
 # Habilidad activa de ataque: consume SP, respeta cooldown por personaje/skill y
