@@ -68,6 +68,24 @@
       "resource": "ymir work/pc/warrior/general/pick_up.gr2",
       "source_physical": "PC/ymir work/pc/warrior/general/pick_up.gr2",
       "source_sha256": "0db9a22611fbfafd3c696cb659ac8914c071ac8c047c59f8330a439f1f6eab76"
+    },
+    {
+      "id": "sword_attack",
+      "resource": "ymir work/pc/warrior/onehand_sword/attack.gr2",
+      "source_physical": "PC/ymir work/pc/warrior/onehand_sword/attack.gr2",
+      "source_sha256": "b375d5503fc4a40df4ca034e96b19d13215f3d33ec98464b101db7e0385315ff"
+    },
+    {
+      "id": "sword_attack_1",
+      "resource": "ymir work/pc/warrior/onehand_sword/attack_1.gr2",
+      "source_physical": "PC/ymir work/pc/warrior/onehand_sword/attack_1.gr2",
+      "source_sha256": "2cb75b953b8fabcd250d7a89cb60dd27aa6ff7c41fe4c3ff0e1e494b77e475b9"
+    },
+    {
+      "id": "sword_attack_2",
+      "resource": "ymir work/pc/warrior/onehand_sword/attack_2.gr2",
+      "source_physical": "PC/ymir work/pc/warrior/onehand_sword/attack_2.gr2",
+      "source_sha256": "677e91d0338532dfce40590f311fe8d523060c1715b9e381e0783e8d8bfa746d"
     }
   ],
   "sample_rate_hz": 30

@@ -20,6 +20,7 @@ const ThirdPersonCamera = preload("res://client/controls/third_person_camera.gd"
 const SelectionRaycast = preload("res://client/controls/selection_raycast.gd")
 const LocalPlayerInput = preload("res://client/controls/local_player_input.gd")
 const MovementWireAdapter = preload("res://client/controls/movement_wire_adapter.gd")
+const LegacyCursorManager = preload("res://client/online/ui/legacy_cursor_manager.gd")
 
 signal command_submitted(request_id: int, command: String)
 signal response_rejected(command: String, code: String)
@@ -48,6 +49,7 @@ var _camera_rig: Node3D
 var _selection: Node
 var _local_input: Node
 var _audio_manager: OnlineAudioManager
+var _cursor_manager: LegacyCursorManager
 var _is_built := false
 var _world_entered := false
 
@@ -140,9 +142,12 @@ func request_select_target(target_entity_id: int) -> int:
 
 func request_attack() -> int:
 	# Predicción visual inmediata del golpe; el servidor decide el resultado.
+	# Con arma equipada se reproduce la animación de espada; sin arma, el puño
+	# (mismo criterio que el sonido de ataque).
 	var local_avatar: Variant = avatar_registry.get("local_avatar")
 	if local_avatar != null and local_avatar.has_method("play_attack"):
-		local_avatar.call("play_attack")
+		var has_weapon := typeof(state.equipment.get("weapon", null)) == TYPE_DICTIONARY
+		local_avatar.call("play_attack", has_weapon)
 	return _submit(OnlineCommands.ATTACK, {})
 
 
@@ -236,6 +241,13 @@ func _build_once() -> void:
 	_connect_hud()
 	state.changed.connect(_on_state_changed)
 	hud.call("render", state)
+	# Cursor de Metin2 como cursor por defecto del juego. Fail-closed: si el
+	# asset de cursor no está preparado, no se toca el cursor del sistema.
+	_cursor_manager = LegacyCursorManager.new()
+	_cursor_manager.name = "OnlineCursorManager"
+	add_child(_cursor_manager)
+	_cursor_manager.load_from_catalog()
+	_cursor_manager.apply_default_cursor()
 
 
 func _connect_hud() -> void:
@@ -473,6 +485,10 @@ func _on_local_avatar_available(avatar: CharacterBody3D) -> void:
 	_camera_rig.name = "OnlineThirdPersonCamera"
 	world_root.add_child(_camera_rig)
 	_camera_rig.call("set_target", avatar)
+	# El arrastre con botón derecho para orbitar conmuta el cursor de giro.
+	if _cursor_manager != null:
+		_camera_rig.connect("orbit_started", Callable(self, "_on_camera_orbit_started"))
+		_camera_rig.connect("orbit_ended", Callable(self, "_on_camera_orbit_ended"))
 	_selection = SelectionRaycast.new()
 	_selection.name = "OnlineSelectionRaycast"
 	_selection.camera = _camera_rig.call("get_camera")
@@ -605,7 +621,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func _on_camera_orbit_started() -> void:
+	if _cursor_manager != null:
+		_cursor_manager.set_orbiting(true)
+
+
+func _on_camera_orbit_ended() -> void:
+	if _cursor_manager != null:
+		_cursor_manager.set_orbiting(false)
+
+
 func _remove_controls() -> void:
+	# Al retirar la cámara (salida al select/desconexión) el gesto de giro no
+	# recibirá su evento de soltar, así que devolvemos el cursor al puntero.
+	if _cursor_manager != null:
+		_cursor_manager.set_orbiting(false)
 	for node: Node in [_local_input, _selection, _camera_rig]:
 		if node != null and is_instance_valid(node):
 			if node.get_parent() != null:

@@ -162,9 +162,9 @@ func _update_facing(delta: float) -> void:
 		rotation.y = wrapf(rotation.y + signf(diff) * step, -PI, PI)
 
 
-func play_attack() -> void:
+func play_attack(has_weapon: bool = false) -> void:
 	if _actor != null and _actor.has_method("play_attack"):
-		_actor.call("play_attack")
+		_actor.call("play_attack", has_weapon)
 
 
 func set_equipped_weapon(vnum: int) -> void:

@@ -17,6 +17,17 @@ const LOOPING_MOTIONS: Array[String] = [
 	"general_walk",
 	"general_run",
 ]
+# Golpe desarmado (puñetazo) del set general.
+const GENERAL_ATTACK_MOTION := "general_attack"
+# Combos de ataque con espada de una mano (onehand_sword/attack{,_1,_2}.gr2).
+# Con arma equipada se elige uno al azar por golpe, como GetRandomMotionKey del
+# cliente original. Si el GLB aún no incluye estas animaciones, play_attack cae
+# de vuelta al puñetazo sin romperse.
+const SWORD_ATTACK_MOTIONS: Array[String] = [
+	"sword_attack",
+	"sword_attack_1",
+	"sword_attack_2",
+]
 
 static var _cached_models: Dictionary = {}
 
@@ -25,6 +36,8 @@ var status: Dictionary = {}
 var _player: AnimationPlayer
 var _current_motion := ""
 var _attacking := false
+# Nombre del golpe en curso; is_attacking() se libera cuando ESTE termina.
+var _attack_motion := ""
 var _hair_player: AnimationPlayer
 var _skeleton: Skeleton3D
 var _weapon_attachment: Node3D
@@ -176,16 +189,38 @@ func play_motion(motion: String) -> bool:
 
 
 ## Reproduce el golpe una vez; is_attacking() bloquea que la animación de
-## locomoción lo pise hasta que termina (animation_finished).
-func play_attack() -> bool:
-	if _player == null or not _player.has_animation("general_attack"):
+## locomoción lo pise hasta que termina (animation_finished). Con arma equipada
+## (has_weapon) y animaciones de espada presentes reproduce uno de los tres
+## combos al azar; si no, el puñetazo desarmado.
+func play_attack(has_weapon: bool = false) -> bool:
+	if _player == null:
+		return false
+	var motion := _select_attack_motion(has_weapon)
+	if motion.is_empty():
 		return false
 	_attacking = true
-	_current_motion = "general_attack"
-	_player.play("general_attack", MOTION_BLEND_SECONDS)
-	if _hair_player != null and _hair_player.has_animation("general_attack"):
-		_hair_player.play("general_attack", MOTION_BLEND_SECONDS)
+	_attack_motion = motion
+	_current_motion = motion
+	_player.play(motion, MOTION_BLEND_SECONDS)
+	if _hair_player != null and _hair_player.has_animation(motion):
+		_hair_player.play(motion, MOTION_BLEND_SECONDS)
 	return true
+
+
+# Elige el golpe: con arma, un combo de espada al azar entre los disponibles
+# (GetRandomMotionKey); sin arma o sin animaciones de espada, el puñetazo.
+# Devuelve "" si no hay ninguna animación de ataque reproducible.
+func _select_attack_motion(has_weapon: bool) -> String:
+	if has_weapon:
+		var available: Array[String] = []
+		for motion in SWORD_ATTACK_MOTIONS:
+			if _player.has_animation(motion):
+				available.append(motion)
+		if not available.is_empty():
+			return available[randi() % available.size()]
+	if _player.has_animation(GENERAL_ATTACK_MOTION):
+		return GENERAL_ATTACK_MOTION
+	return ""
 
 
 func is_attacking() -> bool:
@@ -193,8 +228,9 @@ func is_attacking() -> bool:
 
 
 func _on_animation_finished(animation_name: StringName) -> void:
-	if String(animation_name) == "general_attack":
+	if String(animation_name) == _attack_motion:
 		_attacking = false
+		_attack_motion = ""
 
 
 func current_motion() -> String:
