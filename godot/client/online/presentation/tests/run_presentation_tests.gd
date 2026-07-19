@@ -25,6 +25,7 @@ func _init() -> void:
 	await _test_actor_body_swap()
 	await _test_actor_class_swap()
 	await _test_attack_combo_and_pacing()
+	await _test_hit_frame_signal()
 	await _test_mob_attack_animation()
 	if _failures.is_empty():
 		print("METIN2_PRESENTATION_TESTS_OK checks=%d" % _checks)
@@ -180,6 +181,35 @@ func _test_attack_combo_and_pacing() -> void:
 	await process_frame
 	_check(actor2.play_attack(false), "el golpe sin arma se lanza")
 	_check_equal(actor2.current_motion(), "general_attack", "sin arma la motion es el puño")
+	world.queue_free()
+	await process_frame
+
+
+func _test_hit_frame_signal() -> void:
+	# El actor emite attack_hit_frame UNA vez cuando la motion de ataque alcanza su
+	# frame de impacto real (HIT_FRAME_RATIO_BY_MOTION), no al lanzar el swing.
+	var world := Node3D.new()
+	get_root().add_child(world)
+	var actor := WarriorActor.new()
+	actor.set("character_id", "warrior")
+	world.add_child(actor)
+	await process_frame
+	await process_frame
+	var hits := [0]
+	actor.attack_hit_frame.connect(func(_hw: bool) -> void: hits[0] += 1)
+	_check(actor.play_attack(true), "hit-frame: el golpe se lanza")
+	# Justo tras lanzar (posición ~0, antes del frame de impacto) aún no ha sonado.
+	actor._check_hit_frame()
+	_check_equal(hits[0], 0, "no suena al lanzar el swing (antes del frame de impacto)")
+	# Se avanza la motion pasado su frame de impacto (combo_1 = 0.192) y se comprueba.
+	var player: AnimationPlayer = actor._player
+	player.seek(player.current_animation_length * 0.25, true)
+	actor._check_hit_frame()
+	_check_equal(hits[0], 1, "suena UNA vez al alcanzar el frame de impacto")
+	# No se repite en frames posteriores del mismo golpe.
+	player.seek(player.current_animation_length * 0.5, true)
+	actor._check_hit_frame()
+	_check_equal(hits[0], 1, "no se repite el frame de impacto en el mismo golpe")
 	world.queue_free()
 	await process_frame
 

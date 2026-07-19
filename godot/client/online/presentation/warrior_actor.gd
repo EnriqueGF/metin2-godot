@@ -120,6 +120,8 @@ var _current_motion := ""
 var _attacking := false
 # Nombre del golpe en curso; is_attacking() se libera cuando ESTE termina.
 var _attack_motion := ""
+# ¿Ya se ha emitido attack_hit_frame para el golpe en curso? (una vez por swing)
+var _hit_frame_fired := false
 # Índice del golpe de combo en curso (0=primero). Avanza al encadenar dentro de
 # la ventana de combo y se reinicia al volver a reposo (como m_dwcurComboIndex del
 # cliente original, ActorInstanceBattle.cpp).
@@ -395,6 +397,7 @@ func play_attack(has_weapon: bool = false) -> bool:
 	_attacking = true
 	_attack_motion = motion
 	_current_motion = motion
+	_hit_frame_fired = false
 	_player.play(motion, ATTACK_COMBO_BLEND, ATTACK_PLAYBACK_SPEED)
 	if _hair_player != null and _hair_player.has_animation(motion):
 		_hair_player.play(motion, ATTACK_COMBO_BLEND, ATTACK_PLAYBACK_SPEED)
@@ -498,6 +501,26 @@ func _find_skeleton(root: Node) -> Skeleton3D:
 
 func _process(delta: float) -> void:
 	_update_weapon_trace(delta)
+	_check_hit_frame()
+
+
+# Emite attack_hit_frame UNA vez cuando la motion de ataque en curso alcanza su frame
+# de impacto real (AttackingStartTime/Duration del .msa). Ahí conecta el golpe: suena y
+# se resuelve el daño/empuje, como la colisión del cliente original (NO al lanzar el
+# swing). Escala solo: la posición de la animación ya va a la velocidad de reproducción.
+func _check_hit_frame() -> void:
+	if not _attacking or _hit_frame_fired or _player == null:
+		return
+	if _current_motion != _attack_motion:
+		return
+	var length := _player.current_animation_length
+	if length <= 0.0:
+		return
+	var ratio: float = HIT_FRAME_RATIO_BY_MOTION.get(_attack_motion, HIT_FRAME_RATIO_DEFAULT)
+	if _player.current_animation_position / length >= ratio:
+		_hit_frame_fired = true
+		var has_weapon := _attack_motion in SWORD_COMBO_MOTIONS or _attack_motion in SWORD_ATTACK_MOTIONS
+		attack_hit_frame.emit(has_weapon)
 
 
 func _ensure_weapon_trace() -> void:

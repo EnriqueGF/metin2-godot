@@ -12,6 +12,8 @@ signal authoritative_snapshot_applied(
 	error_distance: float,
 	hard_snap: bool
 )
+## Reenvía el frame de impacto del actor (ahí conecta el golpe: sonido + comando).
+signal attack_hit_frame(has_weapon: bool)
 
 # Debe coincidir con la velocidad autoritativa del servidor
 # (AuthoritativeWorld.DEFAULT_MOVE_SPEED_UNITS_PER_SECOND / 100 = 4.4 m/s, la
@@ -280,6 +282,9 @@ func _build_explicit_placeholder() -> void:
 	actor.set_class_model(class_id)
 	add_child(actor)
 	_actor = actor
+	# Reenvía el frame de impacto del actor para que el root reproduzca el sonido y
+	# resuelva el golpe (auto-target + comando) en el momento en que conecta el arma.
+	actor.attack_hit_frame.connect(func(has_weapon: bool) -> void: attack_hit_frame.emit(has_weapon))
 
 	_selection_ring = MeshInstance3D.new()
 	var ring_mesh := TorusMesh.new()

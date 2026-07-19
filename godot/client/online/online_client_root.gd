@@ -172,20 +172,49 @@ func request_select_target(target_entity_id: int) -> int:
 
 
 func request_attack() -> int:
-	# El actor decide, por su ventana de combo/ritmo, si este golpe procede: solo
-	# entonces suena (1×) y se envía el comando. Así pulsar Espacio repetidamente no
-	# spamea sonido ni ataques (el original gatea el input, no la pulsación).
+	# Lanza el swing (gateado por la ventana de combo del actor) y, si procede, resuelve
+	# el objetivo a lo que hay DELANTE (auto-target por cercanía en rango melé, como la
+	# colisión del original — no por objetivo preseleccionado) y envía el comando. El
+	# SONIDO no suena aquí: se difiere al FRAME DE IMPACTO real de la motion (#2), donde
+	# conecta el golpe (attack_hit_frame). Fuera de la ventana, play_attack devuelve false
+	# => pulsar Espacio no spamea.
 	var local_avatar: Variant = avatar_registry.get("local_avatar")
 	if local_avatar == null or not local_avatar.has_method("play_attack"):
 		return _submit(OnlineCommands.ATTACK, {})
 	var has_weapon := typeof(state.equipment.get("weapon", null)) == TYPE_DICTIONARY
 	if not bool(local_avatar.call("play_attack", has_weapon)):
 		return -1
-	# El sonido de golpe se dispara aquí, 1× por swing aceptado (equivalente al
-	# evento de sonido del frame de la motion en el cliente original).
+	var target_id := _pick_attack_target()
+	if target_id > 0:
+		request_select_target(target_id)
+	return _submit(OnlineCommands.ATTACK, {})
+
+
+# Frame de impacto del swing: aquí conecta el golpe. Suena (1×) el golpe sincronizado
+# con el impacto (whoosh + clash), como el evento de sonido/colisión del original — NO
+# al lanzar el swing. Esto arregla la desincronización, sobre todo en el 4º golpe (que
+# impacta al ~52% de la motion).
+func _on_attack_hit_frame(has_weapon: bool) -> void:
 	if _audio_manager != null:
 		_audio_manager.play_attack(has_weapon)
-	return _submit(OnlineCommands.ATTACK, {})
+
+
+# Mob VIVO más cercano en rango melé del jugador (a lo que tiene delante). 0 si ninguno.
+func _pick_attack_target() -> int:
+	if entity_registry == null:
+		return 0
+	var presenter: Variant = entity_registry.call(
+		"nearest_alive_mob", state.position_x, state.position_y
+	)
+	if presenter == null or not is_instance_valid(presenter):
+		return 0
+	var record: Dictionary = presenter.call("selection_record")
+	var dx: int = int(record.get("position_x", 0)) - int(state.position_x)
+	var dy: int = int(record.get("position_y", 0)) - int(state.position_y)
+	var reach: int = GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_RANGE
+	if dx * dx + dy * dy > reach * reach:
+		return 0
+	return int(presenter.get("entity_id"))
 
 
 func request_pickup_drop(drop_entity_id: int) -> int:
@@ -650,6 +679,10 @@ func _on_local_avatar_available(avatar: CharacterBody3D) -> void:
 	# mapa) no llega content_load_finished, así que ocultamos aquí también.
 	hud.call("hide_loading")
 	_sync_local_avatar_equipment()
+	# El golpe se resuelve (sonido + auto-target + comando) en el frame de impacto del
+	# swing, no al pulsar: se escucha el frame de impacto reenviado por el avatar.
+	if avatar.has_signal("attack_hit_frame") and not avatar.attack_hit_frame.is_connected(_on_attack_hit_frame):
+		avatar.attack_hit_frame.connect(_on_attack_hit_frame)
 	_remove_controls()
 	_camera_rig = ThirdPersonCamera.new()
 	_camera_rig.name = "OnlineThirdPersonCamera"
