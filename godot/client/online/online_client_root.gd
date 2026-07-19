@@ -3,6 +3,7 @@ extends Node
 
 const OnlineCommands = preload("res://client/online/online_commands.gd")
 const OnlineClientState = preload("res://client/online/online_client_state.gd")
+const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
 const OnlineAlphaHud = preload("res://client/online/ui/online_hud.gd")
 const OnlineAvatarRegistry = preload(
 	"res://client/online/presentation/avatar_registry.gd"
@@ -215,6 +216,23 @@ func request_shop_sell(npc_entity_id: int, inventory_slot: int, count: int = 1) 
 		"inventory_slot": inventory_slot,
 		"count": count,
 	})
+
+
+func request_use_skill(skill_vnum: int, target_entity_id: int) -> int:
+	return _submit(OnlineCommands.USE_SKILL, {
+		"skill_vnum": skill_vnum,
+		"target_entity_id": target_entity_id,
+	})
+
+
+# Lanza la habilidad activa de la clase del jugador sobre el mob seleccionado.
+# Devuelve -1 (sin enviar) si no hay skill de clase o no hay objetivo válido.
+func request_use_active_skill() -> int:
+	var skill := GameplayCatalog.class_active_skill(str(state.class_id))
+	var target_id := int(state.selected_entity.get("entity_id", 0))
+	if skill.is_empty() or target_id <= 0:
+		return -1
+	return request_use_skill(int(skill.vnum), target_id)
 
 
 func request_accept_quest(npc_entity_id: int) -> int:
@@ -702,6 +720,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	# así que escribir en el chat no abre ventanas.
 	if event.physical_keycode == KEY_SPACE:
 		request_attack()
+		get_viewport().set_input_as_handled()
+	elif event.physical_keycode == KEY_R:
+		# Lanza la habilidad activa de la clase sobre el objetivo seleccionado.
+		# Atajo Alpha: el cliente 0.4.1 usa habilidades por quickslot/ventana de
+		# skills (aún por cablear); 'R' es una comodidad temporal para el alpha.
+		request_use_active_skill()
 		get_viewport().set_input_as_handled()
 	elif event.keycode == KEY_ESCAPE:
 		# ESC abre/cierra el menú de sistema (menú de escape), como en Metin2.

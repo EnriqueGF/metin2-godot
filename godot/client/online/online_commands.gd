@@ -14,6 +14,7 @@ const EQUIP_ITEM := "equip_item"
 const UNEQUIP_ITEM := "unequip_item"
 const BUY_ITEM := "buy_item"
 const SELL_ITEM := "sell_item"
+const USE_SKILL := "use_skill"
 const ACCEPT_QUEST := "accept_quest"
 const TRAVEL := "travel"
 const DISTRIBUTE_STAT := "distribute_stat"
@@ -33,6 +34,7 @@ const ALL := [
 	UNEQUIP_ITEM,
 	BUY_ITEM,
 	SELL_ITEM,
+	USE_SKILL,
 	ACCEPT_QUEST,
 	TRAVEL,
 	DISTRIBUTE_STAT,

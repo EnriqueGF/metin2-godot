@@ -23,6 +23,7 @@ const GAMEPLAY_COMMANDS := [
 	OnlineCommands.UNEQUIP_ITEM,
 	OnlineCommands.BUY_ITEM,
 	OnlineCommands.SELL_ITEM,
+	OnlineCommands.USE_SKILL,
 	OnlineCommands.ACCEPT_QUEST,
 	OnlineCommands.TRAVEL,
 ]
@@ -110,6 +111,7 @@ func apply_transport_response(command: String, response: Dictionary) -> bool:
 		OnlineCommands.PICKUP_DROP, OnlineCommands.USE_ITEM, \
 		OnlineCommands.EQUIP_ITEM, OnlineCommands.UNEQUIP_ITEM, \
 		OnlineCommands.BUY_ITEM, OnlineCommands.SELL_ITEM, \
+		OnlineCommands.USE_SKILL, \
 		OnlineCommands.ACCEPT_QUEST, OnlineCommands.TRAVEL:
 			accepted = _apply_gameplay_ack(command, response)
 		_:
