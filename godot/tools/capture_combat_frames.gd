@@ -62,7 +62,10 @@ func _init() -> void:
 	for motion in combos:
 		results.append(await _capture_motion(actor, window, motion, 0.45, "%s/%02d_%s.png" % [out_dir, idx, motion]))
 		idx += 1
-	# 3) Puño (sin arma) para contraste.
+	# 3) Estela del arma (CWeaponTrace): se lanza un golpe REAL (play_attack) y se dejan
+	# correr frames para que _process muestree la hoja y dibuje el ribbon fundente.
+	results.append(await _capture_trace(actor, window, "%s/05_weapon_trace.png" % out_dir))
+	# 4) Puño (sin arma) para contraste.
 	actor.call("set_weapon", 0)
 	for _i in range(4):
 		await process_frame
@@ -88,6 +91,23 @@ func _capture_motion(actor, window, motion: String, pos: float, out_path: String
 	var image: Image = window.get_texture().get_image()
 	var err: int = image.save_png(out_path)
 	return "FRAME motion=%-16s len=%.3f out=%s err=%d" % [motion, length, out_path, err]
+
+
+# Lanza un golpe real y captura a mitad del swing, con la estela del arma acumulada.
+func _capture_trace(actor, window, out_path: String) -> String:
+	actor.call("set_weapon", GameplayCatalog.ITEM_SWORD_PLUS_0)
+	for _i in range(4):
+		await process_frame
+	if not bool(actor.call("play_attack", true)):
+		return "MISS trace (play_attack devolvió false)"
+	# Deja correr el swing para que _update_weapon_trace muestree la hoja frame a frame.
+	var samples := 0
+	for _i in range(12):
+		await process_frame
+		samples = int(actor._trace_samples.size())
+	var image: Image = window.get_texture().get_image()
+	var err: int = image.save_png(out_path)
+	return "TRACE samples=%d out=%s err=%d" % [samples, out_path, err]
 
 
 func _arg(prefix: String, fallback: String) -> String:
