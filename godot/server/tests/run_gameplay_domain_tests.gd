@@ -34,6 +34,7 @@ func _run_all() -> void:
 	_test_death_exp_penalty()
 	_test_metin_stone_waves()
 	_test_mob_drops_gold()
+	_test_shop_sell()
 	_test_full_authoritative_traversal()
 
 
@@ -594,6 +595,60 @@ func _test_mob_drops_gold() -> void:
 		if hero.inventory[slot_index] != null:
 			used_slots_after += 1
 	_check_equal(used_slots_after, used_slots_before, "gold pickup never consumes inventory space")
+
+
+func _test_shop_sell() -> void:
+	var world := AuthoritativeGameplay.new()
+	var hero = GameplayCharacterState.create_warrior(1501, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world.add_character(hero).ok, "shop-sell Warrior joins")
+	var shop_position: Vector2i = hero.position + Vector2i(80, 0)
+	_check(
+		world.spawn_npc(9_500_001, GameplayCatalog.NPC_GENERAL_STORE, 1, shop_position).ok,
+		"shop-sell General Store spawns"
+	)
+	var potions: Dictionary = hero.add_item(GameplayCatalog.ITEM_RED_POTION_SMALL, 5)
+	_check(potions.ok, "hero receives sellable potions")
+	var sell_slot: int = potions.slot
+	var gold_before: int = hero.gold
+	var buy_price := GameplayCatalog.shop_price(
+		GameplayCatalog.NPC_GENERAL_STORE, GameplayCatalog.ITEM_RED_POTION_SMALL
+	)
+	var expected_unit: int = maxi(1, buy_price / 2)
+	var sequence := 1
+	var result := world.process_command(_command(
+		GameplayProtocolV1.SHOP_SELL,
+		hero.character_id,
+		sequence,
+		{"npc_entity_id": 9_500_001, "inventory_slot": sell_slot, "count": 2}
+	))
+	sequence += 1
+	_check(result.ok, "selling potions to the store succeeds")
+	_check_equal(
+		hero.gold,
+		gold_before + expected_unit * 2,
+		"a sale credits half the buy price per unit"
+	)
+	_check_equal(
+		hero.count_item(GameplayCatalog.ITEM_RED_POTION_SMALL),
+		3,
+		"sold items leave the inventory"
+	)
+	result = world.process_command(_command(
+		GameplayProtocolV1.SHOP_SELL,
+		hero.character_id,
+		sequence,
+		{"npc_entity_id": 9_500_001, "inventory_slot": sell_slot, "count": 99}
+	))
+	sequence += 1
+	_check_equal(result.code, "NOT_ENOUGH_ITEMS", "cannot sell more items than held")
+	result = world.process_command(_command(
+		GameplayProtocolV1.SHOP_SELL,
+		hero.character_id,
+		sequence,
+		{"npc_entity_id": 9_500_001, "inventory_slot": 14, "count": 1}
+	))
+	sequence += 1
+	_check_equal(result.code, "EMPTY_INVENTORY_SLOT", "cannot sell from an empty slot")
 
 
 func _test_full_authoritative_traversal() -> void:

@@ -199,6 +199,8 @@ func process_command(command: Variant) -> Dictionary:
 			return _unequip_item(state, normalized)
 		GameplayProtocolV1.SHOP_BUY:
 			return _shop_buy(state, normalized)
+		GameplayProtocolV1.SHOP_SELL:
+			return _shop_sell(state, normalized)
 		GameplayProtocolV1.QUEST_INTERACT:
 			return _quest_interact(state, normalized)
 		GameplayProtocolV1.TRAVEL:
@@ -545,6 +547,55 @@ func _shop_buy(state, command: Dictionary) -> Dictionary:
 		"gold_spent": total_price,
 		"gold": state.gold,
 		"inventory_slot": add_result.slot,
+	}, command.sequence)
+
+
+# Vender ítems del inventario al mismo NPC de tienda. El precio de venta es la
+# mitad del de compra (los comercios recompran con descuento, char_item.cpp
+# SellItem usa el valor del ítem); solo se recompra lo que la tienda ofrece.
+func _shop_sell(state, command: Dictionary) -> Dictionary:
+	if state.is_dead:
+		return _failure("PLAYER_DEAD", command.sequence)
+	var npc_id: int = command.npc_entity_id
+	if not npcs.has(npc_id):
+		return _failure("NPC_NOT_FOUND", command.sequence)
+	var npc: Dictionary = npcs[npc_id]
+	if npc.map_id != state.map_id:
+		return _failure("NPC_ON_OTHER_MAP", command.sequence)
+	if not _within_range(state.position, npc.position, GameplayCatalog.ALPHA_PLACEHOLDER_INTERACTION_RANGE):
+		return _failure("SHOP_OUT_OF_RANGE", command.sequence)
+	if not _segment_is_walkable(state.map_id, state.position, npc.position):
+		return _failure("SHOP_BLOCKED", command.sequence)
+	var slot: int = command.inventory_slot
+	var entry: Variant = state.item_at(slot)
+	if entry == null:
+		return _failure("EMPTY_INVENTORY_SLOT", command.sequence)
+	var count: int = command.count
+	if int(entry.count) < count:
+		return _failure("NOT_ENOUGH_ITEMS", command.sequence)
+	var buy_price := GameplayCatalog.shop_price(int(npc.vnum), int(entry.vnum))
+	if buy_price < 0:
+		return _failure("ITEM_NOT_SOLD", command.sequence)
+	var unit_price := maxi(1, buy_price / 2)
+	var vnum := int(entry.vnum)
+	var total_gain := unit_price * count
+	for _index in range(count):
+		if not state.consume_one(slot):
+			return _failure("EMPTY_INVENTORY_SLOT", command.sequence)
+	var credit: Dictionary = state.credit_gold(total_gain)
+	_record_event("shop_sale", {
+		"character_id": state.character_id,
+		"npc_entity_id": npc_id,
+		"vnum": vnum,
+		"count": count,
+		"gold": int(credit.credited),
+	})
+	return _success({
+		"vnum": vnum,
+		"count": count,
+		"gold_gained": int(credit.credited),
+		"gold": state.gold,
+		"inventory_slot": slot,
 	}, command.sequence)
 
 

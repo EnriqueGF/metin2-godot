@@ -22,6 +22,7 @@ const USE_ITEM := "use_item"
 const EQUIP_ITEM := "equip_item"
 const UNEQUIP_ITEM := "unequip_item"
 const SHOP_BUY := "shop_buy"
+const SHOP_SELL := "shop_sell"
 const QUEST_INTERACT := "quest_interact"
 const TRAVEL := "travel"
 const DISTRIBUTE_STAT := "distribute_stat"
@@ -47,6 +48,7 @@ const FIELDS_BY_TYPE := {
 	EQUIP_ITEM: COMMON_FIELDS + ["inventory_slot"],
 	UNEQUIP_ITEM: COMMON_FIELDS + ["equipment_slot"],
 	SHOP_BUY: COMMON_FIELDS + ["npc_entity_id", "item_vnum", "count"],
+	SHOP_SELL: COMMON_FIELDS + ["npc_entity_id", "inventory_slot", "count"],
 	QUEST_INTERACT: COMMON_FIELDS + ["npc_entity_id"],
 	TRAVEL: COMMON_FIELDS + ["destination_map_id"],
 	DISTRIBUTE_STAT: COMMON_FIELDS + ["stat_name"],
@@ -172,6 +174,15 @@ static func validate_command(command: Variant) -> Dictionary:
 			normalized["npc_entity_id"] = npc_result.value
 			normalized["item_vnum"] = item_result.value
 			normalized["count"] = count_result.value
+		SHOP_SELL:
+			var sell_npc_result := _bounded_integer(command.npc_entity_id, 1, MAX_INTEGER)
+			var sell_slot_result := _bounded_integer(command.inventory_slot, 0, 15)
+			var sell_count_result := _bounded_integer(command.count, 1, MAX_SHOP_COUNT)
+			if not sell_npc_result.ok or not sell_slot_result.ok or not sell_count_result.ok:
+				return _failure(CODE_INVALID_FIELDS)
+			normalized["npc_entity_id"] = sell_npc_result.value
+			normalized["inventory_slot"] = sell_slot_result.value
+			normalized["count"] = sell_count_result.value
 		QUEST_INTERACT:
 			return _with_positive_entity(command, normalized, "npc_entity_id")
 		TRAVEL:
