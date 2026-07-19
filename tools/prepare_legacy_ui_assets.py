@@ -452,6 +452,29 @@ CANONICAL_ASSETS: tuple[CatalogSpec, ...] = (
         "icon/icon/item/27001.tga",
         "game/item/icon_27001.png",
     ),
+    # ------------------------------------------------------------------
+    # Cursores del juego. cursor/*.sub (v1.0 → etc/ymir work/ui/Cursor.dds, un
+    # atlas 256×64 con alpha). El cliente 0.4.1 los registra en
+    # CPythonApplication::CreateCursors() y los conmuta con app.SetCursorNum:
+    # CURSOR_SHAPE_NORMAL (puntero, cursor.sub) y CURSOR_SHAPE_CAMERA_ROTATE
+    # (icono de giro, cursor_camera_rotate.sub). El giro se activa al orbitar la
+    # cámara con el botón derecho (PythonPlayerInputMouse.cpp
+    # NEW_SetMouseCameraState: SetCursorNum(CAMERA_ROTATE) en MBS_PRESS y
+    # SetCursorNum(NORMAL) al soltar). Cada recorte es 32×32 RGBA. Se publican
+    # como opcionales: si el asset falta, el cliente no cambia el cursor.
+    AssetSpec(
+        # cursor.sub → Cursor.dds (0,0,32,32). Puntero por defecto del juego.
+        "cursor_normal",
+        "etc/ymir work/ui/cursor/cursor.sub",
+        "game/cursor/normal.png",
+    ),
+    AssetSpec(
+        # cursor_camera_rotate.sub → Cursor.dds (96,0,128,32). Icono de giro que
+        # aparece mientras se orbita la cámara con el botón derecho.
+        "cursor_camera",
+        "etc/ymir work/ui/cursor/cursor_camera_rotate.sub",
+        "game/cursor/camera.png",
+    ),
 )
 
 

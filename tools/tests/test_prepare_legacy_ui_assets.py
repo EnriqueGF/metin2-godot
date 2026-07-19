@@ -432,8 +432,10 @@ class AssetPreparationTests(unittest.TestCase):
         required.update(f"belt_slot_{state}" for state in ("normal", "disabled"))
         # Iconos de item (un .tga completo por vnum bajo icon/icon/item/).
         required.update({"item_icon_10", "item_icon_27001"})
+        # Cursores del juego (recortes de cursor/*.sub sobre Cursor.dds).
+        required.update({"cursor_normal", "cursor_camera"})
         self.assertEqual(ids, required)
-        self.assertEqual(len(assets.CANONICAL_ASSETS), 186)
+        self.assertEqual(len(assets.CANONICAL_ASSETS), 188)
 
     def test_item_icons_are_registered_as_direct_full_images(self):
         # Los iconos de item se publican como imágenes completas directas (no
@@ -478,6 +480,75 @@ class AssetPreparationTests(unittest.TestCase):
                 self.assertGreater(entry["output_size"][0], 0)
                 self.assertGreater(entry["output_size"][1], 0)
                 self.assertTrue((output / entry["output"]).is_file())
+
+    def test_cursors_are_registered_as_sub_crops_of_cursor_atlas(self):
+        # cursor_normal y cursor_camera son recortes 32×32 (v1.0) del atlas
+        # etc/ymir work/ui/Cursor.dds. Se verifica el registro exacto y que la
+        # preparación resuelve la imagen v1 (Cursor.dds bajo la raíz UI virtual)
+        # y publica cada recorte con su alpha intacto.
+        expected = {
+            "cursor_normal": (
+                "etc/ymir work/ui/cursor/cursor.sub",
+                (0, 0, 32, 32),
+            ),
+            "cursor_camera": (
+                "etc/ymir work/ui/cursor/cursor_camera_rotate.sub",
+                (96, 0, 128, 32),
+            ),
+        }
+        by_id = {spec.asset_id: spec for spec in assets.CANONICAL_ASSETS}
+        cursor_specs = []
+        for asset_id, (sub_resource, _crop) in expected.items():
+            spec = by_id.get(asset_id)
+            self.assertIsInstance(spec, assets.AssetSpec)
+            self.assertEqual(spec.sub_resource, sub_resource)
+            cursor_specs.append(spec)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            pack = root / "pack"
+            ui_root = pack / "etc" / "ymir work" / "ui"
+            cursor_dir = ui_root / "cursor"
+            cursor_dir.mkdir(parents=True)
+            # Atlas 256×64 con un gradiente translúcido para que cada recorte y
+            # su canal alfa sean distinguibles. Se guarda como Cursor.dds pero el
+            # contenido es PNG (Pillow no serializa DDS fiable); el pipeline
+            # detecta el formato por magic bytes, no por extensión.
+            atlas = Image.new("RGBA", (256, 64))
+            for y in range(64):
+                for x in range(256):
+                    atlas.putpixel((x, y), (x % 256, y * 4, 0, 128 + (x % 128)))
+            atlas.save(ui_root / "Cursor.dds", format="PNG")
+            (cursor_dir / "cursor.sub").write_bytes(
+                sub_bytes("1.0", "Cursor.dds", 0, 0, 32, 32)
+            )
+            (cursor_dir / "cursor_camera_rotate.sub").write_bytes(
+                sub_bytes("1.0", "Cursor.dds", 96, 0, 128, 32)
+            )
+            output = root / "generated" / "ui"
+            manifest = assets.prepare_assets(
+                pack,
+                output,
+                catalog=tuple(cursor_specs),
+                client_commit="a" * 40,
+                config_sha256="b" * 64,
+            )
+            records = {entry["id"]: entry for entry in manifest["assets"]}
+            for asset_id, (_sub, crop) in expected.items():
+                self.assertIn(asset_id, records)
+                entry = records[asset_id]
+                self.assertEqual(entry["sub_version"], "1.0")
+                self.assertEqual(entry["image_reference"], "Cursor.dds")
+                self.assertEqual(entry["output_size"], [32, 32])
+                converted_path = output / entry["output"]
+                self.assertTrue(converted_path.is_file())
+                with Image.open(converted_path) as converted:
+                    self.assertEqual(converted.mode, "RGBA")
+                    self.assertEqual(converted.size, (32, 32))
+                    self.assertEqual(
+                        converted.getpixel((0, 0)),
+                        atlas.getpixel((crop[0], crop[1])),
+                    )
 
 
 class SourceLayoutTests(unittest.TestCase):

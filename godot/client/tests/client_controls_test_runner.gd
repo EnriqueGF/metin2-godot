@@ -22,6 +22,7 @@ func _run_tests() -> void:
 	_test_click_limit_and_intent_transitions()
 	_test_wire_adapter_contract()
 	_test_camera_limits()
+	_test_camera_orbit_cursor_signals()
 	_test_input_adapter_emits_without_moving_anchor()
 	_test_selection_ancestor_resolution()
 	_test_authoritative_reconciliation_entrypoint()
@@ -177,6 +178,40 @@ func _test_camera_limits() -> void:
 		1.2,
 		"orbit pitch cannot cross the ceiling"
 	)
+
+
+func _test_camera_orbit_cursor_signals() -> void:
+	var camera := ThirdPersonCamera.new()
+	root.add_child(camera)
+	# Arrays por referencia: los enteros se capturan por valor en los lambdas.
+	var started := [0]
+	var ended := [0]
+	camera.orbit_started.connect(func() -> void: started[0] += 1)
+	camera.orbit_ended.connect(func() -> void: ended[0] += 1)
+
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_RIGHT
+	press.pressed = true
+	camera._unhandled_input(press)
+	_assert_equal(started[0], 1, "right button press starts orbit once")
+	camera._unhandled_input(press)
+	_assert_equal(started[0], 1, "redundant right press does not re-emit orbit start")
+	_assert_equal(ended[0], 0, "orbit stays active while right button is held")
+
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_RIGHT
+	release.pressed = false
+	camera._unhandled_input(release)
+	_assert_equal(ended[0], 1, "right button release ends orbit once")
+	camera._unhandled_input(release)
+	_assert_equal(ended[0], 1, "redundant release does not re-emit orbit end")
+
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.pressed = true
+	camera._unhandled_input(wheel)
+	_assert_equal(started[0], 1, "wheel zoom never toggles the orbit cursor")
+	camera.free()
 
 
 func _test_input_adapter_emits_without_moving_anchor() -> void:

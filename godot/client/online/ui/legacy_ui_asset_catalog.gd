@@ -65,6 +65,12 @@ const OPTIONAL_BELT_TOGGLE_STATES := ["normal", "over", "down", "disabled"]
 # `item_icon_<vnum>` con fallback a texto, así que son opcionales: si el pack de
 # iconos no está presente el arranque no debe romperse.
 const OPTIONAL_ITEM_ICON_VNUMS := ["10", "27001"]
+# Cursores del juego (recortes de cursor/*.sub sobre Cursor.dds). El gestor de
+# cursor (legacy_cursor_manager.gd) los aplica con Input.set_custom_mouse_cursor:
+# `cursor_normal` es el puntero por defecto y `cursor_camera` el icono de giro
+# que aparece al orbitar la cámara con el botón derecho. Son opcionales
+# (fail-closed): si faltan, el cliente conserva el cursor del sistema.
+const OPTIONAL_CURSORS := ["cursor_normal", "cursor_camera"]
 
 
 static func default_root() -> String:
@@ -204,6 +210,8 @@ static func optional_asset_ids() -> Array[String]:
 	# Iconos de item por vnum (un .tga completo por vnum).
 	for vnum: String in OPTIONAL_ITEM_ICON_VNUMS:
 		optional.append("item_icon_%s" % vnum)
+	# Cursores del juego (puntero + icono de giro de cámara).
+	optional.append_array(OPTIONAL_CURSORS)
 	return optional
 
 

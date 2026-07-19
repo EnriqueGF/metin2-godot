@@ -3,6 +3,12 @@ extends Node3D
 ## Cámara de presentación local estilo Metin2: arrastrar con el botón derecho
 ## (o el central) para orbitar y rueda para acercar/alejar.
 
+## Se emiten al empezar/terminar el arrastre con el botón derecho (el gesto de
+## giro de Metin2) para que el gestor de cursor conmute al icono de giro. La
+## de-duplicación en `_set_orbiting` evita reemitir en cada evento.
+signal orbit_started
+signal orbit_ended
+
 @export var distance := 7.5
 @export var minimum_distance := 2.5
 @export var maximum_distance := 16.0
@@ -19,6 +25,7 @@ var target: Node3D
 var _camera: Camera3D
 var _smoothed_focus := Vector3.ZERO
 var _has_smoothed_focus := false
+var _orbiting := false
 
 
 func _ready() -> void:
@@ -52,12 +59,27 @@ func _unhandled_input(event: InputEvent) -> void:
 			orbit_by_pixels(motion.relative)
 	elif event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
+		# El botón derecho es el gesto de giro de Metin2: avisa al gestor de
+		# cursor al pulsar y al soltar para conmutar el icono de giro.
+		if button.button_index == MOUSE_BUTTON_RIGHT:
+			_set_orbiting(button.pressed)
+			return
 		if not button.pressed:
 			return
 		if button.button_index == MOUSE_BUTTON_WHEEL_UP:
 			zoom_by_steps(-1.0)
 		elif button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			zoom_by_steps(1.0)
+
+
+func _set_orbiting(active: bool) -> void:
+	if active == _orbiting:
+		return
+	_orbiting = active
+	if active:
+		orbit_started.emit()
+	else:
+		orbit_ended.emit()
 
 
 func set_target(new_target: Node3D) -> void:
