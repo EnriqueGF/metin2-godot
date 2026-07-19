@@ -375,6 +375,22 @@ func toggle_skill() -> void:
 		_windows.toggle_skill()
 
 
+# Ventana de intercambio entre jugadores. El HUD sólo expone el toggle; el keybind lo
+# decide el root, fuera de esta pieza. Las dos rejillas de oferta van vacías (estado
+# inerte) hasta que exista el backend de comercio.
+func toggle_exchange() -> void:
+	if _windows != null:
+		_windows.toggle_exchange()
+
+
+# Ventana de almacén (safebox). El HUD sólo expone el toggle; el keybind lo decide el
+# root, fuera de esta pieza. La rejilla paginada va vacía (estado inerte) hasta que
+# exista el backend de almacén.
+func toggle_safebox() -> void:
+	if _windows != null:
+		_windows.toggle_safebox()
+
+
 func toggle_minimap() -> void:
 	if _minimap != null:
 		_minimap.toggle()

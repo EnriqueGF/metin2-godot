@@ -17,6 +17,8 @@ const ShopWindow = preload("res://client/online/ui/windows/shop_window.gd")
 const SystemWindow = preload("res://client/online/ui/windows/system_window.gd")
 const QuestWindow = preload("res://client/online/ui/windows/quest_window.gd")
 const SkillWindow = preload("res://client/online/ui/windows/skill_window.gd")
+const ExchangeWindow = preload("res://client/online/ui/windows/exchange_window.gd")
+const SafeboxWindow = preload("res://client/online/ui/windows/safebox_window.gd")
 
 signal use_item_requested(slot: int)
 signal equip_item_requested(slot: int)
@@ -54,6 +56,8 @@ var _shop_modal: ShopWindow
 var _system_modal: SystemWindow
 var _quest_modal: QuestWindow
 var _skill_modal: SkillWindow
+var _exchange_modal: ExchangeWindow
+var _safebox_modal: SafeboxWindow
 var _travel_destination_map_id := 0
 var _selected_npc_entity_id := 0
 
@@ -210,6 +214,22 @@ func _build_modular_windows() -> void:
 	_skill_modal.position = Vector2(300.0, 118.0)
 	add_child(_skill_modal)
 
+	# Ventana de intercambio entre jugadores (dos rejillas de 12 celdas, VACÍAS hasta
+	# que exista el backend de comercio): sólo se alterna y se refresca con
+	# render(state); no emite acciones. Recreada 1:1 de exchangedialog.py (282x167).
+	# Posición canónica libre, centrada, sin solapar personaje (24) ni inventario (1104).
+	_exchange_modal = ExchangeWindow.new(_kit.textures)
+	_exchange_modal.position = Vector2(500.0, 250.0)
+	add_child(_exchange_modal)
+
+	# Ventana de almacén (rejilla paginada de 45 celdas por página, VACÍA hasta que
+	# exista el backend de almacén): sólo se alterna y se refresca con render(state); no
+	# emite acciones. Recreada 1:1 de safeboxwindow.py + uisafebox.py (176x418). Posición
+	# canónica cercana a la del original (safeboxwindow.py:6-7: x=100, y=20).
+	_safebox_modal = SafeboxWindow.new(_kit.textures)
+	_safebox_modal.position = Vector2(140.0, 90.0)
+	add_child(_safebox_modal)
+
 
 func _on_music_volume_changed(percent: int) -> void:
 	_set_bus_volume("Music", percent)
@@ -273,6 +293,16 @@ func toggle_quest() -> void:
 func toggle_skill() -> void:
 	if _skill_modal != null:
 		_skill_modal.toggle_window()
+
+
+func toggle_exchange() -> void:
+	if _exchange_modal != null:
+		_exchange_modal.toggle_window()
+
+
+func toggle_safebox() -> void:
+	if _safebox_modal != null:
+		_safebox_modal.toggle_window()
 
 
 func render(state: RefCounted) -> void:
@@ -375,6 +405,13 @@ func render(state: RefCounted) -> void:
 	# visibilidad la controla el jugador desde el botón de la taskbar (toggle_skill).
 	if _skill_modal != null:
 		_skill_modal.render(state)
+	# Intercambio y almacén: recreaciones fieles del layout, INERTES hasta que existan
+	# sus backends; se refrescan con el estado (no pintan nada) y su visibilidad la
+	# controla el jugador desde el toggle correspondiente.
+	if _exchange_modal != null:
+		_exchange_modal.render(state)
+	if _safebox_modal != null:
+		_safebox_modal.render(state)
 
 	var quest_stage := int(state.quest_flags.get("main_quest_lv1.stage", 0))
 	var wild_dogs := int(state.quest_flags.get("main_quest_lv1.wild_dogs", 0))
