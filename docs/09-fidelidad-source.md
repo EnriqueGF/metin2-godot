@@ -1,7 +1,12 @@
 # Fidelidad a la source original (Metin2 0.4.1)
 
+> **Este doc es el estado vivo del port** (ver reglas en `CLAUDE.md`): se
+> actualiza en el mismo commit que cada cambio de mecánica/UI. El mapa de
+> alcance total está en [08-deuda-mecanicas.md](08-deuda-mecanicas.md).
+
 Principio rector: **todo se recrea 1:1 desde la source canónica inmutable**
-`/var/mnt/games/Metin2/source/{client,server}-0.4.1`. Nada se inventa. Cada
+`/var/mnt/games/Metin2/source/{client,server}-0.4.1` (accesible desde el repo
+vía el symlink `source/`). Nada se inventa. Cada
 elemento recreado documenta aquí de qué fichero (y línea) del original proviene.
 
 Este documento es el índice de provenance y el registro honesto de qué partes
@@ -40,6 +45,12 @@ La UI del cliente original está definida por datos + lógica:
 | Clic derecho no gira cámara | Los `Control` a pantalla completa del HUD tenían `mouse_filter=STOP` y comían el ratón antes de `_unhandled_input` | `full` y `_world_panel` a `MOUSE_FILTER_IGNORE` (commit 8d54308) | Convención Godot; cámara estilo Metin2 (RMB orbita) |
 | Puñetazo suena a espada | `play_attack` reproducía siempre el swing de espada | Mitigado: sin arma no suena (8d54308). Fiel: puño=`hand_*.wav`, espada=`w_1h_c_*.wav`, azar, 1×/golpe (en curso) | Puño: `Sound/sound/common/swing/hand_1..4.wav` (via `sound_m/.../warrior/general/attack*.mss`). Espada 1h: `w_1h_c_1..4.wav`. Trigger 1×: `MilesLib/SoundManager.cpp:157-168` (frame exacto). El ítem `.msm` HitSound NO se usa en el cliente. |
 | Movimiento lateral trabado / anim mal | Foot-sliding (run a 4.5 m/s vs server 3 m/s) + giro exponencial blando (no gira a mirar la dirección críspamente) | Velocidad server+cliente a 440 u/s ≈4.4 m/s (5df75db); giro a velocidad angular constante 1200°/500°/s (f59c003) | Velocidad: `pc/<clase>/general/run.msa` Accumulation 300u/0.6667s=450 u/s (todas las clases). Giro: `InstanceBase.cpp:17` 1200°/s, fino 500°/s; `InstanceBaseMovement.cpp:135-147`, `PythonPlayerInputKeyboard.cpp:91-130`. Root motion: `ActorInstance.cpp:460-472`. NUNCA strafe. |
+| Ataque parecía puñetazo / no se veía el combo | La extracción solo trajo el set `general_*` (puño) + los ataques `onehand_sword/attack{,_1,_2}`, NO los combos reales; y el filtro `event.echo` impedía que MANTENER espacio encadenara | Re-extraídos `onehand_sword/combo_01..04` (combo por defecto de 4 golpes) + `onehand_sword/{wait,walk,run}` (postura de espada) al GLB del guerrero y del pelo; el actor usa `sword_combo_*` (fallback a `sword_attack_*`) y remapea la locomoción a la postura de espada al ir armado; MANTENER espacio auto-encadena (polling) | Combo: `ActorInstanceBattle.cpp:156` `InputComboAttackCommand` / `:255` `__RunNextCombo` (`ComboIndexVector`, `SetComboType(nivel)` sube el nº con libros); motions `PC/ymir work/pc/warrior/onehand_sword/combo_0*.gr2`. Postura por arma: `isLock`/`__GetMotionMode`. Nº base 4 verificado in-game. |
+| El pelo "volaba" en el ataque | El GLB del pelo se extrajo solo con `general_*`; durante `sword_combo_*` el `_hair_player` no tenía esa clip y se quedaba en la última pose | Añadidas TODAS las motions de espada al config del pelo y re-extraído; el pelo anima en sincronía con el cuerpo | El pelo es un GLB skinned aparte anclado al mismo esqueleto; comparte los nombres de motion del cuerpo. |
+| Personaje congelado al atacar / no se desplazaba | Move-lock de cliente (`velocity=ZERO`) durante el ataque, DESINCRONIZADO del servidor (que no bloquea el movimiento por ataque) | Quitado el move-lock: el personaje se desplaza mientras ataca (atacar+andar a la vez) | Servidor `set_character_position_from_movement` solo valida mapa/colisión. El desplazamiento fiel del ataque en el original viene del root-motion de la motion (`__AccumulationMovement`, `ActorInstance.cpp:460`), que nuestra extracción in-place perdió. |
+| El último golpe del combo no derribaba | El servidor no modelaba el knockback del combo | 3er→4º golpe (`COMBO_KNOCKDOWN_HIT`) empuja al mob `KNOCKBACK_DISTANCE` alejándolo del jugador y lo aturde `KNOCKDOWN_TICKS` (no se mueve ni ataca); el servidor cuenta los golpes encadenados (`_advance_combo`) | Derribo del último golpe del combo del guerrero; `char_battle.cpp` afecciones de knockdown/flying. |
+| `EXP_TABLE[119]` mal transcrita | Transcripción manual: 2500000000 donde la source repite 2490000000 en [118] y [119] | Valor corregido verbatim en `gameplay_catalog.gd`; detectado por el test de paridad | `constants.cpp:59` exp_table (cola verificada por `scripts/test_gameplay_parity.sh`) |
+| `EXP_LOSS_PERCENTS` corrida una posición | Transcripción manual: los cortes 4→3, 3→2 y 2→1 caían en los niveles 27/44/62 | Array reconstruido verbatim: cortes en 28/45/63; detectado por el test de paridad | `constants.cpp:656` aiExpLossPercents |
 
 ## Mecánicas — provenance (ya portadas)
 
@@ -124,6 +135,34 @@ inicial (`item/.../weapon/00010.gr2`), 6 cuerpos-armadura, guerrera femenina
   construye con el modelo de su clase (warrior_m/assassin_m/sura_m/shaman_m); el
   guerrero conserva cuerpo y pelo. `class_id` fluye de creación → sesión → estado.
 
+## Verificación mecánica de paridad
+
+`./scripts/test_gameplay_parity.sh` (incluido en `test_alpha_all.sh`) convierte
+los protos canónicos (`tools/convert_gameplay_protos.py` →
+`generated/gameplay/*.json`), vuelca el `GameplayCatalog`
+(`godot/tools/dump_gameplay_catalog.gd`) y los contrasta campo a campo
+(`tools/check_gameplay_parity.py`). Todo valor del catálogo afirmado como
+canónico se verifica contra `mob_proto`/`item_proto`/`skilltable`/
+`constants.cpp`; los `alpha_placeholder_fields` se omiten y las desviaciones
+conocidas salen como INFO. Un MISMATCH rompe la suite: FIEL ya no es una
+afirmación, es una propiedad comprobada.
+
+## Desviaciones intencionadas (Alpha) — con plan de retirada
+
+Aproximaciones deliberadas, nombradas `ALPHA_PLACEHOLDER_*` en el código. NO
+son errores de fidelidad ni deben "corregirse" sin migrar el sistema completo:
+
+| Desviación | Valor Alpha | Canónico | Retirada |
+| --- | --- | --- | --- |
+| HP/SP por nivel deterministas (40/20) | promedio fijo | `Random(36..44)/Random(18..22)` (JobInitialPoints) | al migrar level-up completo |
+| Daño de skill = melee × `power_percent` | 135-180% | fórmulas POINT_POLY heterogéneas por skill | al migrar el sistema de skills |
+| Drop determinista 1×/mob + perro suelta poción | drop fijo | DROP_ITEM=0 del perro; tablas de drop probabilistas | al migrar `item_manager` drops |
+| Piedra Metin: HP 3000 y oleadas de 3 perros | fijo | grupo del proto de la piedra, HP real | al migrar grupos de regen |
+| Precio espada en tienda = 100 | fijo | proto price=0 (no se vende en tienda) | al recrear las tiendas reales por NPC |
+| Aggro/leash/move/respawn de mobs en ticks fijos | varios | IA de `char_state.cpp` + regen temporizado | al migrar la IA completa |
+| Quests intro (perros/lobos) inventadas | 2 quests | ficheros Lua de `gamefiles/data/quest/` | al migrar el motor de quests |
+| Golpe a puño = tirada 1..2 | fijo | sin equivalente directo (mano desnuda) | decisión permanente documentada |
+
 ## Pendiente (recreación fiel)
 
 - Ampliar habilidades: árbol completo por clase, subida de nivel de skill, framework
@@ -132,3 +171,9 @@ inicial (`item/.../weapon/00010.gr2`), 6 cuerpos-armadura, guerrera femenina
 - Sistemas de backend de las ventanas inertes (comercio entre jugadores, almacén,
   grupo/gremio) y refino de ítems (+0→+9) en el herrero.
 - Loop inicial ampliado: más misiones desde los ficheros de quest del source.
+- Derivas de nombre detectadas por paridad (13 avisos NAME): pociones sin espacio
+  antes del paréntesis (`Poción Roja(P)`), armaduras con sufijo `+0`, y NPCs cuyo
+  nombre canónico difiere del asignado — 9001 `Vendedor Tienda de Armas`,
+  9002 `Vendedor Tienda Armadura`, 9005 `Encargado del almacén` (¡rol de almacén,
+  no hotel!), 9006 `Anciana`, 20002 `Aranyo`. Corregir nombres (y revisar el rol
+  de 9005/9006) junto a los tests de UI que los asertan.

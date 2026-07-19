@@ -306,17 +306,20 @@ static var EXP_TABLE := PackedInt64Array([
 	286780000, 315380000, 346970000, 381680000, 419770000, 461760000, 508040000, 558740000, 614640000, 676130000,
 	743730000, 1041222000, 1145344200, 1259878620, 1385866482, 1524453130, 1676898443, 1844588288, 2029047116, 2050000000,
 	2150000000, 2210000000, 2250000000, 2280000000, 2310000000, 2330000000, 2350000000, 2370000000, 2390000000, 2400000000,
-	2410000000, 2420000000, 2430000000, 2440000000, 2450000000, 2460000000, 2470000000, 2480000000, 2490000000, 2500000000,
+	# constants.cpp repite 2490000000 en [118] y [119]; verificado por paridad.
+	2410000000, 2420000000, 2430000000, 2440000000, 2450000000, 2460000000, 2470000000, 2480000000, 2490000000, 2490000000,
 	2500000000,
 ])
+# aiExpLossPercents verbatim (constants.cpp:656): los cortes 4->3, 3->2 y 2->1
+# caen en los niveles 28, 45 y 63 (verificado por paridad contra la source).
 static var EXP_LOSS_PERCENTS := PackedInt32Array([
 	0, 5, 5, 5, 5, 5, 5, 5, 5, 5,
 	4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
-	4, 4, 4, 4, 4, 4, 4, 3, 3, 3,
+	4, 4, 4, 4, 4, 4, 4, 4, 3, 3,
 	3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
-	3, 3, 3, 3, 2, 2, 2, 2, 2, 2,
+	3, 3, 3, 3, 3, 2, 2, 2, 2, 2,
 	2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
-	2, 2, 1, 1, 1, 1, 1, 1, 1, 1,
+	2, 2, 2, 1, 1, 1, 1, 1, 1, 1,
 	1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
 	1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
 	1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
@@ -452,6 +455,20 @@ static func mob_attack_interval_ticks(attack_speed: int) -> int:
 const PLAYER_ATTACK_BASE_MS := 250
 static func player_attack_interval_ticks(attack_speed: int) -> int:
 	return maxi(1, calculate_duration(attack_speed, PLAYER_ATTACK_BASE_MS) / MS_PER_TICK)
+
+# Combo de espada de una mano. Por defecto son 4 golpes (la habilidad Combo del
+# jugador sube el número con libros hasta 7 en el original; nivel base = 4, verificado
+# in-game). El servidor cuenta los golpes encadenados: si el siguiente ataque llega
+# dentro de COMBO_RESET_TICKS del anterior, el combo continúa; si no, se reinicia. El
+# golpe COMBO_KNOCKDOWN_HIT (el último, 4º) derriba y DESPLAZA al mob (knockback): se
+# le empuja KNOCKBACK_DISTANCE unidades source alejándolo del jugador y queda aturdido
+# KNOCKDOWN_TICKS (no se mueve ni ataca). Provenance: ActorInstanceBattle.cpp
+# __RunNextCombo / ComboIndexVector + el derribo del último golpe del combo del guerrero.
+const COMBO_DEFAULT_HITS := 4
+const COMBO_KNOCKDOWN_HIT := 4
+const COMBO_RESET_TICKS := 20
+const KNOCKBACK_DISTANCE := 250
+const KNOCKDOWN_TICKS := 16
 const ALPHA_PLACEHOLDER_MOB_RESPAWN_TICKS := 40
 const ALPHA_PLACEHOLDER_PLAYER_RESPAWN_TICKS := 30
 const ALPHA_PLACEHOLDER_INTERACTION_RANGE := 300

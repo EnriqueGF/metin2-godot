@@ -39,6 +39,10 @@ var _last_combat_tick: Dictionary = {}
 # Vive SOLO en el servidor: no forma parte del gameplay_snapshot ni del contrato de
 # estado persistido. El cliente conoce el cooldown por la respuesta de USE_SKILL.
 var _skill_cooldowns: Dictionary = {}
+# Estado del combo de espada por personaje: {character_id: {index, last_tick}}. Cuenta
+# los golpes encadenados para derribar en el 3º (COMBO_KNOCKDOWN_HIT). Vive SOLO en el
+# servidor. Se reinicia si pasa COMBO_RESET_TICKS sin atacar.
+var _combo_state: Dictionary = {}
 # Rango de entity_id reservado para los mobs invocados por las oleadas de piedra.
 var _next_wave_entity_id: int = 900_000_000
 var events: Array[Dictionary] = []
@@ -98,6 +102,7 @@ func remove_character(character_id: int) -> Dictionary:
 	players.erase(character_id)
 	selected_targets.erase(character_id)
 	_skill_cooldowns.erase(character_id)
+	_combo_state.erase(character_id)
 	for mob in mobs.values():
 		if mob.target_character_id == character_id:
 			mob.target_character_id = 0
@@ -125,6 +130,8 @@ func spawn_mob(entity_id: int, vnum: int, map_id: int, position: Vector2i) -> Di
 		"alive": true,
 		"target_character_id": 0,
 		"next_attack_tick": 0,
+		# Tick hasta el que el mob queda derribado por el combo (0 = de pie).
+		"knockdown_until_tick": 0,
 		# Velocidad de ataque del mob (POINT_ATT_SPEED): fija su cadencia de golpe.
 		"attack_speed": int(definition.get("attack_speed", GameplayCatalog.DEFAULT_ATTACK_SPEED)),
 		"respawn_at_tick": 0,
@@ -350,6 +357,9 @@ func _attack(state, command: Dictionary) -> Dictionary:
 	if tick < state.next_attack_tick:
 		return _failure("ATTACK_COOLDOWN", command.sequence)
 
+	# Índice del combo de espada (1..N): sube si el golpe encadena dentro de la
+	# ventana, se reinicia si no. El 3º golpe (COMBO_KNOCKDOWN_HIT) derriba al mob.
+	var combo_index := _advance_combo(state.character_id)
 	var damage: int = _roll_player_melee_damage(state, mob)
 	# Cadencia derivada de la velocidad de ataque (base 100 => 5 ticks, como antes);
 	# escalará sola cuando existan buffs/items de POINT_ATT_SPEED.
@@ -358,12 +368,22 @@ func _attack(state, command: Dictionary) -> Dictionary:
 		tick + GameplayCatalog.player_attack_interval_ticks(GameplayCatalog.DEFAULT_ATTACK_SPEED)
 	)
 	mob.hp = maxi(0, int(mob.hp) - damage)
+	# Knockback: el último golpe del combo (3º) tira al mob al suelo y lo desplaza
+	# alejándolo del jugador, dejándolo aturdido un instante. Solo si sobrevive al
+	# golpe (si muere, se procesa su muerte normal). Reinicia el combo tras derribar.
+	var knocked_back := false
+	if mob.hp > 0 and combo_index >= GameplayCatalog.COMBO_KNOCKDOWN_HIT:
+		_apply_combo_knockback(state, mob)
+		knocked_back = true
+		_combo_state[state.character_id].index = 0
 	mobs[target_id] = mob
 	_last_combat_tick[state.character_id] = tick
 	_record_event("player_attack", {
 		"character_id": state.character_id,
 		"target_entity_id": target_id,
 		"damage": damage,
+		"combo_index": combo_index,
+		"knocked_back": knocked_back,
 	})
 	# Piedra Metin: al cruzar umbrales de HP invoca oleadas de mobs.
 	if mob.hp > 0 and GameplayCatalog.is_metin_stone(int(mob.vnum)):
@@ -376,8 +396,47 @@ func _attack(state, command: Dictionary) -> Dictionary:
 		"damage": damage,
 		"target_hp": int(mob.hp),
 		"killed": mob.hp == 0,
+		"combo_index": combo_index,
+		"knocked_back": knocked_back,
 		"drop_entity_id": drop_entity_id,
 	}, command.sequence)
+
+
+# Avanza el contador de combo del personaje y devuelve el índice del golpe actual
+# (1 = primer golpe). Encadena si el golpe llega dentro de COMBO_RESET_TICKS del
+# anterior; si no, reinicia a 1. Espeja el ComboIndexVector del cliente original.
+func _advance_combo(character_id: int) -> int:
+	var combo: Dictionary = _combo_state.get(character_id, {"index": 0, "last_tick": -1_000_000})
+	if tick - int(combo.last_tick) <= GameplayCatalog.COMBO_RESET_TICKS:
+		combo.index = int(combo.index) + 1
+	else:
+		combo.index = 1
+	combo.last_tick = tick
+	_combo_state[character_id] = combo
+	return int(combo.index)
+
+
+# Knockback del último golpe del combo: empuja al mob KNOCKBACK_DISTANCE unidades
+# source alejándolo del jugador (parándose ante colisión) y lo deja aturdido
+# KNOCKDOWN_TICKS (no se mueve ni ataca). Mismo efecto que el derribo del combo del
+# guerrero en el original.
+func _apply_combo_knockback(state, mob: Dictionary) -> void:
+	var mob_pos: Vector2i = mob.position
+	var hero_pos: Vector2i = state.position
+	var away := Vector2(float(mob_pos.x - hero_pos.x), float(mob_pos.y - hero_pos.y))
+	if away.length() < 0.001:
+		away = Vector2(1.0, 0.0)
+	away = away.normalized()
+	var destination := mob_pos + Vector2i(
+		int(round(away.x * GameplayCatalog.KNOCKBACK_DISTANCE)),
+		int(round(away.y * GameplayCatalog.KNOCKBACK_DISTANCE))
+	)
+	mob.position = _walkable_step_toward(
+		mob.map_id, mob_pos, destination, GameplayCatalog.KNOCKBACK_DISTANCE
+	)
+	mob.knockdown_until_tick = mini(
+		GameplayCharacterState.MAX_INTEGER, tick + GameplayCatalog.KNOCKDOWN_TICKS
+	)
 
 
 # Habilidad activa de ataque: consume SP, respeta cooldown por personaje/skill y
@@ -1033,7 +1092,14 @@ func _process_mob_tick() -> void:
 				mob.target_character_id = 0
 				mob.next_attack_tick = tick
 				mob.respawn_at_tick = 0
+				mob.knockdown_until_tick = 0
 				_record_event("mob_respawned", {"entity_id": mob.entity_id})
+			mobs[mob_id] = mob
+			continue
+
+		# Derribo por el último golpe del combo: el mob queda en el suelo y no actúa
+		# (ni se mueve ni ataca) hasta que pasa el aturdimiento (KNOCKDOWN_TICKS).
+		if tick < int(mob.get("knockdown_until_tick", 0)):
 			mobs[mob_id] = mob
 			continue
 

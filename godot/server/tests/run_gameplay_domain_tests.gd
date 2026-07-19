@@ -41,6 +41,7 @@ func _run_all() -> void:
 	_test_main_quest_lv2_chain()
 	_test_class_active_skills()
 	_test_attack_speed_cadence()
+	_test_combo_knockback()
 	_test_full_authoritative_traversal()
 
 
@@ -810,6 +811,59 @@ func _test_real_combat_formula() -> void:
 		safety += 1
 	_check(not world.mobs[880_101].alive, "varios ataques reales de espada matan al perro")
 	_check(safety < 40, "el combate real termina en un número acotado de golpes")
+
+
+func _test_combo_knockback() -> void:
+	# El combo de espada encadena 1..4; el ÚLTIMO golpe (4º) derriba y DESPLAZA al mob
+	# (knockback), alejándolo del jugador y dejándolo aturdido. Un hueco largo entre
+	# golpes reinicia el combo.
+	var world := AuthoritativeGameplay.new()
+	var hero = GameplayCharacterState.create_warrior(3001, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world.add_character(hero).ok, "combo-knockback warrior joins")
+	var dog_id := 3_001_101
+	var dog_position: Vector2i = hero.position + Vector2i(120, 0)
+	_check(world.spawn_mob(dog_id, GameplayCatalog.MOB_WILD_DOG, 1, dog_position).ok, "combo-knockback dog spawns")
+	# HP alto para que el perro sobreviva al combo entero (el knockback solo aplica
+	# si el mob sigue vivo tras el golpe).
+	world.mobs[dog_id].max_hp = 100000
+	world.mobs[dog_id].hp = 100000
+	_check(world.process_command(_command(
+		GameplayProtocolV1.SELECT_TARGET, hero.character_id, 1, {"target_entity_id": dog_id}
+	)).ok, "combo-knockback dog is selectable")
+
+	var sequence := 2
+	var pos_before_combo: Vector2i = world.mobs[dog_id].position
+	for hit in range(4):
+		var result := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence))
+		_check(result.ok, "combo hit %d conecta" % (hit + 1))
+		_check_equal(int(result.data.combo_index), hit + 1, "el índice de combo sube a %d" % (hit + 1))
+		if hit < 3:
+			_check(not bool(result.data.knocked_back), "los golpes 1..3 no derriban")
+		else:
+			_check(bool(result.data.knocked_back), "el 4º golpe (último) derriba al mob")
+		sequence += 1
+		# Avanza justo el cooldown (5 ticks), dentro de la ventana de combo (20 ticks),
+		# salvo tras el último golpe.
+		if hit < 3:
+			world.advance_ticks(GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS)
+
+	# El knockback ha alejado al mob del jugador (distancia mayor que antes del combo).
+	var dog_now: Vector2i = world.mobs[dog_id].position
+	var hero_pos: Vector2i = hero.position
+	var dist_before: float = (pos_before_combo - hero_pos).length()
+	var dist_after: float = (dog_now - hero_pos).length()
+	_check(dist_after > dist_before, "el knockback aleja al mob del jugador")
+	_check(int(world.mobs[dog_id].knockdown_until_tick) > world.tick, "el mob queda derribado (aturdido) tras el 4º golpe")
+
+	# Tras el derribo, el combo arranca de nuevo: se deja pasar el aturdimiento y un
+	# hueco largo (> COMBO_RESET_TICKS), se recoloca el perro junto al héroe (aislando
+	# la lógica de combo del reposicionamiento del mob) y el siguiente golpe es el 1º.
+	world.advance_ticks(GameplayCatalog.COMBO_RESET_TICKS + GameplayCatalog.KNOCKDOWN_TICKS + 5)
+	world.mobs[dog_id].position = hero.position + Vector2i(120, 0)
+	world.mobs[dog_id].knockdown_until_tick = 0
+	var reset_hit := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence))
+	_check(reset_hit.ok, "ataque tras el derribo conecta")
+	_check_equal(int(reset_hit.data.combo_index), 1, "el combo arranca de nuevo en 1 tras el derribo")
 
 
 func _test_mob_drops_gold() -> void:

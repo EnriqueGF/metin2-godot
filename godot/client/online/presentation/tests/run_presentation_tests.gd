@@ -149,26 +149,29 @@ func _test_attack_combo_and_pacing() -> void:
 	await process_frame
 	await process_frame
 	_check(bool(actor.status.get("ok", false)), "el actor de combate arranca OK")
-	# Con arma: primer golpe del combo de espada.
+	# Con arma: primer golpe del COMBO de espada (onehand_sword/combo_01), no el puño.
 	_check(actor.play_attack(true), "el primer golpe con arma se lanza")
 	_check(actor.is_attacking(), "el actor queda en estado de ataque")
-	_check_equal(actor.current_motion(), "sword_attack", "el primer golpe es la motion de espada (no el puño)")
+	_check_equal(actor.current_motion(), "sword_combo_1", "el primer golpe es el combo de espada (no el puño)")
 	# Segundo golpe inmediato (posición ~0 de la motion, antes de COMBO_INPUT_RATIO):
 	# se ignora -> esto elimina el spam de sonido/animación al pulsar repetidamente.
 	_check(not actor.play_attack(true), "un segundo golpe inmediato se ignora (anti-spam)")
-	_check_equal(actor.current_motion(), "sword_attack", "la motion no se reinicia por el spam")
+	_check_equal(actor.current_motion(), "sword_combo_1", "la motion no se reinicia por el spam")
 	# Progresión del combo: al avanzar la motion más allá de la ventana de combo
 	# (COMBO_INPUT_RATIO) y volver a atacar, se ENCADENA el siguiente golpe del combo
-	# de espada EN ORDEN (sword_attack -> _1 -> _2) y luego cicla al primero.
+	# de espada EN ORDEN (combo_01 -> combo_02 -> combo_03) y luego cicla al primero.
 	_seek_past_combo_window(actor)
 	_check(actor.play_attack(true), "dentro de la ventana, el segundo golpe encadena")
-	_check_equal(actor.current_motion(), "sword_attack_1", "el segundo golpe del combo es sword_attack_1")
+	_check_equal(actor.current_motion(), "sword_combo_2", "el segundo golpe del combo es sword_combo_2")
 	_seek_past_combo_window(actor)
 	_check(actor.play_attack(true), "el tercer golpe encadena")
-	_check_equal(actor.current_motion(), "sword_attack_2", "el tercer golpe del combo es sword_attack_2")
+	_check_equal(actor.current_motion(), "sword_combo_3", "el tercer golpe del combo es sword_combo_3")
 	_seek_past_combo_window(actor)
 	_check(actor.play_attack(true), "el cuarto golpe encadena")
-	_check_equal(actor.current_motion(), "sword_attack", "el combo cicla de vuelta al primer golpe")
+	_check_equal(actor.current_motion(), "sword_combo_4", "el cuarto golpe del combo es sword_combo_4")
+	_seek_past_combo_window(actor)
+	_check(actor.play_attack(true), "el quinto golpe encadena")
+	_check_equal(actor.current_motion(), "sword_combo_1", "el combo cicla de vuelta al primer golpe")
 	# Sin arma: el puño (general_attack), un solo golpe (no combo de espada).
 	var actor2 := WarriorActor.new()
 	actor2.set("character_id", "warrior")

@@ -33,29 +33,49 @@ const LOOPING_MOTIONS: Array[String] = [
 	"general_wait",
 	"general_walk",
 	"general_run",
+	# Pose de locomoción con espada de una mano (onehand_sword/{wait,walk,run}):
+	# cuando el arma está equipada, el personaje adopta la postura de arma.
+	"sword_wait",
+	"sword_walk",
+	"sword_run",
 ]
 # Golpe desarmado (puñetazo) del set general.
 const GENERAL_ATTACK_MOTION := "general_attack"
-# Cadena de combo de espada de una mano EN ORDEN (onehand_sword/attack{,_1,_2}),
-# encadenada golpe a golpe como el ComboIndexVector del cliente original, NO al
-# azar. Si el GLB aún no incluye estas animaciones, play_attack cae al puñetazo.
+# Cadena de combo de espada de una mano EN ORDEN, como el ComboIndexVector del
+# cliente original (onehand_sword/combo_01,02,03 => NAME_COMBO_ATTACK_1..3). Por
+# defecto son 3 golpes (la habilidad Combo sube el número con libros hasta 7). El
+# último golpe derriba y desplaza al mob (knockback), resuelto en el servidor.
+const SWORD_COMBO_MOTIONS: Array[String] = [
+	"sword_combo_1",
+	"sword_combo_2",
+	"sword_combo_3",
+	"sword_combo_4",
+]
+# Fallback si el GLB aún no trae los combos: los ataques normales de espada
+# (onehand_sword/attack{,_1,_2}). Si tampoco existen, play_attack cae al puñetazo.
 const SWORD_ATTACK_MOTIONS: Array[String] = [
 	"sword_attack",
 	"sword_attack_1",
 	"sword_attack_2",
 ]
+# Remapeo de la locomoción general a la postura de espada cuando hay arma equipada.
+const SWORD_STANCE_MOTIONS := {
+	"general_wait": "sword_wait",
+	"general_walk": "sword_walk",
+	"general_run": "sword_run",
+}
 # Fracción de la motion a partir de la cual se admite encadenar el siguiente golpe
 # de combo (DirectInputTime ≈ 0.53 en onehand_sword/combo_01.msa). Antes de esto,
 # pulsar de nuevo NO relanza la motion (esto elimina el spam de sonido/animación).
 const COMBO_INPUT_RATIO := 0.53
 # Blend (cross-fade) entre golpes de combo (fBlendTime=0.1 del cliente original).
 const ATTACK_COMBO_BLEND := 0.1
-# Velocidad de reproducción de las motions de golpe. Las clips de espada extraídas
-# duran 1.667 s en crudo; el cliente original las reproduce a un fSpeedRatio derivado
-# de la velocidad de ataque (SetAttackSpeed). A velocidad base el golpe es ágil: con
-# 2.5× el swing dura ~0.67 s y la ventana de combo (0.53) abre a ~0.35 s, encadenando
-# más lento que el cooldown del servidor (250 ms) para que ningún golpe se rechace.
-const ATTACK_PLAYBACK_SPEED := 2.5
+# Velocidad de reproducción de las motions de golpe (fSpeedRatio del SetAttackSpeed
+# original, derivado de la velocidad de ataque). Las clips de combo (combo_01..03)
+# duran ~1.0 s en crudo; a 1.6× cada golpe dura ~0.6 s y la ventana de combo (0.53)
+# abre a ~0.33 s, así mantener espacio encadena ágil sin bajar del cooldown del
+# servidor (250 ms) — ningún golpe se rechaza.
+const ATTACK_PLAYBACK_SPEED := 1.6
 # Estela del arma: vida (CWeaponTrace m_fLifeTime=0.18) y largo de hoja aprox.
 const WEAPON_TRACE_LIFETIME := 0.18
 const WEAPON_TRACE_TIP_OFFSET := 0.85
@@ -300,14 +320,19 @@ const MOTION_BLEND_SECONDS := 0.18
 
 
 func play_motion(motion: String) -> bool:
-	if _player == null or not _player.has_animation(motion):
+	if _player == null:
 		return false
-	if _current_motion == motion and _player.is_playing():
+	# Postura de espada: si hay arma equipada, la locomoción general se sirve como
+	# la de espada (sword_wait/walk/run) cuando su clip existe en el GLB.
+	var actual := _stance_motion(motion)
+	if not _player.has_animation(actual):
+		return false
+	if _current_motion == actual and _player.is_playing():
 		return true
-	_current_motion = motion
-	_player.play(motion, MOTION_BLEND_SECONDS)
-	if _hair_player != null and _hair_player.has_animation(motion):
-		_hair_player.play(motion, MOTION_BLEND_SECONDS)
+	_current_motion = actual
+	_player.play(actual, MOTION_BLEND_SECONDS)
+	if _hair_player != null and _hair_player.has_animation(actual):
+		_hair_player.play(actual, MOTION_BLEND_SECONDS)
 	return true
 
 
@@ -341,19 +366,42 @@ func play_attack(has_weapon: bool = false) -> bool:
 	return true
 
 
-# Cadena de motions de golpe según el arma: con arma, el combo de espada EN ORDEN
-# (solo las clips presentes en el GLB); sin arma o sin espada, el puñetazo. La
-# elección por presencia de clip es el equivalente Alpha al motion-mode del
-# original (aún no modelamos two-hand/daga/arco). Vacío si no hay ninguna.
+# Cadena de motions de golpe según el arma: con arma, el COMBO de espada en orden
+# (onehand_sword/combo_01..03); si el GLB aún no los trae, los ataques normales de
+# espada (attack{,_1,_2}); sin arma o sin ninguno, el puñetazo. La elección por
+# presencia de clip es el equivalente Alpha al motion-mode del original (aún no
+# modelamos two-hand/daga/arco). Vacío si no hay ninguna.
 func _attack_combo(has_weapon: bool) -> Array[String]:
-	var out: Array[String] = []
 	if has_weapon:
-		for motion in SWORD_ATTACK_MOTIONS:
-			if _player.has_animation(motion):
-				out.append(motion)
-	if out.is_empty() and _player.has_animation(GENERAL_ATTACK_MOTION):
+		var combo := _present_motions(SWORD_COMBO_MOTIONS)
+		if not combo.is_empty():
+			return combo
+		var attacks := _present_motions(SWORD_ATTACK_MOTIONS)
+		if not attacks.is_empty():
+			return attacks
+	var out: Array[String] = []
+	if _player.has_animation(GENERAL_ATTACK_MOTION):
 		out.append(GENERAL_ATTACK_MOTION)
 	return out
+
+
+# Filtra una lista de nombres de motion a las que existen en el GLB, en orden.
+func _present_motions(motions: Array[String]) -> Array[String]:
+	var out: Array[String] = []
+	for motion in motions:
+		if _player.has_animation(motion):
+			out.append(motion)
+	return out
+
+
+# Postura de locomoción según el arma: con espada equipada y su clip de postura
+# presente, la locomoción general (wait/walk/run) se sirve como la de espada.
+func _stance_motion(motion: String) -> String:
+	if _equipped_weapon_vnum != 0 and SWORD_STANCE_MOTIONS.has(motion):
+		var sworded: String = SWORD_STANCE_MOTIONS[motion]
+		if _player != null and _player.has_animation(sworded):
+			return sworded
+	return motion
 
 
 # ¿La motion de ataque en curso ha alcanzado su ventana de encadenado de combo?
