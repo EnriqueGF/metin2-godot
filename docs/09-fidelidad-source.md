@@ -49,6 +49,12 @@ La UI del cliente original está definida por datos + lógica:
 | Fórmula de combate melee | `battle.cpp` CalcMeleeDamage/CalcAttackRating, `char.cpp` ComputeBattlePoints |
 | Niveles/EXP | `char.cpp` PointChange POINT_EXP; tabla exp |
 | Contenido de ciudad (regen/boss/stone) | `server/gamefiles/data/map/metin2_map_*`, parser `regen.cpp` |
+| Regeneración natural HP/SP fuera de combate | `char.cpp` regen pasivo (POINT_HP/SP), gated por último tick de combate |
+| Penalización de EXP al morir | `char.cpp CHARACTER::Dead` (pérdida de EXP por %, acotada al nivel) |
+| Piedras Metin invocan oleadas por umbral de HP (50/30/10%) | `char.cpp __StateIdle_Stone` / spawn de mobs al recibir daño |
+| Mobs sueltan pila de yang (18-27 perro) | `char_battle.cpp` DropMoney; `mob_proto.txt` gold_min/gold_max (vnum=101) |
+| Clic izquierdo sobre mob = seleccionar + atacar | `root/mousemodule.py`, `PythonPlayerInputMouse` (target + attack) |
+| Sonidos de acción (subir nivel, daño/muerte PC, comer poción, yang) | `root/game.py:1393` money.wav; `playersettingmodule.py:326` eat_potion; `sound/pc/warrior/voice/damage_*.wav`, `dead_1.wav`; `level_up.mss` |
 
 ## Assets extraídos de la source (GR2 → GLB, bajo generated/, gitignored)
 
@@ -68,11 +74,18 @@ inicial (`item/.../weapon/00010.gr2`), 6 cuerpos-armadura, guerrera femenina
 - Guerrero nuevo empieza con la espada inicial (vnum 10).
 - Bugs de cámara (RMB), movimiento (velocidad `run.msa` 4.4 m/s + giro 1200°/s sin
   strafe) y sonido de ataque (puño vs espada, 1×/golpe) corregidos desde la source.
+- Regeneración natural HP/SP fuera de combate y penalización de EXP al morir.
+- Piedras Metin invocan oleadas de mobs al bajar de 50/30/10% de HP.
+- Mobs sueltan pila de yang recogible (además del ítem), rango del `mob_proto`.
+- Clic izquierdo sobre un mob lo selecciona y ataca (NPCs solo se seleccionan).
+- Diez sonidos de acción canónicos cableados a eventos (nivel, daño/muerte,
+  comer poción, ganar yang) además de la música y el sonido de ataque.
 
 ## Pendiente (recreación fiel)
 
-- Reemplazar TODAS las ventanas inventadas por la recreación de `uiscript`+`root`.
-- Movimiento/animación por root motion `.msa` (velocidad real, sin foot-sliding).
-- Sonido de ataque por arma (puño vs espada) una vez por golpe.
-- Loop inicial: equipo/ítems de inicio, misiones iniciales, matar mobs — desde
-  la source (input_login/quest cuando estén disponibles).
+- Ventanas restantes (skill/quest/belt/exchange/safebox/party/guild/messenger)
+  desde `uiscript`+`root`; las 4 base (inventario/personaje/tienda/sistema) ya están.
+- SP como recurso + framework de affects/buffs (habilita habilidades).
+- Variedad de mobs de campo y jefes desde `mob_proto`/`group.txt` (en curso).
+- Creación de personaje al 100% (4 clases + género/aspecto) y selección fiel.
+- Loop inicial ampliado: más misiones desde los ficheros de quest del source.
