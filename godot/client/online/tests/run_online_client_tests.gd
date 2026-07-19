@@ -54,6 +54,7 @@ func _run_tests() -> void:
 	_test_gameplay_entity_reconciliation_and_selection_metadata()
 	await _test_combined_city_loader_all_six()
 	_test_root_mock_flow_and_hud_commands()
+	_test_mock_creates_and_selects_all_classes()
 	_test_cross_channel_map_order_and_guidance()
 	_test_sandbox_scene_instantiates()
 	_test_cursor_manager_orbit_selection()
@@ -790,6 +791,52 @@ func _test_root_mock_flow_and_hud_commands() -> void:
 	_assert_equal(client.avatar_registry.active_map_id, 3, "travel snapshot changes presentation map")
 	_assert_equal(client.avatar_registry.remote_avatars.size(), 0, "old-map player disappears after travel")
 	client.free()
+
+
+func _test_mock_creates_and_selects_all_classes() -> void:
+	# El doble de transporte debe seguir siendo coherente con el contrato de las 4
+	# clases: crear y seleccionar cualquiera de ellas produce un estado local válido
+	# con sus stats. El guerrero (flujo por defecto) queda idéntico.
+	var expected := {
+		GameplayCatalog.CLASS_WARRIOR: {"st": 6, "vit": 4, "dx": 3, "iq": 3, "max_hp": 760, "max_sp": 260},
+		GameplayCatalog.CLASS_ASSASSIN: {"st": 4, "vit": 3, "dx": 6, "iq": 3, "max_hp": 770, "max_sp": 260},
+		GameplayCatalog.CLASS_SURA: {"st": 5, "vit": 3, "dx": 3, "iq": 5, "max_hp": 770, "max_sp": 300},
+		GameplayCatalog.CLASS_SHAMAN: {"st": 3, "vit": 4, "dx": 3, "iq": 6, "max_hp": 860, "max_sp": 320},
+	}
+	for class_id: String in GameplayCatalog.SUPPORTED_CLASSES:
+		var expect: Dictionary = expected[class_id]
+		var mock := MockOnlineClientTransport.new()
+		var responses: Array[Dictionary] = []
+		mock.response_received.connect(
+			func(request_id: int, command: String, response: Dictionary) -> void:
+				responses.append(
+					{"request_id": request_id, "command": command, "response": response}
+				)
+		)
+		mock.submit_request(
+			OnlineCommands.LOGIN, {"username": "alpha_test", "password": "alpha-pass-01"}
+		)
+		mock.submit_request(OnlineCommands.CREATE_CHARACTER, {
+			"display_name": "Hero_%s" % class_id, "class_id": class_id, "kingdom": 1,
+		})
+		var created: Dictionary = responses[-1].response
+		_assert_true(bool(created.get("ok", false)), "el mock crea un %s" % class_id)
+		_assert_equal(
+			str(created.character.class_id), class_id, "el mock conserva la clase creada (%s)" % class_id
+		)
+		mock.submit_request(
+			OnlineCommands.SELECT_CHARACTER, {"character_id": int(created.character.character_id)}
+		)
+		var selected: Dictionary = responses[-1].response
+		_assert_true(bool(selected.get("ok", false)), "el mock selecciona un %s" % class_id)
+		var local: Dictionary = selected.gameplay_state
+		_assert_equal(str(local.class_id), class_id, "el estado local del mock lleva la clase %s" % class_id)
+		_assert_equal(int(local.strength), int(expect.st), "%s ST en estado local del mock" % class_id)
+		_assert_equal(int(local.vitality), int(expect.vit), "%s VIT en estado local del mock" % class_id)
+		_assert_equal(int(local.dexterity), int(expect.dx), "%s DX en estado local del mock" % class_id)
+		_assert_equal(int(local.intelligence), int(expect.iq), "%s IQ en estado local del mock" % class_id)
+		_assert_equal(int(local.max_hp), int(expect.max_hp), "%s MaxHP en estado local del mock" % class_id)
+		_assert_equal(int(local.max_sp), int(expect.max_sp), "%s MaxSP en estado local del mock" % class_id)
 
 
 func _test_cross_channel_map_order_and_guidance() -> void:

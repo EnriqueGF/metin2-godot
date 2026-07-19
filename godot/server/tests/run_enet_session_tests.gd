@@ -57,8 +57,10 @@ func _test_protocol_contract() -> void:
 		SessionProtocolV1.CODE_INVALID_FIELDS,
 		"unknown login field is rejected"
 	)
+	# "ninja" no es ninguna de las 4 clases canónicas: sigue validando que el borde
+	# del protocolo rechaza clases desconocidas (sura/asesino/chamán ya son válidas).
 	var invalid_class := SessionProtocolV1.make_character_create_request(
-		2, "s-valid", "HeroOne", "sura", 1
+		2, "s-valid", "HeroOne", "ninja", 1
 	)
 	_check_equal(
 		SessionProtocolV1.validate_client_packet(invalid_class).code,

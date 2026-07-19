@@ -61,7 +61,9 @@ var vitality: int = GameplayCatalog.WARRIOR_VITALITY
 var dexterity: int = GameplayCatalog.WARRIOR_DEXTERITY
 var intelligence: int = GameplayCatalog.WARRIOR_INTELLIGENCE
 var stat_points: int = 0
-var max_hp: int = GameplayCatalog.max_hp_for(1, GameplayCatalog.WARRIOR_VITALITY)
+var max_hp: int = GameplayCatalog.max_hp_for(
+	GameplayCatalog.CLASS_WARRIOR, 1, GameplayCatalog.WARRIOR_VITALITY
+)
 var hp: int = max_hp
 var max_sp: int = GameplayCatalog.max_sp_for(1, GameplayCatalog.WARRIOR_INTELLIGENCE)
 var sp: int = max_sp
@@ -83,18 +85,41 @@ var quest_flags: Dictionary = {
 }
 
 
-static func create_warrior(character_id_value: int, empire_id_value: int):
+# Fábrica genérica para las 4 clases canónicas. Los puntos base salen de
+# constants.cpp JobInitialPoints (GameplayCatalog.CLASS_BASE_STATS). El guerrero
+# se construye con valores idénticos a la implementación previa (regresión
+# byte-idéntica: mismos stats, HP/SP y secuencia de instance_id del inventario).
+static func create_character(
+	character_id_value: int,
+	empire_id_value: int,
+	class_id_value: String
+):
 	if character_id_value < 1 or empire_id_value not in GameplayCatalog.MAP_PAIR_BY_EMPIRE:
+		return null
+	if class_id_value not in GameplayCatalog.SUPPORTED_CLASSES:
+		return null
+	var base := GameplayCatalog.class_base_stats(class_id_value)
+	if base.is_empty():
 		return null
 	var state = new()
 	state.character_id = character_id_value
+	state.class_id = class_id_value
 	state.empire_id = empire_id_value
 	state.map_id = GameplayCatalog.city1_for_empire(empire_id_value)
 	state.position = CityMapRules.default_spawn(state.map_id)
+	state.strength = int(base.strength)
+	state.vitality = int(base.vitality)
+	state.dexterity = int(base.dexterity)
+	state.intelligence = int(base.intelligence)
+	state.max_hp = GameplayCatalog.max_hp_for(class_id_value, 1, state.vitality)
+	state.hp = state.max_hp
+	state.max_sp = GameplayCatalog.max_sp_for(1, state.intelligence)
+	state.sp = state.max_sp
 	state.inventory.resize(INVENTORY_CAPACITY)
 	state.inventory.fill(null)
-	# El guerrero nuevo empieza con la espada de grado inicial (vnum 10,
+	# El personaje nuevo empieza con la espada de grado inicial (vnum 10,
 	# "chogeup"/초급), como el arranque del cliente original: "una pequeña espada".
+	# En Alpha es el único arma inicial del catálogo; se concede a las 4 clases.
 	state.inventory[0] = {
 		"instance_id": state.next_item_instance_id,
 		"vnum": GameplayCatalog.ITEM_SWORD_PLUS_0,
@@ -102,6 +127,12 @@ static func create_warrior(character_id_value: int, empire_id_value: int):
 	}
 	state.next_item_instance_id += 1
 	return state
+
+
+# Compatibilidad: crea un guerrero. Delegado en create_character para no duplicar
+# la lógica; el resultado es idéntico al de la implementación previa.
+static func create_warrior(character_id_value: int, empire_id_value: int):
+	return create_character(character_id_value, empire_id_value, GameplayCatalog.CLASS_WARRIOR)
 
 
 # Migra registros persistidos de esquemas antiguos al esquema actual.
@@ -141,7 +172,7 @@ static func from_persisted_dict(data: Variant) -> Dictionary:
 		return _failure("UNSUPPORTED_GAMEPLAY_SCHEMA")
 	if not _integer_in_range(data.character_id, 1, MAX_INTEGER):
 		return _failure("INVALID_CHARACTER_ID")
-	if typeof(data.class_id) != TYPE_STRING or data.class_id != GameplayCatalog.CLASS_WARRIOR:
+	if typeof(data.class_id) != TYPE_STRING or data.class_id not in GameplayCatalog.SUPPORTED_CLASSES:
 		return _failure("UNSUPPORTED_CLASS")
 	if not _integer_in_range(data.empire_id, 1, 3):
 		return _failure("INVALID_EMPIRE")
@@ -425,7 +456,7 @@ func distribute_stat(stat_name: String) -> Dictionary:
 func _recompute_derived_max() -> void:
 	# Recalcula HP/SP máximos desde vitalidad/inteligencia y nivel, conservando
 	# la fracción de HP/SP actual bajo el nuevo máximo.
-	var new_max_hp := GameplayCatalog.max_hp_for(level, vitality)
+	var new_max_hp := GameplayCatalog.max_hp_for(class_id, level, vitality)
 	var new_max_sp := GameplayCatalog.max_sp_for(level, intelligence)
 	max_hp = new_max_hp
 	max_sp = new_max_sp

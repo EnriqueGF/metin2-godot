@@ -372,7 +372,7 @@ static func validate_local_state(value: Variant) -> Dictionary:
 		return _failure(CODE_INVALID_FIELDS)
 	if value.is_dead != (normalized.respawn_at_tick > 0):
 		return _failure(CODE_INVALID_FIELDS)
-	if typeof(value.class_id) != TYPE_STRING or value.class_id != "warrior":
+	if typeof(value.class_id) != TYPE_STRING or value.class_id not in GameplayCatalog.SUPPORTED_CLASSES:
 		return _failure(CODE_INVALID_FIELDS)
 	var inventory_result := _validate_inventory(value.inventory)
 	var equipment_result := _validate_equipment(value.equipment)

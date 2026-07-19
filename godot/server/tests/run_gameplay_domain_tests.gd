@@ -29,6 +29,7 @@ func _run_all() -> void:
 	_test_metin_stone_is_destructible()
 	_test_experience_and_level_progression()
 	_test_v1_schema_migration()
+	_test_all_classes_creation_and_att_grade()
 	_test_real_combat_formula()
 	_test_natural_regen()
 	_test_death_exp_penalty()
@@ -603,6 +604,77 @@ func _test_attack_range_and_all_kingdom_travel() -> void:
 		))
 		_check(result.ok, "empire %d travels City2 to City1" % empire_id)
 		_check_equal(traveler.position, CityMapRules.default_spawn(pair[0]), "empire %d returns to City1 Town" % empire_id)
+
+
+func _test_all_classes_creation_and_att_grade() -> void:
+	# Las 4 clases canónicas se crean con sus puntos iniciales (constants.cpp
+	# JobInitialPoints) y su att grade por clase (char.cpp iStatAtk). El guerrero
+	# queda idéntico a hoy: es la regresión byte-idéntica que exige el port.
+	var expected := {
+		GameplayCatalog.CLASS_WARRIOR: {
+			"st": 6, "vit": 4, "dx": 3, "iq": 3, "max_hp": 760, "max_sp": 260, "att": 14,
+		},
+		GameplayCatalog.CLASS_ASSASSIN: {
+			"st": 4, "vit": 3, "dx": 6, "iq": 3, "max_hp": 770, "max_sp": 260, "att": 11,
+		},
+		GameplayCatalog.CLASS_SURA: {
+			"st": 5, "vit": 3, "dx": 3, "iq": 5, "max_hp": 770, "max_sp": 300, "att": 12,
+		},
+		GameplayCatalog.CLASS_SHAMAN: {
+			"st": 3, "vit": 4, "dx": 3, "iq": 6, "max_hp": 860, "max_sp": 320, "att": 10,
+		},
+	}
+	_check_equal(
+		GameplayCatalog.SUPPORTED_CLASSES.size(), 4, "hay 4 clases canónicas soportadas"
+	)
+	var character_id := 1200
+	for class_id: String in GameplayCatalog.SUPPORTED_CLASSES:
+		var expect: Dictionary = expected[class_id]
+		var state = GameplayCharacterState.create_character(
+			character_id, GameplayCatalog.EMPIRE_SHINSOO, class_id
+		)
+		character_id += 1
+		_check(state != null, "la clase %s se puede crear" % class_id)
+		if state == null:
+			continue
+		_check_equal(state.class_id, class_id, "%s conserva su class_id" % class_id)
+		_check_equal(state.strength, int(expect.st), "%s ST de JobInitialPoints" % class_id)
+		_check_equal(state.vitality, int(expect.vit), "%s VIT de JobInitialPoints" % class_id)
+		_check_equal(state.dexterity, int(expect.dx), "%s DX de JobInitialPoints" % class_id)
+		_check_equal(state.intelligence, int(expect.iq), "%s IQ de JobInitialPoints" % class_id)
+		_check_equal(state.max_hp, int(expect.max_hp), "%s MaxHP = base de clase + VIT*40" % class_id)
+		_check_equal(state.hp, state.max_hp, "%s arranca con HP al máximo" % class_id)
+		_check_equal(state.max_sp, int(expect.max_sp), "%s MaxSP = 200 + IQ*20" % class_id)
+		_check_equal(state.sp, state.max_sp, "%s arranca con SP al máximo" % class_id)
+		_check_equal(
+			int(state.inventory[0].vnum),
+			GameplayCatalog.ITEM_SWORD_PLUS_0,
+			"%s arranca con la espada inicial" % class_id
+		)
+		# att grade de nivel 1 por clase (iStatAtk + 2*nivel, divisiones enteras).
+		_check_equal(
+			GameplayCatalog.att_grade(class_id, 1, int(expect.st), int(expect.dx), int(expect.iq)),
+			int(expect.att),
+			"%s tiene el att grade de nivel 1 de su rama iStatAtk" % class_id
+		)
+		# El estado persistido de cada clase vuelve a cargar: el contrato de
+		# persistencia acepta las 4 clases, no solo el guerrero.
+		var round_trip := GameplayCharacterState.from_persisted_dict(state.to_persisted_dict())
+		_check(round_trip.ok, "%s persiste y recarga bajo el esquema actual" % class_id)
+	# Regresión: el att grade generalizado del guerrero coincide EXACTAMENTE con la
+	# fórmula histórica (nivel*2 + 2*ST) que usaban UI y tests previos.
+	_check_equal(
+		GameplayCatalog.att_grade(GameplayCatalog.CLASS_WARRIOR, 1, 6, 3, 3),
+		GameplayCatalog.warrior_att_grade(1, 6),
+		"el att grade generalizado del guerrero es idéntico a warrior_att_grade"
+	)
+	# create_character rechaza clases fuera del conjunto canónico (fail-closed).
+	_check(
+		GameplayCharacterState.create_character(
+			1300, GameplayCatalog.EMPIRE_SHINSOO, "wizard"
+		) == null,
+		"create_character rechaza una clase no soportada"
+	)
 
 
 func _test_real_combat_formula() -> void:

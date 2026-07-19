@@ -581,7 +581,8 @@ func player_for_session(session_id: String):
 
 
 func _states_from_summary(summary: Dictionary) -> Dictionary:
-	if str(summary.archetype) != GameplayCatalog.CLASS_WARRIOR:
+	var archetype := str(summary.archetype)
+	if archetype not in GameplayCatalog.SUPPORTED_CLASSES:
 		return _failure("UNSUPPORTED_ARCHETYPE")
 	var map_id := GameplayCatalog.city1_for_empire(int(summary.kingdom))
 	if map_id == 0:
@@ -593,9 +594,11 @@ func _states_from_summary(summary: Dictionary) -> Dictionary:
 	movement.display_name = str(summary.display_name)
 	movement.map_id = map_id
 	movement.position = spawn
-	var gameplay = GameplayCharacterState.create_warrior(
+	# El archetype del summary ES el class_id: fluye validado hasta el estado.
+	var gameplay = GameplayCharacterState.create_character(
 		int(summary.character_id),
-		int(summary.kingdom)
+		int(summary.kingdom),
+		archetype
 	)
 	if gameplay == null:
 		return _failure("INVALID_GAMEPLAY_CHARACTER")

@@ -366,7 +366,7 @@ func _commit_local_gameplay_state(local_state: Dictionary) -> void:
 func _valid_normalized_local_state(value: Dictionary) -> bool:
 	if (
 		int(value.get("character_id", 0)) <= 0
-		or str(value.get("class_id", "")) != GameplayCatalog.CLASS_WARRIOR
+		or str(value.get("class_id", "")) not in GameplayCatalog.SUPPORTED_CLASSES
 		or int(value.get("empire_id", 0)) not in [1, 2, 3]
 		or not CityMapRules.is_supported(int(value.get("map_id", 0)))
 		or typeof(value.get("inventory", null)) != TYPE_ARRAY
@@ -436,7 +436,7 @@ func _normalized_character(value: Variant) -> Dictionary:
 		character_id <= 0
 		or display_name.is_empty()
 		or display_name.to_utf8_buffer().size() > 24
-		or class_id != GameplayCatalog.CLASS_WARRIOR
+		or class_id not in GameplayCatalog.SUPPORTED_CLASSES
 		or kingdom not in [1, 2, 3]
 	):
 		return {"ok": false, "code": "INVALID_CHARACTER", "value": {}}

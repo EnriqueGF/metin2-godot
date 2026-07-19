@@ -979,9 +979,16 @@ func _nearest_aggro_target(mob: Dictionary):
 
 
 func _roll_player_melee_damage(state, mob: Dictionary) -> int:
-	# Golpe normal jugador (guerrero) -> mob con la fórmula canónica. El arma
-	# equipada aporta rango de daño y refino; sin arma, golpe a puño débil.
-	var att_grade := GameplayCatalog.warrior_att_grade(int(state.level), int(state.strength))
+	# Golpe normal jugador -> mob con la fórmula canónica. El arma equipada aporta
+	# rango de daño y refino; sin arma, golpe a puño débil. El att grade se calcula
+	# por clase (guerrero/sura=2*ST; asesino/chamán con su rama de iStatAtk).
+	var att_grade := GameplayCatalog.att_grade(
+		str(state.class_id),
+		int(state.level),
+		int(state.strength),
+		int(state.dexterity),
+		int(state.intelligence)
+	)
 	var definition := GameplayCatalog.mob(int(mob.vnum))
 	var rating := GameplayCatalog.attack_rating(
 		int(state.dexterity),

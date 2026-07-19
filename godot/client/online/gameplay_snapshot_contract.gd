@@ -113,7 +113,7 @@ static func normalize_local_state(value: Variant, expected_map_id: int = 0) -> D
 	for position_field: String in ["position_x", "position_y"]:
 		if not _integer_in_range(value[position_field], -MAX_INTEGER, MAX_INTEGER):
 			return _failure("INVALID_LOCAL_GAMEPLAY_POSITION")
-	if typeof(value.class_id) != TYPE_STRING or value.class_id != GameplayCatalog.CLASS_WARRIOR:
+	if typeof(value.class_id) != TYPE_STRING or value.class_id not in GameplayCatalog.SUPPORTED_CLASSES:
 		return _failure("UNSUPPORTED_LOCAL_GAMEPLAY_CLASS")
 	if not _integer_in_range(value.empire_id, 1, 3):
 		return _failure("INVALID_LOCAL_GAMEPLAY_EMPIRE")

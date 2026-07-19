@@ -10,7 +10,17 @@ extends RefCounted
 const CATALOG_VERSION := 1
 
 const CLASS_WARRIOR := "warrior"
+const CLASS_ASSASSIN := "assassin"
+const CLASS_SURA := "sura"
+const CLASS_SHAMAN := "shaman"
+# constants.cpp job order (JOB_WARRIOR=0, JOB_ASSASSIN=1, JOB_SURA=2, JOB_SHAMAN=3).
 const JOB_WARRIOR := 0
+const JOB_ASSASSIN := 1
+const JOB_SURA := 2
+const JOB_SHAMAN := 3
+# Las 4 clases canónicas jugables. El guerrero permanece en la posición 0 para no
+# alterar ningún orden dependiente del índice.
+const SUPPORTED_CLASSES := [CLASS_WARRIOR, CLASS_ASSASSIN, CLASS_SURA, CLASS_SHAMAN]
 
 const EMPIRE_SHINSOO := 1
 const EMPIRE_CHUNJO := 2
@@ -217,6 +227,68 @@ const ALPHA_PLACEHOLDER_SP_PER_LEVEL := 20
 const WARRIOR_DEXTERITY := 3
 const WARRIOR_INTELLIGENCE := 3
 const WARRIOR_BASE_MAX_SP := 200
+
+# constants.cpp JobInitialPoints[JOB_ASSASSIN/SURA/SHAMAN]. Verbatim de la source:
+# {st, ht(=vitalidad/CON), dx, iq, max_hp_base, max_sp_base}. st=fuerza, ht=vitalidad,
+# dx=destreza, iq=inteligencia. El sp_base es 200 para las cuatro clases.
+const ASSASSIN_STRENGTH := 4
+const ASSASSIN_VITALITY := 3
+const ASSASSIN_DEXTERITY := 6
+const ASSASSIN_INTELLIGENCE := 3
+const ASSASSIN_BASE_MAX_HP := 650
+const ASSASSIN_BASE_MAX_SP := 200
+
+const SURA_STRENGTH := 5
+const SURA_VITALITY := 3
+const SURA_DEXTERITY := 3
+const SURA_INTELLIGENCE := 5
+const SURA_BASE_MAX_HP := 650
+const SURA_BASE_MAX_SP := 200
+
+const SHAMAN_STRENGTH := 3
+const SHAMAN_VITALITY := 4
+const SHAMAN_DEXTERITY := 3
+const SHAMAN_INTELLIGENCE := 6
+const SHAMAN_BASE_MAX_HP := 700
+const SHAMAN_BASE_MAX_SP := 200
+
+# Puntos iniciales por clase (constants.cpp JobInitialPoints). Los valores del
+# guerrero se referencian desde sus consts históricas para garantizar que su
+# creación queda byte-idéntica. hp_per_ht=40 y sp_per_iq=20 son comunes.
+const CLASS_BASE_STATS := {
+	CLASS_WARRIOR: {
+		"strength": WARRIOR_STRENGTH,
+		"vitality": WARRIOR_VITALITY,
+		"dexterity": WARRIOR_DEXTERITY,
+		"intelligence": WARRIOR_INTELLIGENCE,
+		"base_max_hp": WARRIOR_BASE_MAX_HP,
+		"base_max_sp": WARRIOR_BASE_MAX_SP,
+	},
+	CLASS_ASSASSIN: {
+		"strength": ASSASSIN_STRENGTH,
+		"vitality": ASSASSIN_VITALITY,
+		"dexterity": ASSASSIN_DEXTERITY,
+		"intelligence": ASSASSIN_INTELLIGENCE,
+		"base_max_hp": ASSASSIN_BASE_MAX_HP,
+		"base_max_sp": ASSASSIN_BASE_MAX_SP,
+	},
+	CLASS_SURA: {
+		"strength": SURA_STRENGTH,
+		"vitality": SURA_VITALITY,
+		"dexterity": SURA_DEXTERITY,
+		"intelligence": SURA_INTELLIGENCE,
+		"base_max_hp": SURA_BASE_MAX_HP,
+		"base_max_sp": SURA_BASE_MAX_SP,
+	},
+	CLASS_SHAMAN: {
+		"strength": SHAMAN_STRENGTH,
+		"vitality": SHAMAN_VITALITY,
+		"dexterity": SHAMAN_DEXTERITY,
+		"intelligence": SHAMAN_INTELLIGENCE,
+		"base_max_hp": SHAMAN_BASE_MAX_HP,
+		"base_max_sp": SHAMAN_BASE_MAX_SP,
+	},
+}
 # EXP otorgada por entidad. Perro salvaje (vnum 101): valor canónico de
 # server/gamefiles/conf/mob_proto.txt columna EXP = 15.
 const ALPHA_PLACEHOLDER_WILD_DOG_EXP := 15
@@ -266,10 +338,25 @@ static func exp_loss_percent(character_level: int) -> int:
 	return int(EXP_LOSS_PERCENTS[character_level])
 
 
-static func max_hp_for(character_level: int, vit: int) -> int:
-	# base 600 + vitalidad*40 + HP acumulada por nivel (determinista Alpha).
+# Puntos base de una clase soportada (constants.cpp JobInitialPoints). Devuelve un
+# diccionario vacío para clases no soportadas: los llamadores validan antes.
+static func class_base_stats(class_id: String) -> Dictionary:
+	return CLASS_BASE_STATS.get(class_id, {}).duplicate(true)
+
+
+# MaxHp inicial por clase (600/650/650/700 para guerrero/asesino/sura/chamán).
+# Fail-closed: 0 si la clase no existe (los llamadores validan la clase antes).
+static func class_base_max_hp(class_id: String) -> int:
+	if not CLASS_BASE_STATS.has(class_id):
+		return 0
+	return int(CLASS_BASE_STATS[class_id]["base_max_hp"])
+
+
+static func max_hp_for(class_id: String, character_level: int, vit: int) -> int:
+	# base por clase + vitalidad*40 + HP acumulada por nivel (determinista Alpha).
+	# El guerrero (base 600) queda idéntico a la fórmula previa.
 	return (
-		WARRIOR_BASE_MAX_HP
+		class_base_max_hp(class_id)
 		+ vit * HP_PER_HT
 		+ maxi(0, character_level - 1) * ALPHA_PLACEHOLDER_HP_PER_LEVEL
 	)
@@ -826,9 +913,31 @@ static func warrior_max_hp(vitality: int = WARRIOR_VITALITY) -> int:
 # de dado (weapon_roll, low_roll) las hace el llamador con su propio RNG sembrado.
 
 
-# ATT_GRADE del guerrero/sura: iStatAtk = 2*ST, más 2*nivel (char.cpp).
+# ATT_GRADE por clase (char.cpp:2012-2029, iStatAtk) más 2*nivel. El término
+# iStatAtk depende de la clase; el resto de la fórmula de combate no cambia:
+#   guerrero y sura: 2*ST
+#   asesino:         (4*ST + 2*DX) / 3   (división ENTERA)
+#   chamán:          (4*ST + 2*IQ) / 3   (división ENTERA)
+static func att_grade(class_id: String, level: int, st: int, dx: int, iq: int) -> int:
+	return level * 2 + class_stat_atk(class_id, st, dx, iq)
+
+
+# iStatAtk (char.cpp). El guerrero/sura y cualquier melee por defecto usan 2*ST;
+# el asesino y el chamán tienen su propia rama. Divisiones enteras verbatim.
+static func class_stat_atk(class_id: String, st: int, dx: int, iq: int) -> int:
+	match class_id:
+		CLASS_ASSASSIN:
+			return (st * 4 + dx * 2) / 3
+		CLASS_SHAMAN:
+			return (st * 4 + iq * 2) / 3
+		_:
+			return st * 2
+
+
+# Compatibilidad: ATT_GRADE del guerrero. Reimplementado sobre att_grade para que
+# devuelva exactamente lo mismo (nivel*2 + 2*ST) y no romper UI/tests existentes.
 static func warrior_att_grade(level: int, strength: int) -> int:
-	return level * 2 + strength * 2
+	return att_grade(CLASS_WARRIOR, level, strength, 0, 0)
 
 
 # ATT_GRADE de un mob melee: nivel*2 + ST*2 (misma rama que el guerrero).

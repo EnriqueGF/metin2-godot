@@ -47,7 +47,14 @@ const MAX_CHAT_CHARACTERS := 240
 const MAX_CHAT_MESSAGE_BYTES := 960
 
 const ARCHETYPE_WARRIOR := "warrior"
-const SUPPORTED_ARCHETYPES := [ARCHETYPE_WARRIOR]
+const ARCHETYPE_ASSASSIN := "assassin"
+const ARCHETYPE_SURA := "sura"
+const ARCHETYPE_SHAMAN := "shaman"
+# El "archetype" del wire de creación es el class_id de las 4 clases canónicas. El
+# guerrero permanece primero para no alterar defaults ni orden dependiente.
+const SUPPORTED_ARCHETYPES := [
+	ARCHETYPE_WARRIOR, ARCHETYPE_ASSASSIN, ARCHETYPE_SURA, ARCHETYPE_SHAMAN,
+]
 const SUPPORTED_KINGDOMS := [1, 2, 3]
 
 const CODE_OK := "OK"

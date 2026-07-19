@@ -353,7 +353,10 @@ func _create_legacy_character(character: Dictionary) -> Dictionary:
 
 func _legacy_selection(join_value: Dictionary, summary: Dictionary) -> Dictionary:
 	var player = world.player_for_character(summary.character_id)
-	var gameplay = GameplayCharacterState.create_warrior(summary.character_id, summary.kingdom)
+	# El archetype del roster ES el class_id: la clase creada se conserva al entrar.
+	var gameplay = GameplayCharacterState.create_character(
+		int(summary.character_id), int(summary.kingdom), str(summary.archetype)
+	)
 	gameplay.map_id = player.map_id
 	gameplay.position = player.position
 	return {

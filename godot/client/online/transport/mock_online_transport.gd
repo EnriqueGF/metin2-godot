@@ -22,6 +22,9 @@ var _session_id := "mock-session-alpha01"
 var _characters: Array[Dictionary] = []
 var _selected_character_id := 0
 var _selected_kingdom := 1
+# Clase del personaje seleccionado. Por defecto guerrero (flujo por defecto del
+# doble); al seleccionar otra clase, el estado local deriva sus stats de la clase.
+var _selected_class := GameplayCatalog.CLASS_WARRIOR
 var _active_map_id := 1
 var _position := CityMapRules.default_spawn(1)
 var _gold := GameplayCatalog.ALPHA_PLACEHOLDER_STARTING_GOLD
@@ -113,7 +116,8 @@ func _login(request_id: int, command: String, payload: Dictionary) -> void:
 func _create_character(request_id: int, command: String, payload: Dictionary) -> void:
 	var display_name := str(payload.get("display_name", "")).strip_edges()
 	var kingdom := int(payload.get("kingdom", 0))
-	if str(payload.get("class_id", "")) != "warrior":
+	var class_id := str(payload.get("class_id", ""))
+	if class_id not in GameplayCatalog.SUPPORTED_CLASSES:
 		_respond(request_id, command, _failure("UNSUPPORTED_CHARACTER_CLASS"))
 		return
 	if kingdom not in [1, 2, 3]:
@@ -129,7 +133,7 @@ func _create_character(request_id: int, command: String, payload: Dictionary) ->
 	var character := {
 		"character_id": _next_character_id,
 		"display_name": display_name,
-		"class_id": "warrior",
+		"class_id": class_id,
 		"kingdom": kingdom,
 	}
 	_next_character_id += 1
@@ -145,6 +149,12 @@ func _select_character(request_id: int, command: String, payload: Dictionary) ->
 		return
 	_selected_character_id = character_id
 	_selected_kingdom = int(character.kingdom)
+	# La clase seleccionada fija los stats base y el MaxHP del estado local. El
+	# guerrero conserva 760 HP (idéntico al valor por defecto del doble).
+	_selected_class = str(character.class_id)
+	var base := GameplayCatalog.class_base_stats(_selected_class)
+	_max_hp = GameplayCatalog.max_hp_for(_selected_class, 1, int(base.vitality))
+	_hp = _max_hp
 	_active_map_id = GameplayCatalog.city1_for_empire(_selected_kingdom)
 	_position = CityMapRules.default_spawn(_active_map_id)
 	var state_result := SnapshotContract.normalize_local_state(
@@ -336,9 +346,13 @@ func _emit_gameplay_snapshot() -> void:
 
 
 func _local_state() -> Dictionary:
+	# Stats base derivados de la clase seleccionada. El guerrero produce exactamente
+	# los mismos valores que antes (6/4/3/3, SP=260), preservando el flujo por defecto.
+	var base := GameplayCatalog.class_base_stats(_selected_class)
+	var base_intelligence := int(base.intelligence)
 	return {
 		"character_id": _selected_character_id,
-		"class_id": "warrior",
+		"class_id": _selected_class,
 		"empire_id": _selected_kingdom,
 		"map_id": _active_map_id,
 		"position_x": _position.x,
@@ -346,15 +360,15 @@ func _local_state() -> Dictionary:
 		"level": 1,
 		"experience": 0,
 		"experience_for_next_level": GameplayCatalog.exp_for_level(1),
-		"strength": GameplayCatalog.WARRIOR_STRENGTH,
-		"vitality": GameplayCatalog.WARRIOR_VITALITY,
-		"dexterity": GameplayCatalog.WARRIOR_DEXTERITY,
-		"intelligence": GameplayCatalog.WARRIOR_INTELLIGENCE,
+		"strength": int(base.strength),
+		"vitality": int(base.vitality),
+		"dexterity": int(base.dexterity),
+		"intelligence": base_intelligence,
 		"stat_points": 0,
 		"max_hp": _max_hp,
 		"hp": _hp,
-		"max_sp": GameplayCatalog.max_sp_for(1, GameplayCatalog.WARRIOR_INTELLIGENCE),
-		"sp": GameplayCatalog.max_sp_for(1, GameplayCatalog.WARRIOR_INTELLIGENCE),
+		"max_sp": GameplayCatalog.max_sp_for(1, base_intelligence),
+		"sp": GameplayCatalog.max_sp_for(1, base_intelligence),
 		"gold": _gold,
 		"is_dead": _hp == 0,
 		"respawn_at_tick": 0 if _hp > 0 else _server_tick + 30,

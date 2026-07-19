@@ -82,6 +82,7 @@ func _run_all() -> void:
 	_test_rebind_without_clone()
 	_test_failed_disconnect_has_no_ghost_and_retries()
 	_test_restart_restores_private_state()
+	_test_all_classes_create_join_and_persist()
 	_test_integer_guards_and_collision_segments()
 
 
@@ -406,6 +407,47 @@ func _test_restart_restores_private_state() -> void:
 		)
 
 
+func _test_all_classes_create_join_and_persist() -> void:
+	# La fundación de servidor debe crear, persistir y admitir en el mundo a las 4
+	# clases canónicas vía el mismo flujo de creación (summary.archetype = class_id).
+	var coordinator = _coordinator("classes")
+	var expected := {
+		GameplayCatalog.CLASS_WARRIOR: {"st": 6, "vit": 4, "dx": 3, "iq": 3, "max_hp": 760},
+		GameplayCatalog.CLASS_ASSASSIN: {"st": 4, "vit": 3, "dx": 6, "iq": 3, "max_hp": 770},
+		GameplayCatalog.CLASS_SURA: {"st": 5, "vit": 3, "dx": 3, "iq": 5, "max_hp": 770},
+		GameplayCatalog.CLASS_SHAMAN: {"st": 3, "vit": 4, "dx": 3, "iq": 6, "max_hp": 860},
+	}
+	var kingdoms := {
+		GameplayCatalog.CLASS_WARRIOR: GameplayCatalog.EMPIRE_SHINSOO,
+		GameplayCatalog.CLASS_ASSASSIN: GameplayCatalog.EMPIRE_CHUNJO,
+		GameplayCatalog.CLASS_SURA: GameplayCatalog.EMPIRE_JINNO,
+		GameplayCatalog.CLASS_SHAMAN: GameplayCatalog.EMPIRE_CHUNJO,
+	}
+	var character_id := 700
+	for class_id: String in GameplayCatalog.SUPPORTED_CLASSES:
+		var expect: Dictionary = expected[class_id]
+		var summary := _summary(
+			character_id, "Class%d" % character_id, int(kingdoms[class_id]), class_id
+		)
+		_check(coordinator.create_character(summary).ok, "el coordinador crea un %s" % class_id)
+		var joined: Dictionary = coordinator.join_player("session-%s" % class_id, summary)
+		_check(joined.ok, "el %s entra al mundo autoritativo" % class_id)
+		if joined.ok:
+			var gameplay = coordinator.gameplay_world.players[character_id]
+			_check_equal(gameplay.class_id, class_id, "%s conserva su clase tras entrar" % class_id)
+			_check_equal(gameplay.strength, int(expect.st), "%s ST correcto" % class_id)
+			_check_equal(gameplay.vitality, int(expect.vit), "%s VIT correcto" % class_id)
+			_check_equal(gameplay.dexterity, int(expect.dx), "%s DX correcto" % class_id)
+			_check_equal(gameplay.intelligence, int(expect.iq), "%s IQ correcto" % class_id)
+			_check_equal(gameplay.max_hp, int(expect.max_hp), "%s MaxHP correcto" % class_id)
+			_check_equal(
+				str(joined.value.gameplay_state.class_id),
+				class_id,
+				"%s viaja con su clase en el estado privado validado" % class_id
+			)
+		character_id += 1
+
+
 func _test_integer_guards_and_collision_segments() -> void:
 	var state = GameplayCharacterState.create_warrior(501, GameplayCatalog.EMPIRE_SHINSOO)
 	state.next_item_instance_id = GameplayCharacterState.MAX_INTEGER
@@ -464,11 +506,16 @@ func _coordinator(case_name: String):
 	return coordinator
 
 
-func _summary(character_id: int, display_name: String, kingdom: int) -> Dictionary:
+func _summary(
+	character_id: int,
+	display_name: String,
+	kingdom: int,
+	archetype: String = GameplayCatalog.CLASS_WARRIOR
+) -> Dictionary:
 	return {
 		"character_id": character_id,
 		"display_name": display_name,
-		"archetype": GameplayCatalog.CLASS_WARRIOR,
+		"archetype": archetype,
 		"kingdom": kingdom,
 	}
 

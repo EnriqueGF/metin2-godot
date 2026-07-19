@@ -3,6 +3,7 @@ extends "res://client/online/transport/client_transport.gd"
 
 const EnetGameClient = preload("res://client/network/enet_game_client.gd")
 const OnlineCommands = preload("res://client/online/online_commands.gd")
+const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
 const GameplayProtocolV1 = preload("res://shared/gameplay/gameplay_protocol_v1.gd")
 const SnapshotContract = preload(
 	"res://client/online/gameplay_snapshot_contract.gd"
@@ -514,7 +515,7 @@ func _normalize_character(value: Variant) -> Dictionary:
 		character_id <= 0
 		or display_name.is_empty()
 		or display_name.to_utf8_buffer().size() > 24
-		or class_id != "warrior"
+		or class_id not in GameplayCatalog.SUPPORTED_CLASSES
 		or kingdom not in [1, 2, 3]
 	):
 		return {"ok": false, "code": "INVALID_CHARACTER", "value": {}}
