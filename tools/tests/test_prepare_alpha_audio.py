@@ -46,8 +46,10 @@ def fixture_catalog() -> tuple:
 
 def build_fake_pack(root: Path) -> Path:
     pack = root / "pack"
-    (pack / "BGM" / "bgm").mkdir(parents=True)
-    (pack / "BGM" / "bgm" / "m2bg.mp3").write_bytes(mp3_bytes())
+    # El BGM canónico se resuelve desde bin/BGM (hermano de bin/pack), no desde el
+    # overlay del pack: bin/BGM es la biblioteca de música completa del cliente.
+    (root / "BGM").mkdir(parents=True)
+    (root / "BGM" / "m2bg.mp3").write_bytes(mp3_bytes())
     (pack / "Sound" / "sound" / "ui").mkdir(parents=True)
     (pack / "Sound" / "sound" / "ui" / "click.wav").write_bytes(wav_bytes(b"clic"))
     dog = pack / "Sound" / "sound" / "monster" / "stray_dog"
@@ -60,10 +62,23 @@ class CatalogValidationTests(unittest.TestCase):
     def test_canonical_catalog_is_valid_and_bounded(self):
         audio.validate_catalog(audio.CANONICAL_AUDIO_ASSETS)
         self.assertLessEqual(len(audio.CANONICAL_AUDIO_ASSETS), audio.MAX_ASSETS)
-        field = next(
-            spec for spec in audio.CANONICAL_AUDIO_ASSETS if spec.asset_id == "bgm_field"
-        )
-        self.assertEqual(field.map_ids, (1, 3, 21, 23, 41, 43))
+        by_id = {spec.asset_id: spec for spec in audio.CANONICAL_AUDIO_ASSETS}
+        # CITY1 (a1/b1/c1) => enter_the_east.mp3; CITY2 (a3/b3/c3) => back_to_back.mp3
+        # (server/gamefiles/data/settings.lua). M2BG.mp3 no es la música de ninguna ciudad.
+        self.assertEqual(by_id["bgm_city1"].map_ids, (1, 21, 41))
+        self.assertEqual(by_id["bgm_city1"].resource, "bgm/enter_the_east.mp3")
+        self.assertEqual(by_id["bgm_city2"].map_ids, (3, 23, 43))
+        self.assertEqual(by_id["bgm_city2"].resource, "bgm/back_to_back.mp3")
+        # Cada uno de los seis mapas City tiene BGM, sin solapes ni huecos.
+        covered: set[int] = set()
+        for spec in audio.CANONICAL_AUDIO_ASSETS:
+            if spec.role == "field":
+                self.assertTrue(covered.isdisjoint(spec.map_ids))
+                covered.update(spec.map_ids)
+        self.assertEqual(covered, set(audio.CITY_MAP_NAMES))
+        # La pantalla de login usa login_window.mp3 (no M2BG ni characterselect).
+        self.assertEqual(by_id["bgm_intro_login"].resource, "bgm/login_window.mp3")
+        self.assertEqual(by_id["bgm_intro_select"].resource, "bgm/characterselect.mp3")
 
     def test_canonical_catalog_has_faithful_attack_swing_sets(self):
         # El swing sale del modo de arma: puño (hand_*) sin arma, espada 1 mano
@@ -158,7 +173,7 @@ class PreparationTests(unittest.TestCase):
         by_id = {record["id"]: record for record in manifest["assets"]}
         bgm = by_id["bgm_field"]
         self.assertEqual(bgm["category"], "bgm")
-        self.assertEqual(bgm["resource"], "BGM/bgm/m2bg.mp3")
+        self.assertEqual(bgm["resource"], "BGM/m2bg.mp3")
         self.assertEqual(bgm["map_ids"], [1, 21])
         self.assertEqual(bgm["map_names"], ["metin2_map_a1", "metin2_map_b1"])
         self.assertEqual(bgm["output"], "bgm/bgm_field.mp3")
@@ -209,7 +224,7 @@ class PreparationTests(unittest.TestCase):
         with self.assertRaises(audio.AudioPreparationError):
             self.prepare()
         (self.pack / "Sound" / "sound" / "ui" / "click.wav").write_bytes(wav_bytes())
-        (self.pack / "BGM" / "bgm" / "m2bg.mp3").write_bytes(b"\x00\x00mp3?")
+        (self.root / "BGM" / "m2bg.mp3").write_bytes(b"\x00\x00mp3?")
         with self.assertRaises(audio.AudioPreparationError):
             self.prepare()
 

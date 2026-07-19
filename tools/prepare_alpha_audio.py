@@ -6,12 +6,23 @@ Los originales siguen fuera del repositorio. La herramienta copia bit a bit los
 publica únicamente en ``generated/audio``, que está ignorado por Git, junto a un
 ``manifest.json`` con hashes sha256 de origen y salida.
 
-Evidencia del mapeo BGM→mapa (cliente 0.4.1):
-- ``pack/root/musicinfo.py`` define ``fieldMusic = METIN2THEMA = "M2BG.mp3"``:
-  todos los mapas de campo (incluidas las seis ciudades) comparten ese tema por
-  defecto; no existe música por mapa en 0.4.1.
-- ``pack/root/introcreate.py`` y ``uisystemoption.py`` reproducen
-  ``BGM/<archivo>`` vía ``snd.FadeInMusic``.
+Evidencia del mapeo BGM→mapa (stack 0.4.1, cliente + servidor):
+- La música de campo por mapa la ENVÍA el servidor: ``server/gamefiles/data/settings.lua``
+  llama ``add_bgm_info(mapIndex, archivo, vol)`` y el cliente la reproduce en
+  ``root/game.py:206-208`` con ``net.GetFieldMusicFileName()`` (paquete del servidor
+  ``HEADER_GC_MAIN_CHARACTER3_BGM`` -> ``PythonNetworkStreamPhaseLoading.cpp:249``).
+  Sólo si el servidor no envía nada cae al tema por defecto
+  ``fieldMusic = METIN2THEMA = "M2BG.mp3"`` (game.py:210) — que NO es el caso de las
+  ciudades.
+- CITY1 (metin2_map_a1/b1/c1 = índices 1/21/41) => ``enter_the_east.mp3``
+  (settings.lua:121-123). CITY2 (metin2_map_a3/b3/c3 = índices 3/23/43) =>
+  ``back_to_back.mp3`` (settings.lua:124-126).
+- Pantalla de LOGIN => ``login_window.mp3`` (``root/musicinfo.py:3`` loginMusic +
+  ``root/intrologin.py:238`` snd.FadeInMusic). SELECT/CREATE => ``characterselect.mp3``
+  (``musicinfo.py:4-5`` createMusic=selectMusic; introselect.py:163, introcreate.py:264).
+- El BGM canónico se copia desde ``bin/BGM`` (directorio suelto y COMPLETO, superset
+  de bgm.zip); el overlay ``bin/pack/BGM/bgm`` sólo trae un subconjunto extraído y no
+  contiene las pistas de ciudad.
 
 Evidencia del swing de ataque del guerrero (cliente 0.4.1):
 - El sonido audible al atacar sale del ``.mss`` de la motion de ataque del MODO de
@@ -38,6 +49,7 @@ from typing import Any, Iterable, Sequence
 
 from audit_sources import (
     build_virtual_resource_index,
+    find_child_casefold,
     load_config,
     normalize_resource_reference,
 )
@@ -78,30 +90,43 @@ class AudioAssetSpec:
     evidence: str = ""
 
 
-ALL_CITY_MAP_IDS = tuple(sorted(CITY_MAP_NAMES))
+# BGM de ciudad por índice de mapa del servidor (server/gamefiles/data/settings.lua).
+# Las tres ciudades de inicio (v1) comparten un tema; las tres del segundo nivel (v3),
+# otro. El servidor las envía por mapa; M2BG.mp3 es sólo el fallback cuando no manda
+# nada, así que aquí NO se usa para ninguna ciudad.
+CITY1_MAP_IDS = (1, 21, 41)  # metin2_map_a1/b1/c1
+CITY2_MAP_IDS = (3, 23, 43)  # metin2_map_a3/b3/c3
 
 CANONICAL_AUDIO_ASSETS: tuple[AudioAssetSpec, ...] = (
     AudioAssetSpec(
-        "bgm_field",
+        "bgm_city1",
         "bgm",
-        "bgm/m2bg.mp3",
-        map_ids=ALL_CITY_MAP_IDS,
+        "bgm/enter_the_east.mp3",
+        map_ids=CITY1_MAP_IDS,
         role="field",
-        evidence='root/musicinfo.py: fieldMusic = METIN2THEMA = "M2BG.mp3" (tema de campo por defecto de todos los mapas)',
+        evidence='server/gamefiles/data/settings.lua:121-123 add_bgm_info(1/21/41 = metin2_map_a1/b1/c1, "enter_the_east.mp3")',
+    ),
+    AudioAssetSpec(
+        "bgm_city2",
+        "bgm",
+        "bgm/back_to_back.mp3",
+        map_ids=CITY2_MAP_IDS,
+        role="field",
+        evidence='server/gamefiles/data/settings.lua:124-126 add_bgm_info(3/23/43 = metin2_map_a3/b3/c3, "back_to_back.mp3")',
     ),
     AudioAssetSpec(
         "bgm_intro_login",
         "bgm",
         "bgm/login_window.mp3",
         role="intro_login",
-        evidence='root/musicinfo.py: loginMusic = "login_window.mp3"',
+        evidence='root/musicinfo.py:3 loginMusic="login_window.mp3"; root/intrologin.py:238 snd.FadeInMusic("BGM/"+loginMusic)',
     ),
     AudioAssetSpec(
         "bgm_intro_select",
         "bgm",
         "bgm/characterselect.mp3",
         role="intro_select",
-        evidence='root/musicinfo.py: createMusic = selectMusic = "characterselect.mp3"',
+        evidence='root/musicinfo.py:4-5 createMusic=selectMusic="characterselect.mp3"; introselect.py:163, introcreate.py:264',
     ),
     AudioAssetSpec(
         "ui_click",
@@ -282,26 +307,70 @@ def _validate_audio_header(path: Path, extension: str) -> None:
     raise AudioPreparationError(f"El archivo no es un MP3 reconocible: {path}")
 
 
+def _resolve_bgm_root(pack_root: Path) -> Path:
+    """Devuelve ``bin/BGM``: la biblioteca de música suelta y COMPLETA (superset de
+    bgm.zip). El overlay ``bin/pack/BGM/bgm`` sólo trae un subconjunto extraído sin
+    las pistas de ciudad, por eso el BGM canónico se resuelve aquí."""
+
+    bin_root = pack_root.parent
+    bgm_root = find_child_casefold(bin_root, "BGM")
+    if bgm_root is None:
+        raise AudioPreparationError(f"Directorio de música ausente: {bin_root}/BGM")
+    if bgm_root.is_symlink() or not bgm_root.is_dir():
+        raise AudioPreparationError(f"bin/BGM no es un directorio seguro: {bgm_root}")
+    return bgm_root
+
+
+def _resolve_bgm_source(bgm_root: Path, spec: AudioAssetSpec) -> tuple[Path, str]:
+    filename = PurePosixPath(spec.resource).name
+    source_path = find_child_casefold(bgm_root, filename)
+    if source_path is None:
+        raise AudioPreparationError(
+            f"Pista de música irresoluble en bin/BGM: {spec.resource!r}"
+        )
+    return source_path, f"BGM/{source_path.name}"
+
+
+def _resolve_pack_source(
+    resources: set[str],
+    spellings: dict[str, list[str]],
+    pack_root: Path,
+    spec: AudioAssetSpec,
+) -> tuple[Path, str]:
+    normalized = normalize_resource_reference(spec.resource)
+    if normalized not in resources:
+        raise AudioPreparationError(
+            f"Recurso de audio irresoluble en bin/pack: {spec.resource!r}"
+        )
+    candidates = spellings.get(normalized, [])
+    if len(candidates) != 1:
+        raise AudioPreparationError(
+            f"Recurso de audio ambiguo entre overlays: {spec.resource!r} -> {candidates}"
+        )
+    return pack_root / candidates[0], candidates[0]
+
+
 def resolve_catalog_sources(
     pack_root: Path,
     catalog: Sequence[AudioAssetSpec],
 ) -> list[dict[str, Any]]:
-    """Resuelve cada recurso virtual del catálogo contra bin/pack (fail-closed)."""
+    """Resuelve cada recurso del catálogo (fail-closed).
+
+    El BGM sale de ``bin/BGM`` (la música completa del cliente); la UI y los SFX salen
+    del índice virtual de ``bin/pack`` como el resto de recursos."""
 
     resources, spellings = build_virtual_resource_index(pack_root)
+    bgm_root: Path | None = None
     prepared: list[dict[str, Any]] = []
     for spec in catalog:
-        normalized = normalize_resource_reference(spec.resource)
-        if normalized not in resources:
-            raise AudioPreparationError(
-                f"Recurso de audio irresoluble en bin/pack: {spec.resource!r}"
+        if spec.category == "bgm":
+            if bgm_root is None:
+                bgm_root = _resolve_bgm_root(pack_root)
+            source_path, resource_spelling = _resolve_bgm_source(bgm_root, spec)
+        else:
+            source_path, resource_spelling = _resolve_pack_source(
+                resources, spellings, pack_root, spec
             )
-        candidates = spellings.get(normalized, [])
-        if len(candidates) != 1:
-            raise AudioPreparationError(
-                f"Recurso de audio ambiguo entre overlays: {spec.resource!r} -> {candidates}"
-            )
-        source_path = pack_root / candidates[0]
         if source_path.is_symlink() or not source_path.is_file():
             raise AudioPreparationError(
                 f"Recurso de audio no es un archivo regular: {source_path}"
@@ -317,7 +386,7 @@ def resolve_catalog_sources(
             {
                 "spec": spec,
                 "source_path": source_path,
-                "resource_spelling": candidates[0],
+                "resource_spelling": resource_spelling,
                 "source_bytes": size,
             }
         )

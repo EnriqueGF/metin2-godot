@@ -15,7 +15,8 @@ const BGM_VOLUME_DB := -12.0
 const CATEGORIES := ["bgm", "ui", "sfx"]
 # Ids imprescindibles para la API pública; si falta alguno el catálogo no vale.
 const REQUIRED_ASSETS := [
-	"bgm_field",
+	"bgm_city1",
+	"bgm_city2",
 	"ui_click",
 	"sfx_footstep_dirt",
 	"sfx_attack_fist_1",
