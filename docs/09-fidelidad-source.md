@@ -55,6 +55,10 @@ La UI del cliente original está definida por datos + lógica:
 | Mobs sueltan pila de yang (18-27 perro) | `char_battle.cpp` DropMoney; `mob_proto.txt` gold_min/gold_max (vnum=101) |
 | Clic izquierdo sobre mob = seleccionar + atacar | `root/mousemodule.py`, `PythonPlayerInputMouse` (target + attack) |
 | Sonidos de acción (subir nivel, daño/muerte PC, comer poción, yang) | `root/game.py:1393` money.wav; `playersettingmodule.py:326` eat_potion; `sound/pc/warrior/voice/damage_*.wav`, `dead_1.wav`; `level_up.mss` |
+| Mobs de campo con stats reales (lobo 102/jabalí 108/oso 110/tigre 114) | `server/gamefiles/conf/mob_proto.txt` (columnas LEVEL/ST/DX/HT/DEF/HP/DAMAGE/GOLD/EXP/SIGHT/RANGE); nombres `mob_names_es.txt` |
+| Preview de selección reposa en INTRO_WAIT (no en la pose de elegido) | `root/introselect.py` MakeCharacter (SetLoopMotion MOTION_INTRO_WAIT) / StartGame (PushOnceMotion MOTION_INTRO_SELECTED) |
+| Enter abre y enfoca el chat | `root/game.py` (Enter escribe / Enter envía) |
+| Vender ítems a la tienda (mitad del precio de compra) | `char_item.cpp CHARACTER::SellItem` (valor del ítem; recompra con descuento) |
 
 ## Assets extraídos de la source (GR2 → GLB, bajo generated/, gitignored)
 
@@ -80,6 +84,12 @@ inicial (`item/.../weapon/00010.gr2`), 6 cuerpos-armadura, guerrera femenina
 - Clic izquierdo sobre un mob lo selecciona y ataca (NPCs solo se seleccionan).
 - Diez sonidos de acción canónicos cableados a eventos (nivel, daño/muerte,
   comer poción, ganar yang) además de la música y el sonido de ataque.
+- Cuatro mobs de campo (lobo/jabalí/oso/tigre) con stats reales del `mob_proto`
+  y su malla GLB canónica animada (mismo set `general_*` que el perro).
+- Pantalla de selección: el preview reposa en INTRO_WAIT y sólo hace la pose de
+  elegido una vez al pulsar Empezar; flechas de slot en cotas canónicas.
+- Enter abre y enfoca el chat.
+- Vender ítems a la tienda General (mitad del precio de compra).
 
 ## Pendiente (recreación fiel)
 
