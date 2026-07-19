@@ -207,6 +207,14 @@ func request_shop_buy(npc_entity_id: int, item_vnum: int, count: int = 1) -> int
 	})
 
 
+func request_shop_sell(npc_entity_id: int, inventory_slot: int, count: int = 1) -> int:
+	return _submit(OnlineCommands.SELL_ITEM, {
+		"npc_entity_id": npc_entity_id,
+		"inventory_slot": inventory_slot,
+		"count": count,
+	})
+
+
 func request_accept_quest(npc_entity_id: int) -> int:
 	return _submit(OnlineCommands.ACCEPT_QUEST, {
 		"npc_entity_id": npc_entity_id,
@@ -290,6 +298,7 @@ func _connect_hud() -> void:
 	hud.equip_item_requested.connect(request_equip_item)
 	hud.unequip_item_requested.connect(request_unequip_item)
 	hud.shop_buy_requested.connect(request_shop_buy)
+	hud.shop_sell_requested.connect(request_shop_sell)
 	hud.quest_accept_requested.connect(request_accept_quest)
 	hud.travel_requested.connect(request_travel)
 	hud.distribute_stat_requested.connect(request_distribute_stat)

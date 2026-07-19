@@ -8,7 +8,10 @@ extends SceneTree
 #   precio en yang aparece en el tooltip (como el SetShopItem del uishop original),
 # - pulsar el slot de la poción en modo COMPRA emite buy_item(entity_id_del_NPC, 27001, 1),
 # - con oro insuficiente o sin NPC tienda seleccionado las celdas se deshabilitan,
-# - en modo VENTA pulsar una celda no emite (el servidor aún no soporta vender).
+# - en modo VENTA la rejilla vuelca el INVENTARIO del jugador: los ítems que la tienda
+#   recompra (shop_price >= 0) se habilitan y al pulsarlos emiten sell_item con el
+#   inventory_slot REAL (el empaquetado hace que la celda N no sea el slot N); un ítem
+#   no recomprado o una celda vacía no emiten, y sin NPC tienda/muerto tampoco.
 
 const ShopWindow = preload("res://client/online/ui/windows/shop_window.gd")
 const OnlineClientState = preload("res://client/online/online_client_state.gd")
@@ -149,6 +152,113 @@ func _run() -> void:
 	# 9) render() es idempotente: volver al estado válido rehabilita la compra.
 	window.render(state)
 	_check(not potion_slot.disabled, "render idempotente rehabilita el slot con NPC y oro")
+
+	# --- Modo VENTA ---------------------------------------------------------
+	# Captura de la señal de venta.
+	var sells: Array[Array] = []
+	window.sell_item.connect(
+		func(npc_entity_id: int, inventory_slot: int, count: int) -> void:
+			sells.append([npc_entity_id, inventory_slot, count])
+	)
+
+	# Inventario de prueba: poción vendible en el slot 0, espada vendible en el slot 2
+	# (el slot 1 vacío para probar el empaquetado), y un ítem que la tienda NO recompra
+	# en el slot 3. Vender no exige oro, así que dejamos el oro a 0.
+	var non_sellable_vnum := 999999
+	var sell_state := OnlineClientState.new()
+	sell_state.gold = 0
+	sell_state.selected_entity = {
+		"kind": "npc",
+		"entity_id": SHOP_NPC_ENTITY_ID,
+		"vnum": GameplayCatalog.NPC_GENERAL_STORE,
+		"role": "shop",
+	}
+	sell_state.inventory[0] = {"vnum": potion_vnum, "count": 3, "name": "Poción Roja (P)", "slot": 0}
+	sell_state.inventory[2] = {"vnum": sword_vnum, "count": 1, "name": "Espada +0", "slot": 2}
+	sell_state.inventory[3] = {"vnum": non_sellable_vnum, "count": 1, "name": "Chatarra", "slot": 3}
+
+	# Conmutar a VENTA (app.SELL) re-pinta la rejilla con el inventario.
+	window._sell_button.button_pressed = true
+	window.render(sell_state)
+
+	# 10) La rejilla de VENTA empaqueta el inventario: la poción (slot 0) cae en la celda
+	# 0 y la espada (slot 2) en la celda 1, saltándose el slot 1 vacío.
+	var potion_cell_index := window.cell_index_for_inventory_slot(0)
+	var sword_cell_index := window.cell_index_for_inventory_slot(2)
+	var junk_cell_index := window.cell_index_for_inventory_slot(3)
+	_check(potion_cell_index == 0, "en VENTA la poción del slot 0 ocupa la primera celda")
+	_check(sword_cell_index == 1, "en VENTA la espada del slot 2 se empaqueta en la celda 1")
+	_check(junk_cell_index == 2, "en VENTA el ítem no recomprado ocupa una celda")
+
+	var sell_potion_cell: Button = window._slots[potion_cell_index]
+	var sell_sword_cell: Button = window._slots[sword_cell_index]
+	var junk_cell: Button = window._slots[junk_cell_index]
+
+	# 11) Los ítems que la tienda recompra están habilitados; el que no, deshabilitado.
+	_check(not sell_potion_cell.disabled, "la poción vendible está habilitada con NPC tienda")
+	_check(not sell_sword_cell.disabled, "la espada vendible está habilitada con NPC tienda")
+	_check(junk_cell.disabled, "el ítem que la tienda no recompra queda deshabilitado")
+	_check(window._slots[10].disabled, "las celdas sin ítem quedan deshabilitadas en VENTA")
+
+	# 12) El tooltip de venta muestra la mitad del precio de compra (32/2 = 16).
+	_check(
+		sell_potion_cell.tooltip_text.contains("16"),
+		"el tooltip de venta muestra la recompra (mitad de 32 = 16)",
+	)
+
+	# 13) Pulsar la poción vendible emite sell_item(900, 0, 1).
+	sell_potion_cell.pressed.emit()
+	_check(sells.size() == 1, "pulsar la poción vendible emite una venta")
+	if sells.size() == 1:
+		_check(sells[0][0] == SHOP_NPC_ENTITY_ID, "la venta apunta al entity_id del NPC (900)")
+		_check(sells[0][1] == 0, "la venta usa el inventory_slot de la poción (0)")
+		_check(sells[0][2] == 1, "la venta pide cantidad 1")
+
+	# 14) Pulsar la espada empaquetada emite el slot REAL de inventario (2), no la celda (1).
+	sell_sword_cell.pressed.emit()
+	_check(sells.size() == 2, "pulsar la espada vendible emite otra venta")
+	if sells.size() == 2:
+		_check(sells[1][1] == 2, "la venta usa el inventory_slot real (2), no el índice de celda (1)")
+
+	# 15) Un ítem que la tienda no recompra no emite venta (fail-closed).
+	junk_cell.pressed.emit()
+	_check(sells.size() == 2, "un ítem no recomprado no emite venta")
+
+	# 16) Una celda vacía no emite venta (fail-closed).
+	window._slots[10].pressed.emit()
+	_check(sells.size() == 2, "una celda vacía no emite venta")
+
+	# 17) Sin NPC tienda no se vende aunque el inventario tenga ítems vendibles.
+	var no_shop_sell_state := OnlineClientState.new()
+	no_shop_sell_state.inventory[0] = {"vnum": potion_vnum, "count": 3, "name": "Poción Roja (P)", "slot": 0}
+	window.render(no_shop_sell_state)
+	_check(window._slots[0].disabled, "sin NPC tienda la celda de venta queda deshabilitada")
+	window._slots[0].pressed.emit()
+	_check(sells.size() == 2, "sin NPC tienda pulsar no emite venta")
+
+	# 18) Personaje muerto no vende aunque haya NPC tienda e inventario vendible.
+	var dead_sell_state := OnlineClientState.new()
+	dead_sell_state.is_dead = true
+	dead_sell_state.selected_entity = {
+		"kind": "npc",
+		"entity_id": SHOP_NPC_ENTITY_ID,
+		"vnum": GameplayCatalog.NPC_GENERAL_STORE,
+		"role": "shop",
+	}
+	dead_sell_state.inventory[0] = {"vnum": potion_vnum, "count": 3, "name": "Poción Roja (P)", "slot": 0}
+	window.render(dead_sell_state)
+	_check(window._slots[0].disabled, "muerto la celda de venta queda deshabilitada")
+	window._slots[0].pressed.emit()
+	_check(sells.size() == 2, "muerto pulsar no emite venta")
+
+	# 19) Volver a COMPRA re-pinta la oferta y no genera compras ni ventas espurias.
+	window._buy_button.button_pressed = true
+	window.render(state)
+	_check(window.slot_index_for_vnum(potion_vnum) == 0, "volver a COMPRA re-pinta la oferta")
+	_check(not window._slots[0].disabled, "volver a COMPRA rehabilita la compra de la poción")
+	window._slots[0].pressed.emit()
+	_check(purchases.size() == 2, "volver a COMPRA vuelve a emitir compras")
+	_check(sells.size() == 2, "alternar de VENTA a COMPRA no emitió ventas espurias")
 
 	window.free()
 	layer.free()

@@ -20,6 +20,7 @@ signal use_item_requested(slot: int)
 signal equip_item_requested(slot: int)
 signal unequip_item_requested(equipment_slot: String)
 signal shop_buy_requested(npc_entity_id: int, item_vnum: int, count: int)
+signal shop_sell_requested(npc_entity_id: int, inventory_slot: int, count: int)
 signal quest_accept_requested(npc_entity_id: int)
 signal travel_requested(destination_map_id: int)
 signal distribute_stat_requested(stat_name: String)
@@ -172,6 +173,10 @@ func _build_modular_windows() -> void:
 	_shop_modal.buy_item.connect(
 		func(npc: int, vnum: int, count: int) -> void:
 			shop_buy_requested.emit(npc, vnum, count)
+	)
+	_shop_modal.sell_item.connect(
+		func(npc: int, inventory_slot: int, count: int) -> void:
+			shop_sell_requested.emit(npc, inventory_slot, count)
 	)
 
 	_system_modal = SystemWindow.new(_kit.textures)

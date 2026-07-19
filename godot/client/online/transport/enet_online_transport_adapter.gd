@@ -19,6 +19,7 @@ const GAMEPLAY_COMMANDS := [
 	OnlineCommands.EQUIP_ITEM,
 	OnlineCommands.UNEQUIP_ITEM,
 	OnlineCommands.BUY_ITEM,
+	OnlineCommands.SELL_ITEM,
 	OnlineCommands.ACCEPT_QUEST,
 	OnlineCommands.TRAVEL,
 ]
@@ -547,6 +548,12 @@ func _gameplay_fields(command: String, payload: Dictionary) -> Dictionary:
 				"item_vnum": int(payload.get("item_vnum", payload.get("item_id", 0))),
 				"count": int(payload.get("count", 1)),
 			})
+		OnlineCommands.SELL_ITEM:
+			return _success_fields({
+				"npc_entity_id": int(payload.get("npc_entity_id", 0)),
+				"inventory_slot": int(payload.get("inventory_slot", -1)),
+				"count": int(payload.get("count", 1)),
+			})
 		OnlineCommands.ACCEPT_QUEST:
 			return _success_fields({"npc_entity_id": int(payload.get("npc_entity_id", 0))})
 		OnlineCommands.TRAVEL:
@@ -563,6 +570,7 @@ func _protocol_type_for(command: String) -> String:
 		OnlineCommands.EQUIP_ITEM: GameplayProtocolV1.EQUIP_ITEM,
 		OnlineCommands.UNEQUIP_ITEM: GameplayProtocolV1.UNEQUIP_ITEM,
 		OnlineCommands.BUY_ITEM: GameplayProtocolV1.SHOP_BUY,
+		OnlineCommands.SELL_ITEM: GameplayProtocolV1.SHOP_SELL,
 		OnlineCommands.ACCEPT_QUEST: GameplayProtocolV1.QUEST_INTERACT,
 		OnlineCommands.TRAVEL: GameplayProtocolV1.TRAVEL,
 	}.get(command, ""))
