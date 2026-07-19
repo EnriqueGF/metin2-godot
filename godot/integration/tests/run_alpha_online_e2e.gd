@@ -495,8 +495,13 @@ func _exercise_alpha_gameplay(alpha, alpha_id: int) -> bool:
 		return false
 
 	var target_hp := int(mob.hp)
+	var mob_pos: Vector2i = mob.position
 	var killed_snapshot: Dictionary = {}
 	for _attack_index in range(8):
+		# Cada golpe del combo EMPUJA al mob; en el juego real el avance del combo acerca
+		# al jugador. Aquí se recoloca al jugador junto al mob (empujado) antes de cada
+		# golpe para que siga en rango melé (300).
+		_fixture_place_live(alpha_id, mob_pos)
 		if not await _gameplay_ok(alpha, GameplayProtocolV1.ATTACK, {}):
 			return false
 		var attack_snapshot := await _wait_gameplay_snapshot(
@@ -508,6 +513,7 @@ func _exercise_alpha_gameplay(alpha, alpha_id: int) -> bool:
 			return false
 		var public_mob := _snapshot_entity(attack_snapshot.mobs, int(mob.entity_id))
 		target_hp = int(public_mob.hp)
+		mob_pos = Vector2i(int(public_mob.position_x), int(public_mob.position_y))
 		if not public_mob.alive:
 			killed_snapshot = attack_snapshot
 			break
