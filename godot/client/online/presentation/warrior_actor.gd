@@ -170,7 +170,11 @@ static func load_model(target_character: String = DEFAULT_CHARACTER) -> Dictiona
 					}
 				else:
 					result = {"ok": true, "scene": packed, "detail": absolute_path}
-	_cached_models[target_character] = result
+	# Solo se cachean las cargas CON ÉXITO: un fallo (GLB ausente/ilegible) no se
+	# memoriza, así un modelo que aparezca más tarde carga en el siguiente intento
+	# sin reiniciar el cliente (evita que el placeholder magenta se quede pegado).
+	if bool(result.get("ok", false)):
+		_cached_models[target_character] = result
 	return result
 
 

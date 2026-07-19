@@ -1,74 +1,116 @@
 {
-  "schema": "metin2.character_gr2_batch",
-  "schema_version": 1,
-  "character_id": "sura_m",
-  "model": {
-    "id": "sura_novice",
-    "resource": "ymir work/pc/sura/sura_novice.gr2",
-    "source_physical": "PC/ymir work/pc/sura/sura_novice.gr2",
-    "source_sha256": "edf32d40ea5cbc080fc3fd9798ce9a2637d2f4a7435e93b48601b05bfe490af1"
+ "schema": "metin2.character_gr2_batch",
+ "schema_version": 1,
+ "character_id": "sura_m",
+ "model": {
+  "id": "sura_novice",
+  "resource": "ymir work/pc/sura/sura_novice.gr2",
+  "source_physical": "PC/ymir work/pc/sura/sura_novice.gr2",
+  "source_sha256": "edf32d40ea5cbc080fc3fd9798ce9a2637d2f4a7435e93b48601b05bfe490af1"
+ },
+ "animations": [
+  {
+   "id": "intro_wait",
+   "resource": "ymir work/pc/sura/intro/wait.gr2",
+   "source_physical": "PC/ymir work/pc/sura/intro/wait.gr2",
+   "source_sha256": "9818c29a5e2c7dea9ebdd8cdebd4dfc502fa99f49f041cfafefe652a938098ad"
   },
-  "animations": [
-    {
-      "id": "intro_wait",
-      "resource": "ymir work/pc/sura/intro/wait.gr2",
-      "source_physical": "PC/ymir work/pc/sura/intro/wait.gr2",
-      "source_sha256": "9818c29a5e2c7dea9ebdd8cdebd4dfc502fa99f49f041cfafefe652a938098ad"
-    },
-    {
-      "id": "intro_selected",
-      "resource": "ymir work/pc/sura/intro/selected.gr2",
-      "source_physical": "PC/ymir work/pc/sura/intro/selected.gr2",
-      "source_sha256": "18cad57aa5a650f48eb357956f7528cbfb4376ba9a074be2181da7df68ce30e9"
-    },
-    {
-      "id": "intro_not_selected",
-      "resource": "ymir work/pc/sura/intro/not_selected.gr2",
-      "source_physical": "PC/ymir work/pc/sura/intro/not_selected.gr2",
-      "source_sha256": "a0d6a90977e0029de73ef7e5610fc0688af6d415409a5f0826c3b7ec15ed2aa0"
-    },
-    {
-      "id": "general_wait",
-      "resource": "ymir work/pc/sura/general/wait.gr2",
-      "source_physical": "PC/ymir work/pc/sura/general/wait.gr2",
-      "source_sha256": "5e2be9759ea5f3887396eb1916d3e96a9f7c78a990cdeca7cdf1bfbcc7933d7a"
-    },
-    {
-      "id": "general_walk",
-      "resource": "ymir work/pc/sura/general/walk.gr2",
-      "source_physical": "PC/ymir work/pc/sura/general/walk.gr2",
-      "source_sha256": "b84b392b279df153be8dc07a5a40720876a5a8baade57f5565bc07772a698bfe"
-    },
-    {
-      "id": "general_run",
-      "resource": "ymir work/pc/sura/general/run.gr2",
-      "source_physical": "PC/ymir work/pc/sura/general/run.gr2",
-      "source_sha256": "0120e6cf309f42b4f5a83c27f953c6a142acf3b6ddba2d2107967b1bdb7c7d08"
-    },
-    {
-      "id": "general_attack",
-      "resource": "ymir work/pc/sura/general/attack.gr2",
-      "source_physical": "PC/ymir work/pc/sura/general/attack.gr2",
-      "source_sha256": "c9cc56dba5bd857b2416d0c7db39b3c46f0053377c855e718c8080b96ff2b6e4"
-    },
-    {
-      "id": "general_damage",
-      "resource": "ymir work/pc/sura/general/damage.gr2",
-      "source_physical": "PC/ymir work/pc/sura/general/damage.gr2",
-      "source_sha256": "c0e0c0cd57f153265f416b2486e182cea89f4fba16532301c9befd0e344fb685"
-    },
-    {
-      "id": "general_dead",
-      "resource": "ymir work/pc/sura/general/dead.gr2",
-      "source_physical": "PC/ymir work/pc/sura/general/dead.gr2",
-      "source_sha256": "9c3623b9e16ffee5b22e776f2a65d512416adef521055ca7eb16f90735267d21"
-    },
-    {
-      "id": "general_pick_up",
-      "resource": "ymir work/pc/sura/general/pick_up.gr2",
-      "source_physical": "PC/ymir work/pc/sura/general/pick_up.gr2",
-      "source_sha256": "1d23cd8feb75d193bd79c106932861f05a60ee1a975f6630f9673a71f19882ad"
-    }
-  ],
-  "sample_rate_hz": 30
+  {
+   "id": "intro_selected",
+   "resource": "ymir work/pc/sura/intro/selected.gr2",
+   "source_physical": "PC/ymir work/pc/sura/intro/selected.gr2",
+   "source_sha256": "18cad57aa5a650f48eb357956f7528cbfb4376ba9a074be2181da7df68ce30e9"
+  },
+  {
+   "id": "intro_not_selected",
+   "resource": "ymir work/pc/sura/intro/not_selected.gr2",
+   "source_physical": "PC/ymir work/pc/sura/intro/not_selected.gr2",
+   "source_sha256": "a0d6a90977e0029de73ef7e5610fc0688af6d415409a5f0826c3b7ec15ed2aa0"
+  },
+  {
+   "id": "general_wait",
+   "resource": "ymir work/pc/sura/general/wait.gr2",
+   "source_physical": "PC/ymir work/pc/sura/general/wait.gr2",
+   "source_sha256": "5e2be9759ea5f3887396eb1916d3e96a9f7c78a990cdeca7cdf1bfbcc7933d7a"
+  },
+  {
+   "id": "general_walk",
+   "resource": "ymir work/pc/sura/general/walk.gr2",
+   "source_physical": "PC/ymir work/pc/sura/general/walk.gr2",
+   "source_sha256": "b84b392b279df153be8dc07a5a40720876a5a8baade57f5565bc07772a698bfe"
+  },
+  {
+   "id": "general_run",
+   "resource": "ymir work/pc/sura/general/run.gr2",
+   "source_physical": "PC/ymir work/pc/sura/general/run.gr2",
+   "source_sha256": "0120e6cf309f42b4f5a83c27f953c6a142acf3b6ddba2d2107967b1bdb7c7d08"
+  },
+  {
+   "id": "general_attack",
+   "resource": "ymir work/pc/sura/general/attack.gr2",
+   "source_physical": "PC/ymir work/pc/sura/general/attack.gr2",
+   "source_sha256": "c9cc56dba5bd857b2416d0c7db39b3c46f0053377c855e718c8080b96ff2b6e4"
+  },
+  {
+   "id": "general_damage",
+   "resource": "ymir work/pc/sura/general/damage.gr2",
+   "source_physical": "PC/ymir work/pc/sura/general/damage.gr2",
+   "source_sha256": "c0e0c0cd57f153265f416b2486e182cea89f4fba16532301c9befd0e344fb685"
+  },
+  {
+   "id": "general_dead",
+   "resource": "ymir work/pc/sura/general/dead.gr2",
+   "source_physical": "PC/ymir work/pc/sura/general/dead.gr2",
+   "source_sha256": "9c3623b9e16ffee5b22e776f2a65d512416adef521055ca7eb16f90735267d21"
+  },
+  {
+   "id": "general_pick_up",
+   "resource": "ymir work/pc/sura/general/pick_up.gr2",
+   "source_physical": "PC/ymir work/pc/sura/general/pick_up.gr2",
+   "source_sha256": "1d23cd8feb75d193bd79c106932861f05a60ee1a975f6630f9673a71f19882ad"
+  },
+  {
+   "id": "sword_combo_1",
+   "resource": "ymir work/pc/sura/onehand_sword/combo_01.gr2",
+   "source_physical": "PC/ymir work/pc/sura/onehand_sword/combo_01.gr2",
+   "source_sha256": "f8e935ce04dffc1c4426140805635651212e80a4adf1422389a1e1883d828830"
+  },
+  {
+   "id": "sword_combo_2",
+   "resource": "ymir work/pc/sura/onehand_sword/combo_02.gr2",
+   "source_physical": "PC/ymir work/pc/sura/onehand_sword/combo_02.gr2",
+   "source_sha256": "87472f72595fba2f05c038a66def35ee6080cf9309a0b2902c177a9aa7752650"
+  },
+  {
+   "id": "sword_combo_3",
+   "resource": "ymir work/pc/sura/onehand_sword/combo_03.gr2",
+   "source_physical": "PC/ymir work/pc/sura/onehand_sword/combo_03.gr2",
+   "source_sha256": "ce2e15384859a5ae765ef320031b791f2795bc485116f47d6a0831b7579320c0"
+  },
+  {
+   "id": "sword_combo_4",
+   "resource": "ymir work/pc/sura/onehand_sword/combo_04.gr2",
+   "source_physical": "PC/ymir work/pc/sura/onehand_sword/combo_04.gr2",
+   "source_sha256": "0f7a8b5e2be72e6369486f0f5e786cfaa76f4aa70236ab5e9972c8f079789110"
+  },
+  {
+   "id": "sword_wait",
+   "resource": "ymir work/pc/sura/onehand_sword/wait.gr2",
+   "source_physical": "PC/ymir work/pc/sura/onehand_sword/wait.gr2",
+   "source_sha256": "c9bf406eb064525b5404f2f05bf8e7b152c8145446e5e6077c9940f4df99e6cb"
+  },
+  {
+   "id": "sword_walk",
+   "resource": "ymir work/pc/sura/onehand_sword/walk.gr2",
+   "source_physical": "PC/ymir work/pc/sura/onehand_sword/walk.gr2",
+   "source_sha256": "d26fd04b19d78e8a7ffcdbea9b651b5e332392e748472d9dc5b8a99b312d8347"
+  },
+  {
+   "id": "sword_run",
+   "resource": "ymir work/pc/sura/onehand_sword/run.gr2",
+   "source_physical": "PC/ymir work/pc/sura/onehand_sword/run.gr2",
+   "source_sha256": "acfd812a1a8bd06299546e46dca87e2cece202b7b7d23efdba928d46c17c417b"
+  }
+ ],
+ "sample_rate_hz": 30
 }
