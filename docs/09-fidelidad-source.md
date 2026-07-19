@@ -104,7 +104,11 @@ inicial (`item/.../weapon/00010.gr2`), 6 cuerpos-armadura, guerrera femenina
 - Sonidos específicos por mob al recibir daño y al morir (lobo/jabalí/oso/tigre
   usan su `monster/<mob>/damage_1.wav` y `dead_1.wav`).
 - SP como recurso con consumidor real: una habilidad activa de ataque por clase
-  (coste de SP y cooldown reales del skilltable), lanzable con la tecla R.
+  (coste de SP y cooldown reales del skilltable), lanzable con la tecla R o
+  pulsándola en la ventana de habilidades (con swing/sonido de feedback).
+- TODAS las ventanas del cliente 0.4.1 recreadas 1:1 desde `uiscript`: inventario,
+  personaje, tienda, sistema, misiones, habilidades, intercambio, almacén,
+  mensajero, grupo, gremio (6 páginas), minimapa y cinturón de quickslots.
 - Diario de misiones fiel abrible con Q (muestra la misión inicial y su progreso X/N).
 - Armadura de cuerpo equipable que cambia el modelo visible del guerrero (3 sets
   canónicos con defensa real), re-adjuntando pelo y arma.
@@ -122,8 +126,6 @@ inicial (`item/.../weapon/00010.gr2`), 6 cuerpos-armadura, guerrera femenina
 
 ## Pendiente (recreación fiel)
 
-- Ventana de gremio (multipágina) desde `uiscript`+`root`; ya están inventario/
-  personaje/tienda/sistema/misiones/habilidades/minimapa/cinturón/intercambio/almacén.
 - Ampliar habilidades: árbol completo por clase, subida de nivel de skill, framework
   de affects/buffs (pasivas/apoyo), daño mágico real de sura/chamán, y disparador
   canónico (clic en la ventana de skills / quickslot) además del atajo R.
