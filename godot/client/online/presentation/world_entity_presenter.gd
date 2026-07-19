@@ -27,6 +27,9 @@ const CHARACTER_BY_VNUM := {
 	20354: "guard_leader",
 }
 
+## Se emite cuando un mob pierde HP entre snapshots (para el sonido de daño).
+signal took_damage(vnum: int)
+
 var entity_kind := ""
 var entity_id := 0
 var vnum := 0
@@ -94,11 +97,13 @@ func apply_authoritative_record(new_record: Dictionary, position: Vector3) -> bo
 	):
 		return false
 	# Daño flotante: si un mob pierde HP entre snapshots, muestra el número que
-	# sube y se desvanece sobre él (como el CTextTail de daño del cliente original).
+	# sube y se desvanece sobre él (como el CTextTail de daño del cliente original)
+	# y avisa para reproducir su gruñido de daño (monster/<mob>/damage_*.wav).
 	if entity_kind == "mob":
 		var lost_hp := int(record.get("hp", 0)) - int(new_record.get("hp", 0))
 		if lost_hp > 0:
 			_spawn_damage_number(lost_hp)
+			took_damage.emit(vnum)
 	record = new_record.duplicate(true)
 	if _actor != null and _has_smooth_target:
 		_target_position = position

@@ -41,6 +41,10 @@ const REQUIRED_ASSETS := [
 	"sfx_boar_dead",
 	"sfx_bear_dead",
 	"sfx_tiger_dead",
+	"sfx_wolf_damage",
+	"sfx_boar_damage",
+	"sfx_bear_damage",
+	"sfx_tiger_damage",
 ]
 # Dos sets de swing, uno por modo de arma del guerrero (como en la source: el
 # sonido sale de la motion de ataque del MODO activo, no del ítem). Sin arma suena
@@ -58,6 +62,13 @@ const MOB_DEAD_ASSET_BY_VNUM := {
 	108: "sfx_boar_dead",   # Jabalí
 	110: "sfx_bear_dead",   # Oso
 	114: "sfx_tiger_dead",  # Tigre
+}
+# Gruñido de daño por vnum de mob; los no mapeados caen a las voces del perro.
+const MOB_DAMAGE_ASSET_BY_VNUM := {
+	102: "sfx_wolf_damage",   # Lobo
+	108: "sfx_boar_damage",   # Jabalí
+	110: "sfx_bear_damage",   # Oso
+	114: "sfx_tiger_damage",  # Tigre
 }
 const FOOTSTEP_ASSET_ID := "sfx_footstep_dirt"
 const UI_CLICK_ASSET_ID := "ui_click"
@@ -337,6 +348,20 @@ func play_mob_dead(vnum: int) -> void:
 		asset_id = DEATH_ASSET_ID
 	_damage_player.stream = _streams[asset_id]
 	_damage_player.play()
+
+
+# Gruñido de daño específico del mob al recibir un golpe; el perro y los no
+# mapeados rotan por las voces de daño del perro (fallback genérico).
+func play_mob_damage(vnum: int) -> void:
+	if not active:
+		return
+	if MOB_DAMAGE_ASSET_BY_VNUM.has(vnum):
+		var asset_id := String(MOB_DAMAGE_ASSET_BY_VNUM[vnum])
+		if _streams.has(asset_id):
+			_damage_player.stream = _streams[asset_id]
+			_damage_player.play()
+			return
+	play_damage(false)
 
 
 func play_footsteps(enabled: bool) -> void:

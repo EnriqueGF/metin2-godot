@@ -60,7 +60,7 @@ SCHEMA_VERSION = 1
 CATEGORIES = ("bgm", "ui", "sfx")
 AUDIO_EXTENSIONS = frozenset({".mp3", ".wav"})
 MAX_AUDIO_BYTES = 32 * 1024 * 1024
-MAX_ASSETS = 32
+MAX_ASSETS = 48
 CLIENT_COMMIT_RE = re.compile(r"[0-9a-f]{40}")
 
 # Ids de mapa del alpha (godot/shared/domain/city_map_rules.gd).
@@ -312,6 +312,32 @@ CANONICAL_AUDIO_ASSETS: tuple[AudioAssetSpec, ...] = (
         "sfx",
         "sound/monster/yellow_tigerman/dead_1.wav",
         evidence='sound/monster/yellow_tigerman/dead_1.wav (Tigre, vnum 114)',
+    ),
+    # Gruñidos de daño por mob de campo (monster/<mob>/damage_1.wav; el tigre usa
+    # "demage_1.wav", con la errata de nombre del propio source).
+    AudioAssetSpec(
+        "sfx_wolf_damage",
+        "sfx",
+        "sound/monster/wolf/damage_1.wav",
+        evidence='sound/monster/wolf/damage_1.wav (Lobo, vnum 102)',
+    ),
+    AudioAssetSpec(
+        "sfx_boar_damage",
+        "sfx",
+        "sound/monster/wild_boar/damage_1.wav",
+        evidence='sound/monster/wild_boar/damage_1.wav (Jabalí, vnum 108)',
+    ),
+    AudioAssetSpec(
+        "sfx_bear_damage",
+        "sfx",
+        "sound/monster/bear/damage_1.wav",
+        evidence='sound/monster/bear/damage_1.wav (Oso, vnum 110)',
+    ),
+    AudioAssetSpec(
+        "sfx_tiger_damage",
+        "sfx",
+        "sound/monster/yellow_tigerman/demage_1.wav",
+        evidence='sound/monster/yellow_tigerman/demage_1.wav (Tigre, vnum 114; errata "demage" del source)',
     ),
 )
 

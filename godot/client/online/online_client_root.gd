@@ -275,6 +275,7 @@ func _build_once() -> void:
 	content_load_finished.connect(_on_content_load_finished_ui)
 	command_submitted.connect(_on_audio_command_submitted)
 	entity_registry.entity_removed.connect(_on_audio_entity_removed)
+	entity_registry.mob_damaged.connect(_on_audio_mob_damaged)
 	hud = OnlineAlphaHud.new()
 	hud.name = "OnlineHud"
 	add_child(hud)
@@ -670,6 +671,12 @@ func _on_audio_entity_removed(kind: String, _entity_id: int, vnum: int) -> void:
 	# muerte específico del mob (monster/<mob>/dead_*.wav), con fallback genérico.
 	if _audio_manager != null and kind == "mob":
 		_audio_manager.play_mob_dead(vnum)
+
+
+func _on_audio_mob_damaged(vnum: int) -> void:
+	# Un mob pierde HP en el snapshot: gruñido de daño específico (damage_*.wav).
+	if _audio_manager != null:
+		_audio_manager.play_mob_damage(vnum)
 
 
 func _on_audio_preview_target_reached(_sequence_id: int) -> void:

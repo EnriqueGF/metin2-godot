@@ -167,6 +167,23 @@ func _test_sfx_event_api_selects_canonical_streams(manager: Node) -> void:
 		"play_mob_dead con vnum desconocido cae al grito genérico",
 	)
 
+	# Daño por vnum: cada bestia tiene su gruñido; el desconocido cae al del perro.
+	manager.play_mob_damage(110)
+	_assert_equal(
+		manager._damage_player.stream,
+		manager._streams["sfx_bear_damage"],
+		"play_mob_damage(110) reproduce el gruñido del oso",
+	)
+	manager.play_mob_damage(999999)
+	var dog_damage_streams := [
+		manager._streams[OnlineAudioManager.DAMAGE_ASSET_IDS[0]],
+		manager._streams[OnlineAudioManager.DAMAGE_ASSET_IDS[1]],
+	]
+	_assert_true(
+		manager._damage_player.stream in dog_damage_streams,
+		"play_mob_damage con vnum desconocido cae a una voz de daño del perro",
+	)
+
 	# Los pasos arrancan al caminar y paran al detenerse.
 	manager.play_footsteps(true)
 	_assert_true(manager._footsteps_player.playing, "play_footsteps(true) arranca los pasos")

@@ -9,6 +9,8 @@ const WorldEntityPresenter = preload(
 signal map_changed(previous_map_id: int, map_id: int)
 signal entity_added(kind: String, entity_id: int, presenter: Node3D)
 signal entity_removed(kind: String, entity_id: int, vnum: int)
+## Reemite el daño de un mob (para su sonido de daño específico).
+signal mob_damaged(vnum: int)
 
 var active_map_id := 0
 var last_snapshot_sequence := 0
@@ -107,6 +109,8 @@ func _reconcile_kind(kind: String, records: Variant, map_id: int) -> Dictionary:
 				return {"ok": false, "code": "ENTITY_PRESENTER_REJECTED"}
 			registry[entity_id] = presenter
 			add_child(presenter)
+			if presenter.has_signal("took_damage"):
+				presenter.took_damage.connect(func(hit_vnum: int) -> void: mob_damaged.emit(hit_vnum))
 			entity_added.emit(kind, entity_id, presenter)
 		var position := _record_to_godot(map_id, record)
 		if not presenter.call("apply_authoritative_record", record, position):
