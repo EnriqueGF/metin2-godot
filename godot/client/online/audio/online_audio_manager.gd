@@ -37,6 +37,10 @@ const REQUIRED_ASSETS := [
 	"sfx_dog_damage_1",
 	"sfx_dog_damage_2",
 	"sfx_dog_dead",
+	"sfx_wolf_dead",
+	"sfx_boar_dead",
+	"sfx_bear_dead",
+	"sfx_tiger_dead",
 ]
 # Dos sets de swing, uno por modo de arma del guerrero (como en la source: el
 # sonido sale de la motion de ataque del MODO activo, no del ítem). Sin arma suena
@@ -46,6 +50,15 @@ const ATTACK_FIST_ASSET_IDS := ["sfx_attack_fist_1", "sfx_attack_fist_2"]
 const ATTACK_SWORD1H_ASSET_IDS := ["sfx_attack_sword1h_1", "sfx_attack_sword1h_2", "sfx_attack_sword1h_3"]
 const DAMAGE_ASSET_IDS := ["sfx_dog_damage_1", "sfx_dog_damage_2"]
 const DEATH_ASSET_ID := "sfx_dog_dead"
+# Grito de muerte por vnum de mob (monster/<mob>/dead_1.wav). Los que no estén
+# aquí (p.ej. piedras Metin) caen al genérico DEATH_ASSET_ID.
+const MOB_DEAD_ASSET_BY_VNUM := {
+	101: "sfx_dog_dead",    # Perro Salvaje
+	102: "sfx_wolf_dead",   # Lobo
+	108: "sfx_boar_dead",   # Jabalí
+	110: "sfx_bear_dead",   # Oso
+	114: "sfx_tiger_dead",  # Tigre
+}
 const FOOTSTEP_ASSET_ID := "sfx_footstep_dirt"
 const UI_CLICK_ASSET_ID := "ui_click"
 # Voces de daño del JUGADOR (guerrero, modo general): 4 variantes, una al azar por
@@ -311,6 +324,17 @@ func play_damage(fatal := false) -> void:
 	if not fatal:
 		asset_id = DAMAGE_ASSET_IDS[_damage_rotation % DAMAGE_ASSET_IDS.size()]
 		_damage_rotation += 1
+	_damage_player.stream = _streams[asset_id]
+	_damage_player.play()
+
+
+# Grito de muerte específico del mob por su vnum, con fallback al genérico.
+func play_mob_dead(vnum: int) -> void:
+	if not active:
+		return
+	var asset_id := String(MOB_DEAD_ASSET_BY_VNUM.get(vnum, DEATH_ASSET_ID))
+	if not _streams.has(asset_id):
+		asset_id = DEATH_ASSET_ID
 	_damage_player.stream = _streams[asset_id]
 	_damage_player.play()
 

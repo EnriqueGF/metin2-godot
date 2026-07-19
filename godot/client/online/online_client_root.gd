@@ -636,7 +636,7 @@ func _on_hud_pickup_requested() -> void:
 		request_pickup_drop(int(state.selected_entity.entity_id))
 
 
-func _on_gameplay_entity_removed(kind: String, entity_id: int) -> void:
+func _on_gameplay_entity_removed(kind: String, entity_id: int, _vnum: int) -> void:
 	if (
 		str(state.selected_entity.get("kind", "")) == kind
 		and int(state.selected_entity.get("entity_id", 0)) == entity_id
@@ -665,10 +665,11 @@ func _on_audio_command_submitted(_request_id: int, command: String) -> void:
 		_audio_manager.play_ui_click()
 
 
-func _on_audio_entity_removed(kind: String, _entity_id: int) -> void:
-	# La retirada de un mob en gameplay equivale a su muerte visible.
+func _on_audio_entity_removed(kind: String, _entity_id: int, vnum: int) -> void:
+	# La retirada de un mob en gameplay equivale a su muerte visible: sonido de
+	# muerte específico del mob (monster/<mob>/dead_*.wav), con fallback genérico.
 	if _audio_manager != null and kind == "mob":
-		_audio_manager.play_damage(true)
+		_audio_manager.play_mob_dead(vnum)
 
 
 func _on_audio_preview_target_reached(_sequence_id: int) -> void:

@@ -8,7 +8,7 @@ const WorldEntityPresenter = preload(
 
 signal map_changed(previous_map_id: int, map_id: int)
 signal entity_added(kind: String, entity_id: int, presenter: Node3D)
-signal entity_removed(kind: String, entity_id: int)
+signal entity_removed(kind: String, entity_id: int, vnum: int)
 
 var active_map_id := 0
 var last_snapshot_sequence := 0
@@ -133,7 +133,10 @@ func _remove_entity(kind: String, entity_id: int) -> void:
 	var presenter := registry.get(entity_id) as Node3D
 	if presenter == null:
 		return
+	# Se captura el vnum antes de liberar el presentador para que el sonido de
+	# muerte pueda ser el específico del mob (monster/<mob>/dead_*.wav).
+	var vnum := int(presenter.get("vnum")) if presenter.get("vnum") != null else 0
 	registry.erase(entity_id)
 	remove_child(presenter)
 	presenter.free()
-	entity_removed.emit(kind, entity_id)
+	entity_removed.emit(kind, entity_id, vnum)

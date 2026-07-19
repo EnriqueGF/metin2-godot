@@ -147,6 +147,26 @@ func _test_sfx_event_api_selects_canonical_streams(manager: Node) -> void:
 		"play_damage(true) reproduce la muerte canónica",
 	)
 
+	# Muerte por vnum: cada mob suena distinto; un vnum desconocido cae al genérico.
+	manager.play_mob_dead(102)
+	_assert_equal(
+		manager._damage_player.stream,
+		manager._streams["sfx_wolf_dead"],
+		"play_mob_dead(102) reproduce el grito del lobo",
+	)
+	manager.play_mob_dead(114)
+	_assert_equal(
+		manager._damage_player.stream,
+		manager._streams["sfx_tiger_dead"],
+		"play_mob_dead(114) reproduce el grito del tigre",
+	)
+	manager.play_mob_dead(999999)
+	_assert_equal(
+		manager._damage_player.stream,
+		manager._streams[OnlineAudioManager.DEATH_ASSET_ID],
+		"play_mob_dead con vnum desconocido cae al grito genérico",
+	)
+
 	# Los pasos arrancan al caminar y paran al detenerse.
 	manager.play_footsteps(true)
 	_assert_true(manager._footsteps_player.playing, "play_footsteps(true) arranca los pasos")

@@ -287,6 +287,32 @@ CANONICAL_AUDIO_ASSETS: tuple[AudioAssetSpec, ...] = (
         "sound/monster/stray_dog/dead_1.wav",
         evidence='sound_m/sound/monster/stray_dog/34.mss: "sound/monster/stray_dog/dead_1.wav"',
     ),
+    # Gritos de muerte específicos por mob de campo (monster/<mob>/dead_1.wav),
+    # para que cada bestia suene distinta al morir en vez del genérico del perro.
+    AudioAssetSpec(
+        "sfx_wolf_dead",
+        "sfx",
+        "sound/monster/wolf/dead_1.wav",
+        evidence='sound/monster/wolf/dead_1.wav (Lobo, vnum 102)',
+    ),
+    AudioAssetSpec(
+        "sfx_boar_dead",
+        "sfx",
+        "sound/monster/wild_boar/dead_1.wav",
+        evidence='sound/monster/wild_boar/dead_1.wav (Jabalí, vnum 108)',
+    ),
+    AudioAssetSpec(
+        "sfx_bear_dead",
+        "sfx",
+        "sound/monster/bear/dead_1.wav",
+        evidence='sound/monster/bear/dead_1.wav (Oso, vnum 110)',
+    ),
+    AudioAssetSpec(
+        "sfx_tiger_dead",
+        "sfx",
+        "sound/monster/yellow_tigerman/dead_1.wav",
+        evidence='sound/monster/yellow_tigerman/dead_1.wav (Tigre, vnum 114)',
+    ),
 )
 
 
