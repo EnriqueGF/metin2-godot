@@ -149,6 +149,8 @@ func _test_static_content_contract() -> void:
 	var adjusted := 0
 	var dog_count := 0
 	var metin_count := 0
+	var field_count := 0
+	var field_count_by_vnum: Dictionary = {}
 	for mob in coordinator.gameplay_world.mobs.values():
 		_check(
 			int(mob.entity_id) >= AuthoritativeGameCoordinator.MOB_ENTITY_ID_BASE
@@ -164,6 +166,17 @@ func _test_static_content_contract() -> void:
 		if GameplayCatalog.is_metin_stone(int(mob.vnum)):
 			metin_count += 1
 			continue
+		if int(mob.vnum) in GameplayCatalog.ALPHA_FIELD_MOB_VNUMS:
+			field_count += 1
+			field_count_by_vnum[int(mob.vnum)] = (
+				int(field_count_by_vnum.get(int(mob.vnum), 0)) + 1
+			)
+			_check_equal(
+				mob.alpha_adaptation,
+				AuthoritativeGameCoordinator.ALPHA_PLACEHOLDER_DETERMINISTIC_FIELD_MOB_POPULATION,
+				"every field mob carries the deterministic Alpha population label"
+			)
+			continue
 		dog_count += 1
 		_check_equal(
 			mob.alpha_adaptation,
@@ -174,6 +187,30 @@ func _test_static_content_contract() -> void:
 			adjusted += 1
 	_check_equal(adjusted, 2, "exactly two materialized dogs use deterministic nearby cells")
 	_check_equal(dog_count, 117, "the 117 dog rules stay live")
+	var expected_field_mobs := (
+		CityMapRules.MAPS.size()
+		* GameplayCatalog.ALPHA_FIELD_MOB_VNUMS.size()
+		* AuthoritativeGameCoordinator.FIELD_MOB_COUNT_PER_MAP
+	)
+	_check_equal(field_count, expected_field_mobs, "every Alpha field mob spawns across the six maps")
+	_check_equal(loaded.value.field_mobs, expected_field_mobs, "content load reports the Alpha field mobs")
+	for field_vnum in GameplayCatalog.ALPHA_FIELD_MOB_VNUMS:
+		var definition: Dictionary = GameplayCatalog.mob(int(field_vnum))
+		_check(not definition.is_empty(), "field mob vnum %d resolves in GameplayCatalog.mob()" % int(field_vnum))
+		_check(
+			int(definition.get("level", 0)) > 0
+			and int(definition.get("max_hp", 0)) > 0
+			and int(definition.get("damage_min", 0)) > 0
+			and int(definition.get("damage_max", 0)) > 0
+			and int(definition.get("exp_reward", 0)) > 0
+			and int(definition.get("gold_max", 0)) > 0,
+			"field mob vnum %d carries positive real source stats" % int(field_vnum)
+		)
+		_check_equal(
+			int(field_count_by_vnum.get(int(field_vnum), 0)),
+			CityMapRules.MAPS.size() * AuthoritativeGameCoordinator.FIELD_MOB_COUNT_PER_MAP,
+			"field mob vnum %d spawns the expected per-map count" % int(field_vnum)
+		)
 	var expected_metins := 0
 	for metin_vnum in GameplayCatalog.METIN_STONE_VNUMS:
 		for map_id in CityMapRules.MAPS:
@@ -183,7 +220,7 @@ func _test_static_content_contract() -> void:
 	_check(coordinator.load_city_content(_catalog).ok, "content loading is idempotent")
 	_check_equal(
 		coordinator.gameplay_world.mobs.size(),
-		117 + expected_metins,
+		117 + expected_metins + expected_field_mobs,
 		"idempotent load creates no duplicate mobs or stones",
 	)
 

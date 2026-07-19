@@ -34,6 +34,34 @@ const ALPHA_PLACEHOLDER_GROUP_GROUP_101_AS_SINGLE_WILD_DOG := (
 	"group_group_101_as_single_wild_dog"
 )
 
+# Además del Perro Salvaje (poblado 1:1 desde regen.txt), Alpha añade variedad de
+# mobs de campo canónicos (GameplayCatalog.ALPHA_FIELD_MOB_VNUMS). Los mapas
+# originales no traen regen para ellos en el contenido auditado, así que su
+# poblado es una adaptación Alpha DETERMINISTA y explícitamente etiquetada: se
+# colocan unos pocos por mapa reutilizando el mismo mecanismo de dispersión que
+# los perros (_walkable_position_for_area_rule), anclados al Town spawn con
+# offsets fijos. Sin RNG ni Date: mismo mundo en cada arranque.
+const ALPHA_PLACEHOLDER_DETERMINISTIC_FIELD_MOB_POPULATION := (
+	"deterministic_field_mob_population"
+)
+# Nº de individuos de CADA vnum de campo colocados por mapa.
+const FIELD_MOB_COUNT_PER_MAP := 2
+# Base de entity_id de los mobs de campo. Debe caer en el rango de mobs
+# [MOB_ENTITY_ID_BASE, NPC_ENTITY_ID_BASE) y por encima del rango que usan perros
+# y piedras (MOB_ENTITY_ID_BASE + map*1e5 + rank*1e4 + line*10 ≈ ≤ 105e6).
+const FIELD_MOB_ENTITY_ID_BASE := 150_000_000
+# Radio (unidades de source) del recuadro de búsqueda de celda caminable en torno
+# a cada ancla. Siempre ≥ que el mayor offset, para que el recuadro contenga el
+# Town spawn (caminable garantizado) y la búsqueda nunca quede sin resultado.
+const FIELD_MOB_SCAN_PAD := 1_200
+# Offsets deterministas respecto al Town spawn (unidades de source). Su magnitud
+# (< FIELD_MOB_SCAN_PAD) mantiene el ancla cerca de la ciudad y garantiza celda
+# caminable. Debe haber al menos ALPHA_FIELD_MOB_VNUMS.size()*COUNT_PER_MAP.
+const FIELD_MOB_ANCHOR_OFFSETS := [
+	Vector2i(600, 0), Vector2i(-600, 0), Vector2i(0, 600), Vector2i(0, -600),
+	Vector2i(750, 750), Vector2i(-750, 750), Vector2i(750, -750), Vector2i(-750, -750),
+]
+
 var tick: int = 0
 var aggregate_repository
 var movement_world
@@ -79,6 +107,7 @@ func load_city_content(catalog) -> Dictionary:
 	var prepared_towns: Dictionary = {}
 	var prepared_npcs: Array[Dictionary] = []
 	var prepared_mobs: Array[Dictionary] = []
+	var prepared_field_mobs: Array[Dictionary] = []
 	var prepared_metins: Array[Dictionary] = []
 	var used_entity_ids: Dictionary = {}
 	var adjusted_spawns := 0
@@ -123,6 +152,18 @@ func load_city_content(catalog) -> Dictionary:
 				used_entity_ids[prepared_metin.entity_id] = true
 				prepared_metins.append(prepared_metin)
 
+		# Mobs de campo canónicos (lobo/jabalí/oso/tigre): variedad Alpha poblada
+		# en los SEIS mapas, incluidas las City2 sin regen de perros.
+		var field_result := _prepare_field_mobs(map_id, town)
+		if not field_result.ok:
+			return _failure(field_result.code)
+		for prepared_field_value in field_result.value:
+			var prepared_field: Dictionary = prepared_field_value
+			if used_entity_ids.has(prepared_field.entity_id):
+				return _failure("CONTENT_ENTITY_ID_COLLISION")
+			used_entity_ids[prepared_field.entity_id] = true
+			prepared_field_mobs.append(prepared_field)
+
 		if int(catalog.map_city_number(map_id)) != 1:
 			continue
 		var mob_rules: Array = catalog.rules_for_vnum(map_id, GameplayCatalog.MOB_WILD_DOG)
@@ -161,14 +202,23 @@ func load_city_content(catalog) -> Dictionary:
 			).size()
 	if prepared_metins.size() != expected_metin_count:
 		return _failure("UNEXPECTED_ALPHA_METIN_STONE_COUNT")
+	var expected_field_mob_count := (
+		CityMapRules.MAPS.size()
+		* GameplayCatalog.ALPHA_FIELD_MOB_VNUMS.size()
+		* FIELD_MOB_COUNT_PER_MAP
+	)
+	if prepared_field_mobs.size() != expected_field_mob_count:
+		return _failure("UNEXPECTED_ALPHA_FIELD_MOB_COUNT")
 	if (
-		prepared_npcs.size() + prepared_mobs.size() + prepared_metins.size()
+		prepared_npcs.size() + prepared_mobs.size()
+		+ prepared_field_mobs.size() + prepared_metins.size()
 		> MAX_STATIC_CONTENT_ENTITIES
 	):
 		return _failure("STATIC_CONTENT_LIMIT_EXCEEDED")
 
 	prepared_npcs.sort_custom(_sort_prepared_entity)
 	prepared_mobs.sort_custom(_sort_prepared_entity)
+	prepared_field_mobs.sort_custom(_sort_prepared_entity)
 	prepared_metins.sort_custom(_sort_prepared_entity)
 	var staged = AuthoritativeGameplay.new()
 	staged.set_position_validator(position_validator)
@@ -199,6 +249,19 @@ func load_city_content(catalog) -> Dictionary:
 		staged.mobs[record.entity_id]["alpha_adaptation"] = (
 			ALPHA_PLACEHOLDER_GROUP_GROUP_101_AS_SINGLE_WILD_DOG
 		)
+	for record in prepared_field_mobs:
+		var spawn_result: Dictionary = staged.spawn_mob(
+			record.entity_id,
+			record.vnum,
+			record.map_id,
+			record.position
+		)
+		if not spawn_result.ok:
+			return _failure("CONTENT_%s" % spawn_result.code)
+		staged.mobs[record.entity_id]["source_position"] = record.source_position
+		staged.mobs[record.entity_id]["alpha_adaptation"] = (
+			ALPHA_PLACEHOLDER_DETERMINISTIC_FIELD_MOB_POPULATION
+		)
 	for record in prepared_metins:
 		var spawn_result: Dictionary = staged.spawn_mob(
 			record.entity_id,
@@ -222,6 +285,7 @@ func load_city_content(catalog) -> Dictionary:
 		"maps": prepared_towns.size(),
 		"npcs": prepared_npcs.size(),
 		"mobs": prepared_mobs.size(),
+		"field_mobs": prepared_field_mobs.size(),
 		"metins": prepared_metins.size(),
 		"adjusted_spawns": adjusted_spawns,
 		"alpha_adaptation": ALPHA_PLACEHOLDER_GROUP_GROUP_101_AS_SINGLE_WILD_DOG,
@@ -681,6 +745,59 @@ func _prepare_wild_dog_rule(map_id: int, rule_value: Variant) -> Dictionary:
 		"adjusted": position_result.value != source_position,
 		"source_rule_id": str(rule.get("id", "")),
 	})
+
+
+func _prepare_field_mobs(map_id: int, town: Vector2i) -> Dictionary:
+	# Coloca FIELD_MOB_COUNT_PER_MAP individuos de cada vnum de campo en celdas
+	# caminables cercanas al Town, deterministas por (map, vnum, índice). Reutiliza
+	# _walkable_position_for_area_rule (la misma dispersión de perros/piedras).
+	var prepared: Array[Dictionary] = []
+	var map_bounds := CityMapRules.bounds_for(map_id)
+	var vnums: Array = GameplayCatalog.ALPHA_FIELD_MOB_VNUMS
+	for vnum_index in range(vnums.size()):
+		var vnum := int(vnums[vnum_index])
+		for local_index in range(FIELD_MOB_COUNT_PER_MAP):
+			var offset_index := (
+				(vnum_index * FIELD_MOB_COUNT_PER_MAP + local_index)
+				% FIELD_MOB_ANCHOR_OFFSETS.size()
+			)
+			var anchor: Vector2i = town + FIELD_MOB_ANCHOR_OFFSETS[offset_index]
+			var rule := _field_mob_area_rule(map_bounds, anchor)
+			var position_result := _walkable_position_for_area_rule(map_id, rule, anchor)
+			if not position_result.ok:
+				return position_result
+			var entity_id: int = (
+				FIELD_MOB_ENTITY_ID_BASE
+				+ map_id * STATIC_MAP_ID_STRIDE
+				+ vnum_index * 1_000
+				+ local_index
+			)
+			if (
+				entity_id < MOB_ENTITY_ID_BASE
+				or entity_id >= NPC_ENTITY_ID_BASE
+				or entity_id > GameplayCharacterState.MAX_INTEGER
+			):
+				return _failure("CONTENT_ENTITY_ID_OUT_OF_RANGE")
+			prepared.append({
+				"entity_id": entity_id,
+				"vnum": vnum,
+				"map_id": map_id,
+				"position": position_result.value,
+				"source_position": anchor,
+			})
+	return _success(prepared)
+
+
+func _field_mob_area_rule(map_bounds: Rect2i, center: Vector2i) -> Dictionary:
+	# Recuadro local (relativo al origen del mapa) de lado 2*FIELD_MOB_SCAN_PAD
+	# centrado en `center` y recortado a los límites del mapa. Formato idéntico al
+	# de las reglas de área del contenido (bounds_local_source_units).
+	var local_center := center - map_bounds.position
+	var min_x := clampi(local_center.x - FIELD_MOB_SCAN_PAD, 0, map_bounds.size.x)
+	var min_y := clampi(local_center.y - FIELD_MOB_SCAN_PAD, 0, map_bounds.size.y)
+	var max_x := clampi(local_center.x + FIELD_MOB_SCAN_PAD, 0, map_bounds.size.x)
+	var max_y := clampi(local_center.y + FIELD_MOB_SCAN_PAD, 0, map_bounds.size.y)
+	return {"bounds_local_source_units": [min_x, min_y, max_x, max_y]}
 
 
 func _prepare_metin_rule(map_id: int, vnum: int, rule_value: Variant) -> Dictionary:

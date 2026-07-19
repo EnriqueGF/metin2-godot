@@ -17,6 +17,14 @@ const EMPIRE_CHUNJO := 2
 const EMPIRE_JINNO := 3
 
 const MOB_WILD_DOG := 101
+# Mobs de campo canónicos de nivel bajo próximos al Perro Salvaje (mob_proto.txt).
+const MOB_WOLF := 102
+const MOB_WILD_BOAR := 108
+const MOB_BEAR := 110
+const MOB_TIGER := 114
+# Poblado adicional determinista del coordinador además del Perro Salvaje. El
+# orden es estable (índice → offset de dispersión y entity_id en el coordinador).
+const ALPHA_FIELD_MOB_VNUMS := [MOB_WOLF, MOB_WILD_BOAR, MOB_BEAR, MOB_TIGER]
 const NPC_GENERAL_STORE := 9003
 const NPC_CITY_GUARD := 20354
 const NPC_WEAPON_SHOP := 9001
@@ -88,6 +96,76 @@ const WILD_DOG_SOURCE_AGGRESSIVE_SIGHT := 2000
 # gold_min/gold_max). Los mobs sueltan una pila de oro además del ítem.
 const WILD_DOG_GOLD_MIN := 18
 const WILD_DOG_GOLD_MAX := 27
+
+# --- Mobs de campo canónicos añadidos en Alpha -------------------------------
+# Todos los valores son columnas REALES de server/conf/mob_proto.txt (auditado).
+# Nombres localizados de server/gamefiles/conf/mob_names_es.txt. Cada bloque
+# documenta el vnum y la columna del proto (VNUM/LEVEL/ST/DX/HT/DAMAGE_MIN/
+# DAMAGE_MAX/MAX_HP/GOLD_MIN/GOLD_MAX/EXP/DEF/AGGRESSIVE_SIGHT/ATTACK_RANGE).
+# El DROP_ITEM canónico de estos mobs (30028/30004/30010/30038) no existe aún en
+# el catálogo Alpha, así que su drop se sustituye por ITEM_RED_POTION_SMALL
+# (marcado como placeholder). El resto son valores de source verbatim.
+
+# mob_proto.txt vnum=102 (folder=wolf). DROP_ITEM canónico=30028.
+const WOLF_LEVEL := 3
+const WOLF_ST := 4
+const WOLF_DX := 9
+const WOLF_HT := 7
+const WOLF_DEF := 6
+const WOLF_MAX_HP := 162
+const WOLF_DAMAGE_MIN := 23
+const WOLF_DAMAGE_MAX := 28
+const WOLF_SOURCE_ATTACK_RANGE := 175
+const WOLF_SOURCE_AGGRESSIVE_SIGHT := 2000
+const WOLF_GOLD_MIN := 23
+const WOLF_GOLD_MAX := 34
+const WOLF_EXP := 39
+
+# mob_proto.txt vnum=108 (folder=wild_boar). DROP_ITEM canónico=30004.
+const WILD_BOAR_LEVEL := 7
+const WILD_BOAR_ST := 14
+const WILD_BOAR_DX := 7
+const WILD_BOAR_HT := 10
+const WILD_BOAR_DEF := 11
+const WILD_BOAR_MAX_HP := 248
+const WILD_BOAR_DAMAGE_MIN := 30
+const WILD_BOAR_DAMAGE_MAX := 37
+const WILD_BOAR_SOURCE_ATTACK_RANGE := 175
+const WILD_BOAR_SOURCE_AGGRESSIVE_SIGHT := 2000
+const WILD_BOAR_GOLD_MIN := 32
+const WILD_BOAR_GOLD_MAX := 49
+const WILD_BOAR_EXP := 87
+
+# mob_proto.txt vnum=110 (folder=bear). DROP_ITEM canónico=30010.
+const BEAR_LEVEL := 12
+const BEAR_ST := 20
+const BEAR_DX := 10
+const BEAR_HT := 20
+const BEAR_DEF := 16
+const BEAR_MAX_HP := 381
+const BEAR_DAMAGE_MIN := 39
+const BEAR_DAMAGE_MAX := 47
+const BEAR_SOURCE_ATTACK_RANGE := 175
+const BEAR_SOURCE_AGGRESSIVE_SIGHT := 2000
+const BEAR_GOLD_MIN := 44
+const BEAR_GOLD_MAX := 67
+const BEAR_EXP := 147
+
+# mob_proto.txt vnum=114 (folder=tiger). DROP_ITEM canónico=30038. Es el mob más
+# fuerte del conjunto (nivel 18): actúa como mini-jefe de campo en Alpha.
+const TIGER_LEVEL := 18
+const TIGER_ST := 18
+const TIGER_DX := 20
+const TIGER_HT := 27
+const TIGER_DEF := 22
+const TIGER_MAX_HP := 585
+const TIGER_DAMAGE_MIN := 49
+const TIGER_DAMAGE_MAX := 60
+const TIGER_SOURCE_ATTACK_RANGE := 175
+const TIGER_SOURCE_AGGRESSIVE_SIGHT := 2000
+const TIGER_GOLD_MIN := 59
+const TIGER_GOLD_MAX := 88
+const TIGER_EXP := 365
 
 # Progresión canónica (constants.cpp). EXP_TABLE[n] = EXP para pasar de nivel n
 # a n+1; EXP_LOSS_PERCENTS[n] = % de la barra que se pierde al morir fuera de
@@ -277,6 +355,122 @@ const MOBS := {
 		"provenance": "server/conf/mob_proto.txt:vnum=101",
 		"alpha_placeholder_fields": [
 			"deterministic_drop",
+			"aggro_range",
+			"leash_range",
+			"move_per_tick",
+			"attack_cooldown_ticks",
+			"respawn_ticks",
+		],
+	},
+	MOB_WOLF: {
+		"vnum": MOB_WOLF,
+		"display_name_es": "Lobo",
+		"level": WOLF_LEVEL,
+		"st": WOLF_ST,
+		"dx": WOLF_DX,
+		"ht": WOLF_HT,
+		"base_def": WOLF_DEF,
+		"max_hp": WOLF_MAX_HP,
+		"damage_min": WOLF_DAMAGE_MIN,
+		"damage_max": WOLF_DAMAGE_MAX,
+		"source_attack_range": WOLF_SOURCE_ATTACK_RANGE,
+		"source_aggressive_sight": WOLF_SOURCE_AGGRESSIVE_SIGHT,
+		# DROP_ITEM canónico 30028 no está en el catálogo Alpha: se sustituye.
+		"drop_vnum": ITEM_RED_POTION_SMALL,
+		"gold_min": WOLF_GOLD_MIN,
+		"gold_max": WOLF_GOLD_MAX,
+		"exp_reward": WOLF_EXP,
+		"provenance": "server/conf/mob_proto.txt:vnum=102",
+		"alpha_placeholder_fields": [
+			"deterministic_drop",
+			"drop_substitute",
+			"aggro_range",
+			"leash_range",
+			"move_per_tick",
+			"attack_cooldown_ticks",
+			"respawn_ticks",
+		],
+	},
+	MOB_WILD_BOAR: {
+		"vnum": MOB_WILD_BOAR,
+		"display_name_es": "Jabalí",
+		"level": WILD_BOAR_LEVEL,
+		"st": WILD_BOAR_ST,
+		"dx": WILD_BOAR_DX,
+		"ht": WILD_BOAR_HT,
+		"base_def": WILD_BOAR_DEF,
+		"max_hp": WILD_BOAR_MAX_HP,
+		"damage_min": WILD_BOAR_DAMAGE_MIN,
+		"damage_max": WILD_BOAR_DAMAGE_MAX,
+		"source_attack_range": WILD_BOAR_SOURCE_ATTACK_RANGE,
+		"source_aggressive_sight": WILD_BOAR_SOURCE_AGGRESSIVE_SIGHT,
+		# DROP_ITEM canónico 30004 no está en el catálogo Alpha: se sustituye.
+		"drop_vnum": ITEM_RED_POTION_SMALL,
+		"gold_min": WILD_BOAR_GOLD_MIN,
+		"gold_max": WILD_BOAR_GOLD_MAX,
+		"exp_reward": WILD_BOAR_EXP,
+		"provenance": "server/conf/mob_proto.txt:vnum=108",
+		"alpha_placeholder_fields": [
+			"deterministic_drop",
+			"drop_substitute",
+			"aggro_range",
+			"leash_range",
+			"move_per_tick",
+			"attack_cooldown_ticks",
+			"respawn_ticks",
+		],
+	},
+	MOB_BEAR: {
+		"vnum": MOB_BEAR,
+		"display_name_es": "Oso",
+		"level": BEAR_LEVEL,
+		"st": BEAR_ST,
+		"dx": BEAR_DX,
+		"ht": BEAR_HT,
+		"base_def": BEAR_DEF,
+		"max_hp": BEAR_MAX_HP,
+		"damage_min": BEAR_DAMAGE_MIN,
+		"damage_max": BEAR_DAMAGE_MAX,
+		"source_attack_range": BEAR_SOURCE_ATTACK_RANGE,
+		"source_aggressive_sight": BEAR_SOURCE_AGGRESSIVE_SIGHT,
+		# DROP_ITEM canónico 30010 no está en el catálogo Alpha: se sustituye.
+		"drop_vnum": ITEM_RED_POTION_SMALL,
+		"gold_min": BEAR_GOLD_MIN,
+		"gold_max": BEAR_GOLD_MAX,
+		"exp_reward": BEAR_EXP,
+		"provenance": "server/conf/mob_proto.txt:vnum=110",
+		"alpha_placeholder_fields": [
+			"deterministic_drop",
+			"drop_substitute",
+			"aggro_range",
+			"leash_range",
+			"move_per_tick",
+			"attack_cooldown_ticks",
+			"respawn_ticks",
+		],
+	},
+	MOB_TIGER: {
+		"vnum": MOB_TIGER,
+		"display_name_es": "Tigre",
+		"level": TIGER_LEVEL,
+		"st": TIGER_ST,
+		"dx": TIGER_DX,
+		"ht": TIGER_HT,
+		"base_def": TIGER_DEF,
+		"max_hp": TIGER_MAX_HP,
+		"damage_min": TIGER_DAMAGE_MIN,
+		"damage_max": TIGER_DAMAGE_MAX,
+		"source_attack_range": TIGER_SOURCE_ATTACK_RANGE,
+		"source_aggressive_sight": TIGER_SOURCE_AGGRESSIVE_SIGHT,
+		# DROP_ITEM canónico 30038 no está en el catálogo Alpha: se sustituye.
+		"drop_vnum": ITEM_RED_POTION_SMALL,
+		"gold_min": TIGER_GOLD_MIN,
+		"gold_max": TIGER_GOLD_MAX,
+		"exp_reward": TIGER_EXP,
+		"provenance": "server/conf/mob_proto.txt:vnum=114",
+		"alpha_placeholder_fields": [
+			"deterministic_drop",
+			"drop_substitute",
 			"aggro_range",
 			"leash_range",
 			"move_per_tick",
