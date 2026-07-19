@@ -39,6 +39,7 @@ func _run_all() -> void:
 	_test_item_variety_and_field_drops()
 	_test_body_armor_equipment()
 	_test_main_quest_lv2_chain()
+	_test_class_active_skills()
 	_test_full_authoritative_traversal()
 
 
@@ -911,6 +912,146 @@ func _test_shop_sell() -> void:
 	_check_equal(result.code, "EMPTY_INVENTORY_SLOT", "cannot sell from an empty slot")
 
 
+# Fundación de habilidades: una skill activa de ataque por clase que consume SP,
+# respeta cooldown y hace daño escalado sobre la ruta melee/muerte real.
+func _test_class_active_skills() -> void:
+	# 1) Integridad del catálogo: una skill por clase, con vnum real y valores >0.
+	var expected_vnums := {
+		GameplayCatalog.CLASS_WARRIOR: GameplayCatalog.SKILL_WARRIOR_TRES_CORTES,
+		GameplayCatalog.CLASS_ASSASSIN: GameplayCatalog.SKILL_ASSASSIN_EMBOSCADA,
+		GameplayCatalog.CLASS_SURA: GameplayCatalog.SKILL_SURA_GOLPE_DEDO,
+		GameplayCatalog.CLASS_SHAMAN: GameplayCatalog.SKILL_SHAMAN_TALISMAN,
+	}
+	for class_id: String in GameplayCatalog.SUPPORTED_CLASSES:
+		var catalog_skill := GameplayCatalog.class_active_skill(class_id)
+		_check(not catalog_skill.is_empty(), "la clase %s tiene una skill activa" % class_id)
+		_check_equal(int(catalog_skill.vnum), int(expected_vnums[class_id]), "%s mapea al vnum real de su 1ª skill" % class_id)
+		_check_equal(String(catalog_skill.class_id), class_id, "la skill de %s declara su clase" % class_id)
+		_check(int(catalog_skill.sp_cost) > 0, "la skill de %s cuesta SP > 0" % class_id)
+		_check(int(catalog_skill.cooldown_ticks) > 0, "la skill de %s tiene cooldown > 0" % class_id)
+		_check(int(catalog_skill.power_percent) > 100, "la skill de %s pega más que un golpe normal" % class_id)
+		_check_equal(
+			int(GameplayCatalog.skill(int(catalog_skill.vnum)).vnum),
+			int(catalog_skill.vnum),
+			"skill(vnum) resuelve la misma entrada que class_active_skill(%s)" % class_id
+		)
+	# Fail-closed: un vnum de skill inexistente no resuelve.
+	_check(GameplayCatalog.skill(999_999).is_empty(), "un vnum de skill inexistente no resuelve")
+
+	var skill := GameplayCatalog.class_active_skill(GameplayCatalog.CLASS_WARRIOR)
+	var power: int = int(skill.power_percent)
+	var sp_cost: int = int(skill.sp_cost)
+
+	# 2) Daño escalado + consumo EXACTO de SP. Dos mundos idénticos con el mismo RNG
+	# sembrado: el golpe normal y la habilidad tiran el MISMO daño base, así que la
+	# habilidad = base * power/100 exacto (y > golpe normal porque power > 100).
+	var world_a := AuthoritativeGameplay.new()
+	var hero_a = GameplayCharacterState.create_warrior(3101, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world_a.add_character(hero_a).ok, "skill: héroe de referencia entra")
+	_equip_starter_sword(hero_a)
+	_check(world_a.spawn_mob(310_101, GameplayCatalog.MOB_WILD_DOG, 1, hero_a.position + Vector2i(100, 0)).ok, "skill: perro de referencia aparece")
+	_check(world_a.process_command(_command(
+		GameplayProtocolV1.SELECT_TARGET, hero_a.character_id, 1, {"target_entity_id": 310_101}
+	)).ok, "skill: perro de referencia seleccionable")
+	var normal := world_a.process_command(_command(GameplayProtocolV1.ATTACK, hero_a.character_id, 2))
+	_check(normal.ok, "skill: golpe normal de referencia aterriza")
+	var normal_damage: int = int(normal.data.damage)
+
+	var world_b := AuthoritativeGameplay.new()
+	var hero_b = GameplayCharacterState.create_warrior(3101, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world_b.add_character(hero_b).ok, "skill: héroe de la habilidad entra")
+	_equip_starter_sword(hero_b)
+	_check(world_b.spawn_mob(310_101, GameplayCatalog.MOB_WILD_DOG, 1, hero_b.position + Vector2i(100, 0)).ok, "skill: perro de la habilidad aparece")
+	var sp_before: int = hero_b.sp
+	var used := world_b.process_command(_command(
+		GameplayProtocolV1.USE_SKILL, hero_b.character_id, 1,
+		{"skill_vnum": int(skill.vnum), "target_entity_id": 310_101}
+	))
+	_check(used.ok, "skill: USE_SKILL aterriza")
+	_check_equal(hero_b.sp, sp_before - sp_cost, "usar la skill consume EXACTAMENTE su coste de SP")
+	_check_equal(int(used.data.damage), normal_damage * power / 100, "el daño de la skill = daño base melee * power/100")
+	_check(int(used.data.damage) > normal_damage, "con power>100 la skill pega más que el golpe normal")
+	_check_equal(int(used.data.sp), hero_b.sp, "la respuesta expone el SP restante")
+	_check_equal(int(used.data.cooldown_ticks), int(skill.cooldown_ticks), "la respuesta expone el cooldown al cliente")
+	_check(_event_seen(world_b.events, "skill_used"), "se registra el evento skill_used")
+
+	# 3) Cooldown: un segundo uso inmediato (mismo tick) se rechaza aunque sobre SP.
+	hero_b.sp = hero_b.max_sp
+	var immediate := world_b.process_command(_command(
+		GameplayProtocolV1.USE_SKILL, hero_b.character_id, 2,
+		{"skill_vnum": int(skill.vnum), "target_entity_id": 310_101}
+	))
+	_check_equal(immediate.code, "SKILL_ON_COOLDOWN", "un segundo uso inmediato respeta el cooldown")
+	# Tras transcurrir el cooldown vuelve a estar disponible (héroe/mob saneados para
+	# aislar la lógica de cooldown del combate por ticks).
+	world_b.advance_ticks(int(skill.cooldown_ticks))
+	hero_b.hp = hero_b.max_hp
+	hero_b.is_dead = false
+	hero_b.respawn_at_tick = 0
+	hero_b.sp = hero_b.max_sp
+	if not world_b.mobs[310_101].alive:
+		world_b.mobs[310_101].alive = true
+		world_b.mobs[310_101].hp = world_b.mobs[310_101].max_hp
+	var ready := world_b.process_command(_command(
+		GameplayProtocolV1.USE_SKILL, hero_b.character_id, 3,
+		{"skill_vnum": int(skill.vnum), "target_entity_id": 310_101}
+	))
+	_check(ready.ok, "tras el cooldown la skill vuelve a estar disponible")
+
+	# 4) SP insuficiente: con SP por debajo del coste la skill se rechaza sin gastar.
+	var world_sp := AuthoritativeGameplay.new()
+	var hero_sp = GameplayCharacterState.create_warrior(3102, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world_sp.add_character(hero_sp).ok, "skill: héroe sin SP entra")
+	_equip_starter_sword(hero_sp)
+	_check(world_sp.spawn_mob(310_201, GameplayCatalog.MOB_WILD_DOG, 1, hero_sp.position + Vector2i(100, 0)).ok, "skill: perro sin-SP aparece")
+	hero_sp.sp = sp_cost - 1
+	var mob_hp_before: int = world_sp.mobs[310_201].hp
+	var poor := world_sp.process_command(_command(
+		GameplayProtocolV1.USE_SKILL, hero_sp.character_id, 1,
+		{"skill_vnum": int(skill.vnum), "target_entity_id": 310_201}
+	))
+	_check_equal(poor.code, "NOT_ENOUGH_SP", "sin SP suficiente la skill se rechaza")
+	_check_equal(hero_sp.sp, sp_cost - 1, "un rechazo por SP no gasta SP")
+	_check_equal(world_sp.mobs[310_201].hp, mob_hp_before, "un rechazo por SP no hace daño")
+
+	# 5) Skill de otra clase: un guerrero no puede lanzar la skill del asesino.
+	var world_cls := AuthoritativeGameplay.new()
+	var hero_cls = GameplayCharacterState.create_warrior(3103, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world_cls.add_character(hero_cls).ok, "skill: héroe de clase entra")
+	_check(world_cls.spawn_mob(310_301, GameplayCatalog.MOB_WILD_DOG, 1, hero_cls.position + Vector2i(100, 0)).ok, "skill: perro de clase aparece")
+	var wrong := world_cls.process_command(_command(
+		GameplayProtocolV1.USE_SKILL, hero_cls.character_id, 1,
+		{"skill_vnum": GameplayCatalog.SKILL_ASSASSIN_EMBOSCADA, "target_entity_id": 310_301}
+	))
+	_check_equal(wrong.code, "SKILL_WRONG_CLASS", "un guerrero no puede usar la skill del asesino")
+
+	# 6) La skill mata al mob y dispara la ruta de muerte real (drop del mob).
+	var world_kill := AuthoritativeGameplay.new()
+	var hero_kill = GameplayCharacterState.create_warrior(3104, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world_kill.add_character(hero_kill).ok, "skill: héroe verdugo entra")
+	_equip_starter_sword(hero_kill)
+	_check(world_kill.spawn_mob(310_401, GameplayCatalog.MOB_WILD_DOG, 1, hero_kill.position + Vector2i(100, 0)).ok, "skill: perro verdugo aparece")
+	# El perro queda a poca vida: la habilidad lo remata en un uso.
+	world_kill.mobs[310_401].hp = 5
+	var kill := world_kill.process_command(_command(
+		GameplayProtocolV1.USE_SKILL, hero_kill.character_id, 1,
+		{"skill_vnum": int(skill.vnum), "target_entity_id": 310_401}
+	))
+	_check(kill.ok, "skill: el remate aterriza")
+	_check(bool(kill.data.killed), "la habilidad mata al mob")
+	_check(not world_kill.mobs[310_401].alive, "el mob rematado por la skill queda muerto")
+	_check(int(kill.data.drop_entity_id) > 0, "matar con la skill genera un drop")
+	_check(
+		world_kill.drops.has(int(kill.data.drop_entity_id)),
+		"el drop de la muerte por skill existe en el mundo"
+	)
+	_check_equal(
+		int(world_kill.drops[int(kill.data.drop_entity_id)].vnum),
+		GameplayCatalog.ITEM_RED_POTION_SMALL,
+		"el drop es el ítem canónico del Perro Salvaje"
+	)
+
+
 func _test_full_authoritative_traversal() -> void:
 	var world := AuthoritativeGameplay.new()
 	var hero = GameplayCharacterState.create_warrior(1001, GameplayCatalog.EMPIRE_SHINSOO)
@@ -1334,6 +1475,15 @@ func _quest_completed_seen(events: Array[Dictionary], quest: String) -> bool:
 		if event.type == "quest_completed" and String(event.get("quest", "")) == quest:
 			return true
 	return false
+
+
+func _equip_starter_sword(hero) -> void:
+	var sword: Dictionary = hero.add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 1)
+	_check(sword.ok, "skill: el héroe recibe la espada inicial")
+	_check(
+		hero.move_inventory_item_to_equipment(sword.slot, GameplayCatalog.EQUIPMENT_WEAPON).ok,
+		"skill: el héroe equipa la espada inicial"
+	)
 
 
 func _command(type_name: String, character_id: int, sequence: int, fields: Dictionary = {}) -> Dictionary:

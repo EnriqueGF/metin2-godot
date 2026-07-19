@@ -26,6 +26,7 @@ const SHOP_SELL := "shop_sell"
 const QUEST_INTERACT := "quest_interact"
 const TRAVEL := "travel"
 const DISTRIBUTE_STAT := "distribute_stat"
+const USE_SKILL := "use_skill"
 const GAMEPLAY_COMMAND_RESPONSE := "gameplay_command_response"
 const GAMEPLAY_SNAPSHOT := "gameplay_snapshot"
 
@@ -52,6 +53,7 @@ const FIELDS_BY_TYPE := {
 	QUEST_INTERACT: COMMON_FIELDS + ["npc_entity_id"],
 	TRAVEL: COMMON_FIELDS + ["destination_map_id"],
 	DISTRIBUTE_STAT: COMMON_FIELDS + ["stat_name"],
+	USE_SKILL: COMMON_FIELDS + ["skill_vnum", "target_entity_id"],
 }
 const COMMAND_RESPONSE_FIELDS := [
 	"protocol_version", "type", "request_id", "command_type", "character_id", "sequence",
@@ -214,6 +216,13 @@ static func validate_command(command: Variant) -> Dictionary:
 			):
 				return _failure(CODE_INVALID_FIELDS)
 			normalized["stat_name"] = command.stat_name
+		USE_SKILL:
+			var skill_result := _bounded_integer(command.skill_vnum, 1, MAX_INTEGER)
+			var skill_target_result := _bounded_integer(command.target_entity_id, 1, MAX_INTEGER)
+			if not skill_result.ok or not skill_target_result.ok:
+				return _failure(CODE_INVALID_FIELDS)
+			normalized["skill_vnum"] = skill_result.value
+			normalized["target_entity_id"] = skill_target_result.value
 		ATTACK:
 			pass
 	return _success(normalized)

@@ -35,6 +35,10 @@ var selected_targets: Dictionary = {}
 # Último tick en que cada personaje dio o recibió daño; la regeneración natural
 # solo actúa tras estar fuera de combate durante el intervalo.
 var _last_combat_tick: Dictionary = {}
+# Cooldown de habilidades por personaje/skill: {character_id: {skill_vnum: next_tick}}.
+# Vive SOLO en el servidor: no forma parte del gameplay_snapshot ni del contrato de
+# estado persistido. El cliente conoce el cooldown por la respuesta de USE_SKILL.
+var _skill_cooldowns: Dictionary = {}
 # Rango de entity_id reservado para los mobs invocados por las oleadas de piedra.
 var _next_wave_entity_id: int = 900_000_000
 var events: Array[Dictionary] = []
@@ -93,6 +97,7 @@ func remove_character(character_id: int) -> Dictionary:
 		return _failure("CHARACTER_NOT_FOUND")
 	players.erase(character_id)
 	selected_targets.erase(character_id)
+	_skill_cooldowns.erase(character_id)
 	for mob in mobs.values():
 		if mob.target_character_id == character_id:
 			mob.target_character_id = 0
@@ -207,6 +212,8 @@ func process_command(command: Variant) -> Dictionary:
 			return _travel(state, normalized)
 		GameplayProtocolV1.DISTRIBUTE_STAT:
 			return _distribute_stat(state, normalized)
+		GameplayProtocolV1.USE_SKILL:
+			return _use_skill(state, normalized)
 	return _failure("UNSUPPORTED_TYPE", normalized.sequence)
 
 
@@ -366,6 +373,79 @@ func _attack(state, command: Dictionary) -> Dictionary:
 		"target_hp": int(mob.hp),
 		"killed": mob.hp == 0,
 		"drop_entity_id": drop_entity_id,
+	}, command.sequence)
+
+
+# Habilidad activa de ataque: consume SP, respeta cooldown por personaje/skill y
+# hace daño escalado sobre la misma ruta melee/muerte que el ataque normal (drops,
+# oleadas de piedra, EXP y misiones). El objetivo llega en el propio comando
+# (target_entity_id); se valida vivo, mismo mapa, en rango y con línea despejada,
+# igual que _attack. El cooldown vive solo en el servidor (_skill_cooldowns), no en
+# el snapshot; se expone al cliente en la respuesta.
+func _use_skill(state, command: Dictionary) -> Dictionary:
+	if state.is_dead:
+		return _failure("PLAYER_DEAD", command.sequence)
+	var skill := GameplayCatalog.skill(int(command.skill_vnum))
+	if skill.is_empty():
+		return _failure("UNKNOWN_SKILL", command.sequence)
+	if String(skill.class_id) != String(state.class_id):
+		return _failure("SKILL_WRONG_CLASS", command.sequence)
+	var target_id: int = command.target_entity_id
+	if not mobs.has(target_id):
+		return _failure("TARGET_NOT_FOUND", command.sequence)
+	var mob: Dictionary = mobs[target_id]
+	if not mob.alive:
+		return _failure("TARGET_NOT_ALIVE", command.sequence)
+	if mob.map_id != state.map_id:
+		return _failure("TARGET_ON_OTHER_MAP", command.sequence)
+	if not _within_range(state.position, mob.position, GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_RANGE):
+		return _failure("SKILL_OUT_OF_RANGE", command.sequence)
+	if not _segment_is_walkable(state.map_id, state.position, mob.position):
+		return _failure("SKILL_BLOCKED", command.sequence)
+	var sp_cost := int(skill.sp_cost)
+	if state.sp < sp_cost:
+		return _failure("NOT_ENOUGH_SP", command.sequence)
+	var cooldowns: Dictionary = _skill_cooldowns.get(state.character_id, {})
+	if tick < int(cooldowns.get(int(skill.vnum), 0)):
+		return _failure("SKILL_ON_COOLDOWN", command.sequence)
+
+	# Todas las precondiciones pasan: solo ahora se tira el daño para NO perturbar el
+	# RNG de combate en comandos rechazados. Misma tirada melee que el ataque normal;
+	# la habilidad la escala por power_percent/100 (división entera, determinista).
+	var base_damage := _roll_player_melee_damage(state, mob)
+	var damage := base_damage * int(skill.power_percent) / 100
+	state.sp -= sp_cost
+	var next_skill_tick := mini(GameplayCharacterState.MAX_INTEGER, tick + int(skill.cooldown_ticks))
+	cooldowns[int(skill.vnum)] = next_skill_tick
+	_skill_cooldowns[state.character_id] = cooldowns
+	mob.hp = maxi(0, int(mob.hp) - damage)
+	mobs[target_id] = mob
+	_last_combat_tick[state.character_id] = tick
+	_record_event("skill_used", {
+		"character_id": state.character_id,
+		"skill_vnum": int(skill.vnum),
+		"target_entity_id": target_id,
+		"damage": damage,
+		"sp_cost": sp_cost,
+		"sp": state.sp,
+	})
+	# Piedra Metin: la habilidad también dispara sus oleadas al cruzar umbrales.
+	if mob.hp > 0 and GameplayCatalog.is_metin_stone(int(mob.vnum)):
+		_maybe_spawn_metin_waves(mob)
+	var drop_entity_id := 0
+	if mob.hp == 0:
+		drop_entity_id = _kill_mob(mob, state.character_id)
+	return _success({
+		"skill_vnum": int(skill.vnum),
+		"target_entity_id": target_id,
+		"damage": damage,
+		"target_hp": int(mob.hp),
+		"killed": mob.hp == 0,
+		"drop_entity_id": drop_entity_id,
+		"sp": state.sp,
+		"sp_cost": sp_cost,
+		"cooldown_ticks": int(skill.cooldown_ticks),
+		"next_skill_tick": next_skill_tick,
 	}, command.sequence)
 
 

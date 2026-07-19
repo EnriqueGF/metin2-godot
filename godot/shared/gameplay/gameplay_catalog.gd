@@ -993,3 +993,115 @@ static func compute_melee_damage(
 		# Golpe mínimo garantizado: el original tira Random(1,5).
 		dam = low_roll
 	return dam
+
+
+# --- Fundación de habilidades activas (Alpha 0.1) -----------------------------
+# UNA habilidad ACTIVA de ataque por clase: la PRIMERA de cada rama ofensiva
+# (menor vnum) del árbol de skills del cliente 0.4.1.
+#
+# PROVENANCE (importante): a diferencia de lo que asumía el diseño, el
+# `skill_proto` SÍ es legible en el árbol: `client/.../locale/es/skilltable.txt`
+# (mismo formato que la tabla SQL skill_proto del servidor; parser confirmado en
+# client `PythonSkill.cpp`, enum `TABLE_TOKEN_TYPE_*`). De ahí salen valores
+# REALES:
+#   * POINT_POLY  (col 8)  = fórmula de daño (SPELL).
+#   * SP_COST_POLY(col 9)  = coste de SP; se evalúa con k = SkillPower/100.
+#   * COOLDOWN    (col 12) = cooldown en segundos (constante a este nivel).
+# El `skill_power.txt` del servidor resultó ser una curva GLOBAL nivel->k (idéntica
+# para todas las skills; nivel 1 = 5 -> k = 0.05), NO un multiplicador por skill.
+# Por eso `sp_cost` y `cooldown_ticks` se toman REALES de skilltable.txt, mientras
+# `power_percent` (multiplicador sobre la tirada de daño melee del Alpha) es un
+# ALPHA_PLACEHOLDER: el daño real vive en fórmulas SPELL heterogéneas (melee usa
+# `atk`, magia usa `iq/mwep`) que el modelo de daño simplificado del Alpha no
+# reproduce; se elige >100 (skill = golpe reforzado) informado por cada POINT_POLY.
+#
+# Nombres display en español de `client/.../locale/es/skilldesc.txt`.
+# Vnums/coreano de skilltable.txt. k(nivel 1) = 5/100 = 0.05 (char_skill.cpp:1597).
+const SKILL_WARRIOR_TRES_CORTES := 1     # 삼연참 (bType 1, MELEE)
+const SKILL_ASSASSIN_EMBOSCADA := 31     # 암습   (bType 2, MELEE)
+const SKILL_SURA_GOLPE_DEDO := 61        # 쇄령지 (bType 3, MELEE, PENETRATE)
+const SKILL_SHAMAN_TALISMAN := 91        # 비파부 (bType 4, MAGIC, SPLASH)
+
+# Tasa de ticks del servidor (20 Hz), igual que la regen natural (60 ticks = 3 s).
+# Convierte el cooldown REAL en segundos de skilltable.txt a ticks del dominio.
+const SKILL_TICKS_PER_SECOND := 20
+
+const SKILLS := {
+	SKILL_WARRIOR_TRES_CORTES: {
+		"vnum": SKILL_WARRIOR_TRES_CORTES,
+		"display_name_es": "Corte de tres maneras",
+		"class_id": CLASS_WARRIOR,
+		# REAL: SP_COST_POLY "40+100*k" @ nivel 1 (k=0.05) = 45.
+		"sp_cost": 45,
+		# REAL: COOLDOWN_POLY = 12 s -> 12 * 20 = 240 ticks.
+		"cooldown_ticks": 12 * SKILL_TICKS_PER_SECOND,
+		# alpha_placeholder: multiplicador sobre la tirada melee. Real POINT_POLY:
+		# -(1.1*atk+(0.5*atk+1.5*str)*k) (~1.1*atk, golpe de 3 cortes).
+		"power_percent": 150,
+		"skill_type": "melee",
+		"provenance": "skilltable.txt/skilldesc.txt vnum=1 (삼연참); SP=40+100*k@L1=45; cd=12s; POINT_POLY=-(1.1*atk+(0.5*atk+1.5*str)*k)",
+		"alpha_placeholder_fields": ["power_percent"],
+	},
+	SKILL_ASSASSIN_EMBOSCADA: {
+		"vnum": SKILL_ASSASSIN_EMBOSCADA,
+		"display_name_es": "Emboscada",
+		"class_id": CLASS_ASSASSIN,
+		# REAL: SP_COST_POLY "40+160*k" @ nivel 1 (k=0.05) = 48.
+		"sp_cost": 48,
+		# REAL: COOLDOWN_POLY = 15 s -> 300 ticks.
+		"cooldown_ticks": 15 * SKILL_TICKS_PER_SECOND,
+		# alpha_placeholder. Real POINT_POLY:
+		# -(atk+(1.2*atk+number(500,700)+dex*4+str*4)*k) (burst con término plano).
+		"power_percent": 140,
+		"skill_type": "melee",
+		"provenance": "skilltable.txt/skilldesc.txt vnum=31 (암습); SP=40+160*k@L1=48; cd=15s; POINT_POLY=-(atk+(1.2*atk+number(500,700)+dex*4+str*4)*k)",
+		"alpha_placeholder_fields": ["power_percent"],
+	},
+	SKILL_SURA_GOLPE_DEDO: {
+		"vnum": SKILL_SURA_GOLPE_DEDO,
+		"display_name_es": "Golpe de dedo",
+		"class_id": CLASS_SURA,
+		# REAL: SP_COST_POLY "30+140*k" @ nivel 1 (k=0.05) = 37.
+		"sp_cost": 37,
+		# REAL: COOLDOWN_POLY = 10 s -> 200 ticks.
+		"cooldown_ticks": 10 * SKILL_TICKS_PER_SECOND,
+		# alpha_placeholder. Real POINT_POLY:
+		# -(atk+2*lv+iq*2+(2*atk+str*4+iq*14)*k) (flag PENETRATE en el original).
+		"power_percent": 135,
+		"skill_type": "melee",
+		"provenance": "skilltable.txt/skilldesc.txt vnum=61 (쇄령지); SP=30+140*k@L1=37; cd=10s; POINT_POLY=-(atk+2*lv+iq*2+(2*atk+str*4+iq*14)*k)",
+		"alpha_placeholder_fields": ["power_percent"],
+	},
+	SKILL_SHAMAN_TALISMAN: {
+		"vnum": SKILL_SHAMAN_TALISMAN,
+		"display_name_es": "Talismán Volador",
+		"class_id": CLASS_SHAMAN,
+		# REAL: SP_COST_POLY "30+160*k" @ nivel 1 (k=0.05) = 38.
+		"sp_cost": 38,
+		# REAL: COOLDOWN_POLY = 7 s -> 140 ticks.
+		"cooldown_ticks": 7 * SKILL_TICKS_PER_SECOND,
+		# alpha_placeholder. Real POINT_POLY (mágica, sin `atk`; aproximada sobre la
+		# tirada melee del Alpha): -(70+4*lv+(20*iq+5*mwep+50)*ar*k).
+		"power_percent": 160,
+		"skill_type": "magic",
+		"provenance": "skilltable.txt/skilldesc.txt vnum=91 (비파부); SP=30+160*k@L1=38; cd=7s; POINT_POLY=-(70+4*lv+(20*iq+5*mwep+50)*ar*k)",
+		"alpha_placeholder_fields": ["power_percent"],
+	},
+}
+
+
+static func skill(vnum: int) -> Dictionary:
+	return SKILLS.get(vnum, {}).duplicate(true)
+
+
+# Única habilidad activa de ataque de una clase soportada. Devuelve {} para clases
+# sin skill registrada (fail-closed). El orden de SKILLS es estable (una por clase).
+static func class_active_skill(class_id: String) -> Dictionary:
+	for vnum in SKILLS:
+		if String(SKILLS[vnum].class_id) == class_id:
+			return SKILLS[vnum].duplicate(true)
+	return {}
+
+
+static func is_supported_skill(vnum: int) -> bool:
+	return SKILLS.has(vnum)
