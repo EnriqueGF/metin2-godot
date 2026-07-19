@@ -1118,6 +1118,9 @@ func _taskbar_fill(
 func _taskbar_texture_button(group: String, button_position: Vector2) -> TextureButton:
 	var button := TextureButton.new()
 	button.position = button_position
+	# Sin foco de teclado: si no, un botón enfocado se activaría con Espacio (que
+	# solo debe atacar) o Intro, abriendo ventanas sin querer.
+	button.focus_mode = Control.FOCUS_NONE
 	button.texture_normal = _texture("taskbar_%s_01" % group)
 	button.texture_hover = _texture("taskbar_%s_02" % group)
 	button.texture_pressed = _texture("taskbar_%s_03" % group)
@@ -1127,6 +1130,7 @@ func _taskbar_texture_button(group: String, button_position: Vector2) -> Texture
 func _minimap_texture_button(group: String, button_position: Vector2) -> TextureButton:
 	var button := TextureButton.new()
 	button.position = button_position
+	button.focus_mode = Control.FOCUS_NONE
 	button.texture_normal = _texture("minimap_%s_default" % group)
 	button.texture_hover = _texture("minimap_%s_over" % group)
 	button.texture_pressed = _texture("minimap_%s_down" % group)
@@ -1408,6 +1412,26 @@ func _on_system_window_pressed() -> void:
 func toggle_system_menu() -> void:
 	if _system_modal != null:
 		_system_modal.toggle_window()
+
+
+# Atajos de teclado canónicos: I = inventario, C = personaje, M = mapa.
+func toggle_inventory() -> void:
+	if _inventory_modal != null:
+		_inventory_modal.toggle_window()
+
+
+func toggle_character() -> void:
+	if _character_modal != null:
+		_character_modal.toggle_window()
+
+
+func toggle_minimap() -> void:
+	if _minimap_open_button == null:
+		return
+	if _minimap_open_button.visible:
+		_on_minimap_open_pressed()
+	else:
+		_on_minimap_close_pressed()
 
 
 func _on_minimap_close_pressed() -> void:

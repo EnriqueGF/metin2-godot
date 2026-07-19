@@ -585,12 +585,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		and not event.echo
 	):
 		return
+	# _unhandled_input no se dispara si un campo de texto (chat) consume la tecla,
+	# así que escribir en el chat no abre ventanas.
 	if event.physical_keycode == KEY_SPACE:
 		request_attack()
 		get_viewport().set_input_as_handled()
 	elif event.keycode == KEY_ESCAPE:
 		# ESC abre/cierra el menú de sistema (menú de escape), como en Metin2.
 		hud.call("toggle_system_menu")
+		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_I:
+		hud.call("toggle_inventory")
+		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_C:
+		hud.call("toggle_character")
+		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_M:
+		hud.call("toggle_minimap")
 		get_viewport().set_input_as_handled()
 
 
