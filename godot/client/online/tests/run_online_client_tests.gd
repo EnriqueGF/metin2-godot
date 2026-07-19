@@ -14,6 +14,7 @@ const OnlineCommands = preload("res://client/online/online_commands.gd")
 const OnlineAvatarRegistry = preload(
 	"res://client/online/presentation/avatar_registry.gd"
 )
+const WarriorActor = preload("res://client/online/presentation/warrior_actor.gd")
 const OnlineClientRoot = preload("res://client/online/online_client_root.gd")
 const MockOnlineClientTransport = preload(
 	"res://client/online/transport/mock_online_transport.gd"
@@ -51,6 +52,7 @@ func _run_tests() -> void:
 	_test_enet_adapter_login_roster_create_and_select()
 	_test_enet_adapter_gameplay_chat_sequences_and_backpressure()
 	_test_snapshot_registry_local_remote_and_map_change()
+	_test_remote_avatar_builds_class_model()
 	_test_gameplay_entity_reconciliation_and_selection_metadata()
 	await _test_combined_city_loader_all_six()
 	_test_root_mock_flow_and_hud_commands()
@@ -553,6 +555,32 @@ func _test_snapshot_registry_local_remote_and_map_change() -> void:
 		CitySourceTransform.source_global_to_godot(3, city_two_spawn),
 		"map transition recenters local avatar in new City",
 	)
+	registry.free()
+
+
+func _test_remote_avatar_builds_class_model() -> void:
+	# Un world_snapshot con un remoto NO guerrero debe construir su presentador con el
+	# modelo de cuerpo de esa clase (igual que el avatar local), no con el guerrero por
+	# defecto. El local es guerrero; el remoto (777) es Sura.
+	var registry := OnlineAvatarRegistry.new()
+	root.add_child(registry)
+	_assert_true(registry.configure_local_character(101), "registry accepts local warrior")
+	var local_spawn := CityMapRules.default_spawn(1)
+	var applied: Dictionary = registry.apply_world_snapshot(_snapshot(1, [
+		_player(501, 101, 1, local_spawn, 900, 0, GameplayCatalog.CLASS_WARRIOR),
+		_player(777, 202, 1, local_spawn + Vector2i(500, 1000), 1800, 0, GameplayCatalog.CLASS_SURA),
+	]))
+	_assert_true(applied.ok, "snapshot with a Sura remote is applied")
+	_assert_equal(registry.remote_avatars.size(), 1, "the Sura remote is registered")
+	var remote: Node3D = registry.remote_avatars.get(777)
+	_assert_true(remote != null, "the remote presenter exists for entity 777")
+	if remote != null:
+		_assert_equal(remote.class_id, GameplayCatalog.CLASS_SURA, "remote records its Sura class")
+		_assert_equal(
+			remote._actor.character_id,
+			WarriorActor.class_model_for(GameplayCatalog.CLASS_SURA),
+			"remote builds the Sura body model, not the default warrior",
+		)
 	registry.free()
 
 
@@ -1145,11 +1173,13 @@ func _player(
 	map_id: int,
 	position: Vector2i,
 	rotation_tenths: int,
-	ack_sequence: int
+	ack_sequence: int,
+	class_id: String = "warrior"
 ) -> Dictionary:
 	return {
 		"entity_id": entity_id,
 		"character_id": character_id,
+		"class_id": class_id,
 		"map_id": map_id,
 		"position_x": position.x,
 		"position_y": position.y,

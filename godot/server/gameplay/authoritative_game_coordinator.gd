@@ -342,6 +342,9 @@ func join_player(session_id: String, summary: Variant) -> Dictionary:
 		var identity_result := _validate_summary_identity(normalized, live_movement, live_gameplay)
 		if not identity_result.ok:
 			return identity_result
+		# La clase autoritativa vive en el agregado de gameplay; la reponemos en la
+		# proyección de movimiento para que el world_snapshot lleve el modelo de clase.
+		live_movement.class_id = live_gameplay.class_id
 		var rebind_result: Dictionary = movement_world.join_preloaded_player(
 			session_id,
 			live_movement
@@ -396,6 +399,10 @@ func join_player(session_id: String, summary: Variant) -> Dictionary:
 	var gameplay_add: Dictionary = gameplay_world.add_character(gameplay)
 	if not gameplay_add.ok:
 		return _failure(gameplay_add.code)
+	# La clase la posee el agregado de gameplay (persistido); la reponemos en la
+	# proyección de movimiento (que no la persiste) para que el world_snapshot
+	# lleve el modelo de clase de cada jugador. Fail-closed al "warrior" por defecto.
+	movement.class_id = gameplay.class_id
 	var movement_add: Dictionary = movement_world.join_preloaded_player(session_id, movement)
 	if not movement_add.ok:
 		gameplay_world.remove_character(character_id)
@@ -594,6 +601,9 @@ func _states_from_summary(summary: Dictionary) -> Dictionary:
 	movement.display_name = str(summary.display_name)
 	movement.map_id = map_id
 	movement.position = spawn
+	# El archetype validado del summary ES el class_id; la proyección de movimiento
+	# lo lleva para que el world_snapshot transporte el modelo de clase del jugador.
+	movement.class_id = archetype
 	# El archetype del summary ES el class_id: fluye validado hasta el estado.
 	var gameplay = GameplayCharacterState.create_character(
 		int(summary.character_id),

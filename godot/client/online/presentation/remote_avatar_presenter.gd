@@ -2,8 +2,20 @@ class_name RemoteAvatarPresenter
 extends Node3D
 const WarriorActor = preload("res://client/online/presentation/warrior_actor.gd")
 
+# Nombres localizados de las 4 clases jugables para la etiqueta flotante del
+# remoto. Fail-closed a "Guerrero" para cualquier clase no listada.
+const CLASS_NAMES_ES := {
+	"warrior": "Guerrero",
+	"assassin": "Asesino",
+	"sura": "Sura",
+	"shaman": "Chamán",
+}
+
 var entity_id := 0
 var character_id := 0
+# Clase canónica del remoto; gobierna el modelo de cuerpo del actor. Fail-closed a
+# "warrior" hasta que configure() reciba la clase del world_snapshot.
+var class_id := "warrior"
 var last_snapshot_sequence := 0
 var interpolation_rate := 12.0
 var _target_position := Vector3.ZERO
@@ -17,9 +29,14 @@ func _ready() -> void:
 	_build_explicit_placeholder()
 
 
-func configure(new_entity_id: int, new_character_id: int) -> void:
+func configure(
+	new_entity_id: int,
+	new_character_id: int,
+	new_class_id := "warrior"
+) -> void:
 	entity_id = new_entity_id
 	character_id = new_character_id
+	class_id = new_class_id
 	name = "RemoteAvatar_%d" % entity_id
 
 
@@ -70,10 +87,13 @@ func _process(delta: float) -> void:
 func _build_explicit_placeholder() -> void:
 	_actor = WarriorActor.new()
 	_actor.name = "WarriorActor"
+	# Igual que el avatar local: fija el modelo de clase ANTES de entrar al árbol
+	# para que el _ready() del actor construya el cuerpo de la clase del remoto.
+	_actor.set_class_model(class_id)
 	add_child(_actor)
 
 	var label := Label3D.new()
-	label.text = "Guerrero"
+	label.text = String(CLASS_NAMES_ES.get(class_id, "Guerrero"))
 	label.font_size = 22
 	label.outline_size = 5
 	label.position = Vector3.UP * 2.15

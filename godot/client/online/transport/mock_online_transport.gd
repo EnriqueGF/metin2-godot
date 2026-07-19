@@ -298,6 +298,7 @@ func _emit_current_world_snapshot() -> void:
 	var players: Array[Dictionary] = [{
 		"entity_id": 501,
 		"character_id": _selected_character_id,
+		"class_id": _selected_class,
 		"map_id": _active_map_id,
 		"position_x": _position.x,
 		"position_y": _position.y,
@@ -305,9 +306,12 @@ func _emit_current_world_snapshot() -> void:
 		"ack_sequence": 0,
 	}]
 	if _active_map_id == 1:
+		# Remoto de clase distinta al guerrero: prueba que el world_snapshot
+		# transporta la clase y que el presentador construye su modelo (Sura).
 		players.append({
 			"entity_id": 9001,
 			"character_id": 9001,
+			"class_id": GameplayCatalog.CLASS_SURA,
 			"map_id": 1,
 			"position_x": _position.x + 500,
 			"position_y": _position.y + 500,

@@ -6,6 +6,8 @@ extends RefCounted
 ## file deliberately accepts JSON primitives only: no Variant/Object decoding is
 ## allowed at the trust boundary.
 
+const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
+
 const VERSION := 1
 const MOVE_INTENT := "move_intent"
 const WORLD_SNAPSHOT := "world_snapshot"
@@ -54,6 +56,7 @@ const SNAPSHOT_FIELDS := [
 const SNAPSHOT_PLAYER_FIELDS := [
 	"entity_id",
 	"character_id",
+	"class_id",
 	"map_id",
 	"position_x",
 	"position_y",
@@ -203,6 +206,14 @@ static func is_valid_session_id(value: String) -> bool:
 static func _validate_snapshot_player(player: Variant) -> Dictionary:
 	if typeof(player) != TYPE_DICTIONARY or not _has_exact_fields(player, SNAPSHOT_PLAYER_FIELDS):
 		return _failure(CODE_INVALID_SNAPSHOT)
+	# class_id transporta la clase canónica del jugador para que los remotos
+	# muestren el modelo de su clase; se valida contra el catálogo compartido en
+	# el límite de confianza (nunca un modelo/clase arbitrario en el mundo).
+	if (
+		typeof(player["class_id"]) != TYPE_STRING
+		or player["class_id"] not in GameplayCatalog.SUPPORTED_CLASSES
+	):
+		return _failure(CODE_INVALID_SNAPSHOT)
 	var entity_result := _bounded_integer(player["entity_id"], 1, MAX_SEQUENCE)
 	var character_result := _bounded_integer(player["character_id"], 1, MAX_SEQUENCE)
 	var map_result := _bounded_integer(player["map_id"], 1, MAX_SEQUENCE)
@@ -224,6 +235,7 @@ static func _validate_snapshot_player(player: Variant) -> Dictionary:
 	return _success({
 		"entity_id": entity_result.value,
 		"character_id": character_result.value,
+		"class_id": player["class_id"],
 		"map_id": map_result.value,
 		"position_x": x_result.value,
 		"position_y": y_result.value,

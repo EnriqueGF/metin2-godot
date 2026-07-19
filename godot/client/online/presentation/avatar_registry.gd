@@ -15,9 +15,8 @@ signal remote_avatar_removed(entity_id: int)
 
 var local_character_id := 0
 # Clase canónica del personaje local, fijada al seleccionarlo. El avatar local se
-# construye con el modelo de esta clase. Los remotos no se pueden mapear por clase:
-# el world_snapshot no transporta class_id (sólo character_id), así que conservan el
-# cuerpo por defecto hasta que el protocolo la incluya.
+# construye con el modelo de esta clase. Los remotos derivan la suya del class_id
+# que ahora transporta cada record del world_snapshot (ver RemoteAvatarPresenter).
 var local_class_id := "warrior"
 var local_entity_id := 0
 var active_map_id := 0
@@ -109,7 +108,14 @@ func apply_world_snapshot(snapshot: Dictionary) -> Dictionary:
 		var remote := remote_avatars.get(entity_id) as Node3D
 		if remote == null:
 			remote = RemoteAvatarPresenter.new()
-			remote.call("configure", entity_id, int(player.character_id))
+			# El world_snapshot ya transporta la clase canónica del remoto: se pasa al
+			# presentador para que construya el modelo de su clase (igual que el local).
+			remote.call(
+				"configure",
+				entity_id,
+				int(player.character_id),
+				str(player.class_id),
+			)
 			remote_avatars[entity_id] = remote
 			add_child(remote)
 			remote_avatar_added.emit(entity_id, remote)

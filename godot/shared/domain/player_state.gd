@@ -22,6 +22,13 @@ var map_id: int = CityMapRules.DEFAULT_MAP_ID
 var position: Vector2i = Vector2i.ZERO
 var rotation_tenths: int = 0
 
+# Clase canónica del personaje (warrior/assassin/sura/shaman). La proyección de
+# movimiento no persiste la clase (la posee el agregado de gameplay); el
+# coordinador la inyecta desde el estado autoritativo de gameplay/el summary para
+# que el world_snapshot pueda transportar el modelo de clase de cada jugador.
+# Fail-closed a "warrior" si nadie la fija (p. ej. la ruta de repositorio directa).
+var class_id: String = "warrior"
+
 # Session-scoped authoritative state. These values are intentionally not
 # persisted, so a new authorized session starts its sequence space at one.
 var session_id: String = ""

@@ -97,6 +97,12 @@ func join_preloaded_player(session_id: String, state: RefCounted) -> Dictionary:
 	if not normalized_result.ok:
 		return _failure(normalized_result.code)
 	var normalized_state = normalized_result.state
+	# La clase no se persiste en la proyección de movimiento, así que la
+	# normalización la pierde: la reponemos desde el estado entrante (que el
+	# coordinador ya fijó). Fail-closed al "warrior" por defecto si no viene.
+	var incoming_class: Variant = state.get("class_id")
+	if typeof(incoming_class) == TYPE_STRING and not incoming_class.is_empty():
+		normalized_state.class_id = incoming_class
 	var character_id: int = normalized_state.character_id
 
 	if _entity_by_session.has(session_id):
@@ -219,6 +225,11 @@ func _build_snapshot_for_map(map_id: int) -> Dictionary:
 		players.append({
 			"entity_id": state.entity_id,
 			"character_id": state.character_id,
+			# Clase canónica del jugador para que los remotos rendericen su clase.
+			# Fail-closed a "warrior" (valor por defecto de PlayerState) cuando la
+			# ruta de entrada no la fija; el coordinador la inyecta desde el estado
+			# autoritativo de gameplay/el summary.
+			"class_id": state.class_id,
 			"map_id": state.map_id,
 			"position_x": state.position.x,
 			"position_y": state.position.y,
