@@ -100,6 +100,7 @@ inicial (`item/.../weapon/00010.gr2`), 6 cuerpos-armadura, guerrera femenina
 - Variedad de ítems (pociones roja/azul M/G con curación real + 4 materiales de loot),
   con iconos reales y cada mob de campo soltando su DROP_ITEM canónico.
 - Números de daño flotantes sobre los mobs al golpearlos.
+- Grito de muerte específico por mob (lobo/jabalí/oso/tigre usan su `monster/<mob>/dead_1.wav`).
 - Diario de misiones fiel abrible con Q (muestra la misión inicial y su progreso X/N).
 - Armadura de cuerpo equipable que cambia el modelo visible del guerrero (3 sets
   canónicos con defensa real), re-adjuntando pelo y arma.
