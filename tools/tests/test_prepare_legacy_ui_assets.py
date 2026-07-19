@@ -430,12 +430,17 @@ class AssetPreparationTests(unittest.TestCase):
             for state in ("normal", "over", "down", "disabled")
         )
         required.update(f"belt_slot_{state}" for state in ("normal", "disabled"))
-        # Iconos de item (un .tga completo por vnum bajo icon/icon/item/).
-        required.update({"item_icon_10", "item_icon_27001"})
+        # Iconos de item (un .tga completo por vnum bajo icon/icon/item/): espada,
+        # pociones roja P/M/G, azul M/G y los cuatro materiales de loot de campo.
+        required.add("item_icon_10")
+        required.update(
+            f"item_icon_{vnum}"
+            for vnum in (27001, 27002, 27003, 27005, 27006, 30028, 30004, 30010, 30038)
+        )
         # Cursores del juego (recortes de cursor/*.sub sobre Cursor.dds).
         required.update({"cursor_normal", "cursor_camera"})
         self.assertEqual(ids, required)
-        self.assertEqual(len(assets.CANONICAL_ASSETS), 188)
+        self.assertEqual(len(assets.CANONICAL_ASSETS), 196)
 
     def test_item_icons_are_registered_as_direct_full_images(self):
         # Los iconos de item se publican como imágenes completas directas (no
@@ -445,6 +450,14 @@ class AssetPreparationTests(unittest.TestCase):
         expected = {
             "item_icon_10": "icon/icon/item/00010.tga",
             "item_icon_27001": "icon/icon/item/27001.tga",
+            "item_icon_27002": "icon/icon/item/27002.tga",
+            "item_icon_27003": "icon/icon/item/27003.tga",
+            "item_icon_27005": "icon/icon/item/27005.tga",
+            "item_icon_27006": "icon/icon/item/27006.tga",
+            "item_icon_30028": "icon/icon/item/30028.tga",
+            "item_icon_30004": "icon/icon/item/30004.tga",
+            "item_icon_30010": "icon/icon/item/30010.tga",
+            "item_icon_30038": "icon/icon/item/30038.tga",
         }
         by_id = {spec.asset_id: spec for spec in assets.CANONICAL_ASSETS}
         item_specs = []
@@ -457,7 +470,9 @@ class AssetPreparationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             pack = root / "pack"
-            sizes = {"item_icon_10": (32, 64), "item_icon_27001": (32, 32)}
+            # La espada es 32×64; las pociones y los materiales son 32×32.
+            sizes = {asset_id: (32, 32) for asset_id in expected}
+            sizes["item_icon_10"] = (32, 64)
             for spec in item_specs:
                 source = pack / spec.image_resource
                 source.parent.mkdir(parents=True, exist_ok=True)

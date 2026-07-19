@@ -441,16 +441,28 @@ CANONICAL_ASSETS: tuple[CatalogSpec, ...] = (
     # tiene 5 o más cifras. El inventario los busca por id `item_icon_<vnum>`.
     #   item_icon_10    ← icon/icon/item/00010.tga (ITEM_SWORD_PLUS_0, 32×64).
     #   item_icon_27001 ← icon/icon/item/27001.tga (ITEM_RED_POTION_SMALL, 32×32).
+    # Además de la espada y la poción roja pequeña, se publican las pociones roja
+    # (M/G) y azul (M/G) y los materiales de loot de los mobs de campo. Todos sus
+    # .tga ya son de 5 dígitos, así que no llevan relleno. Cada icono es 32×32.
     # ------------------------------------------------------------------
     DirectAssetSpec(
         "item_icon_10",
         "icon/icon/item/00010.tga",
         "game/item/icon_10.png",
     ),
-    DirectAssetSpec(
-        "item_icon_27001",
-        "icon/icon/item/27001.tga",
-        "game/item/icon_27001.png",
+    *(
+        DirectAssetSpec(
+            f"item_icon_{vnum}",
+            f"icon/icon/item/{vnum}.tga",
+            f"game/item/icon_{vnum}.png",
+        )
+        # 27001 poción roja (P), 27002 (M), 27003 (G); 27005 azul (M), 27006 (G);
+        # 30028 garra de lobo, 30004 diente de jabalí, 30010 vesícula de oso,
+        # 30038 piel de tigre.
+        for vnum in (
+            27001, 27002, 27003, 27005, 27006,
+            30028, 30004, 30010, 30038,
+        )
     ),
     # ------------------------------------------------------------------
     # Cursores del juego. cursor/*.sub (v1.0 → etc/ymir work/ui/Cursor.dds, un
