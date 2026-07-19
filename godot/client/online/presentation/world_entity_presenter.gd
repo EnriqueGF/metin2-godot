@@ -93,6 +93,12 @@ func apply_authoritative_record(new_record: Dictionary, position: Vector3) -> bo
 		or not position.is_finite()
 	):
 		return false
+	# Daño flotante: si un mob pierde HP entre snapshots, muestra el número que
+	# sube y se desvanece sobre él (como el CTextTail de daño del cliente original).
+	if entity_kind == "mob":
+		var lost_hp := int(record.get("hp", 0)) - int(new_record.get("hp", 0))
+		if lost_hp > 0:
+			_spawn_damage_number(lost_hp)
 	record = new_record.duplicate(true)
 	if _actor != null and _has_smooth_target:
 		_target_position = position
@@ -103,6 +109,29 @@ func apply_authoritative_record(new_record: Dictionary, position: Vector3) -> bo
 	set_meta("vnum", int(record.get("vnum", 0)))
 	_update_label_and_color()
 	return true
+
+
+func _spawn_damage_number(amount: int) -> void:
+	# Requiere estar en el árbol para crear el Tween; en tests sin escena se omite.
+	if not is_inside_tree():
+		return
+	var damage_label := Label3D.new()
+	damage_label.name = "DamageNumber"
+	damage_label.text = "-%d" % amount
+	damage_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	damage_label.no_depth_test = true
+	damage_label.font_size = 40
+	damage_label.outline_size = 8
+	damage_label.modulate = Color(1.0, 0.86, 0.2)
+	damage_label.outline_modulate = Color(0.12, 0.03, 0.0)
+	var rise_from := 2.4
+	damage_label.position = Vector3(0.0, rise_from, 0.0)
+	add_child(damage_label)
+	var tween := create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(damage_label, "position:y", rise_from + 1.3, 0.85)
+	tween.tween_property(damage_label, "modulate:a", 0.0, 0.85)
+	tween.chain().tween_callback(damage_label.queue_free)
 
 
 func _process(delta: float) -> void:
