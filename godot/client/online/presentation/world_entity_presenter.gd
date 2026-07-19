@@ -103,6 +103,7 @@ func apply_authoritative_record(new_record: Dictionary, position: Vector3) -> bo
 		var lost_hp := int(record.get("hp", 0)) - int(new_record.get("hp", 0))
 		if lost_hp > 0:
 			_spawn_damage_number(lost_hp)
+			_spawn_hit_effect()
 			took_damage.emit(vnum)
 	record = new_record.duplicate(true)
 	if _actor != null and _has_smooth_target:
@@ -137,6 +138,44 @@ func _spawn_damage_number(amount: int) -> void:
 	tween.tween_property(damage_label, "position:y", rise_from + 1.3, 0.85)
 	tween.tween_property(damage_label, "modulate:a", 0.0, 0.85)
 	tween.chain().tween_callback(damage_label.queue_free)
+
+
+# Chispa de impacto al conectar un golpe: un breve estallido de partículas
+# emisivas a la altura del pecho, aproximación Alpha del EFFECT_HIT del cliente
+# original (cuyos .mse aún no están portados). Se autolibera al terminar.
+func _spawn_hit_effect() -> void:
+	if not is_inside_tree():
+		return
+	var sparks := CPUParticles3D.new()
+	sparks.name = "HitSpark"
+	sparks.position = Vector3(0.0, 1.0, 0.0)
+	sparks.one_shot = true
+	sparks.explosiveness = 1.0
+	sparks.amount = 14
+	sparks.lifetime = 0.28
+	sparks.direction = Vector3.UP
+	sparks.spread = 180.0
+	sparks.initial_velocity_min = 1.5
+	sparks.initial_velocity_max = 3.5
+	sparks.gravity = Vector3(0.0, -6.0, 0.0)
+	sparks.scale_amount_min = 0.05
+	sparks.scale_amount_max = 0.11
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.5
+	mesh.height = 1.0
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.86, 0.4)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.8, 0.32)
+	mat.emission_energy_multiplier = 3.0
+	mesh.material = mat
+	sparks.mesh = mesh
+	add_child(sparks)
+	sparks.emitting = true
+	var life := sparks.lifetime + 0.15
+	var tween := create_tween()
+	tween.tween_interval(life)
+	tween.tween_callback(sparks.queue_free)
 
 
 func _process(delta: float) -> void:
