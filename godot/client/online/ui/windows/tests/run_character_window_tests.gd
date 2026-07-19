@@ -100,6 +100,27 @@ func _run() -> void:
 	_check(window.get_stat_button("intelligence").disabled, "INT + disabled without points")
 	_check(window.get_points_value_label().text == "0", "available stat points == 0")
 
+	# Slots de nombre: nombre de clase + gremio placeholder ("—", sin gremios aún).
+	_check(window.get_character_name_label().text == "Guerrero", "character name slot == Guerrero")
+	_check(window.get_guild_name_label().text == "—", "guild name slot placeholder == —")
+
+	# Sección Status_Extent: velocidades con la base canónica 100 (MOV/ASPD/CSPD).
+	_check(window.get_mov_value_label() != null, "MOV value label present")
+	_check(window.get_mov_value_label().text == "100", "MOV base speed == 100")
+	_check(window.get_aspd_value_label().text == "100", "ASPD base speed == 100")
+	_check(window.get_cspd_value_label().text == "100", "CSPD base speed == 100")
+
+	# Status_Extent: magia/evasión sin fórmula en el catálogo → placeholder 0.
+	_check(window.get_matt_value_label() != null, "MATT value label present")
+	_check(window.get_matt_value_label().text == "0", "MATT placeholder == 0")
+	_check(window.get_mdef_value_label().text == "0", "MDEF placeholder == 0")
+	_check(window.get_er_value_label().text == "0", "ER placeholder == 0")
+
+	# render() es idempotente: no altera los derivados placeholder ni el gremio.
+	window.render(state)
+	_check(window.get_mov_value_label().text == "100", "MOV stays 100 after re-render")
+	_check(window.get_guild_name_label().text == "—", "guild name stays — after re-render")
+
 	window.free()
 	layer.free()
 
