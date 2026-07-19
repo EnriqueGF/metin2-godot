@@ -13,6 +13,7 @@ signal character_window_requested
 signal inventory_window_requested
 signal system_window_requested
 signal quest_toggle_requested
+signal skill_toggle_requested
 
 var _kit: LegacyUiKit
 var _hp_gauge: TextureProgressBar
@@ -101,6 +102,45 @@ func _build() -> void:
 		add_child(button)
 
 	_add_quest_button()
+	_add_skill_button()
+
+
+# Botón de la ventana de habilidades. Como el diario, el taskbar de 0.4.1
+# (locale/es/ui/taskbar.py) no trae un asset `taskbar_skill_*`, así que se reconstruye
+# con la celda canónica `taskbar_slot_base` (32x32) y una etiqueta "K" (la tecla
+# canónica de skills en el cliente original). Se coloca un paso (34 px) a la izquierda
+# del botón de misiones. La ventana muestra la rejilla de slots del guerrero, VACÍA
+# hasta que exista el sistema de skills (#10).
+func _add_skill_button() -> void:
+	var button := Button.new()
+	button.name = "SkillButton"
+	button.flat = true
+	button.focus_mode = Control.FOCUS_NONE
+	button.position = Vector2(1068.0, 3.0)
+	button.custom_minimum_size = Vector2(32.0, 32.0)
+	button.size = Vector2(32.0, 32.0)
+	button.tooltip_text = "Habilidades (K)"
+
+	var base := TextureRect.new()
+	base.name = "Base"
+	base.texture = _kit.texture("taskbar_slot_base")
+	base.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(base)
+
+	var glyph := Label.new()
+	glyph.name = "Glyph"
+	glyph.text = "K"
+	glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glyph.add_theme_font_size_override("font_size", 14)
+	glyph.add_theme_color_override("font_color", Color(0.94, 0.88, 0.66))
+	button.add_child(glyph)
+
+	button.pressed.connect(func() -> void: skill_toggle_requested.emit())
+	add_child(button)
 
 
 # Botón del diario de misiones. El taskbar de 0.4.1 (locale/es/ui/taskbar.py) sólo trae

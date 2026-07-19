@@ -16,6 +16,7 @@ const CharacterWindow = preload("res://client/online/ui/windows/character_window
 const ShopWindow = preload("res://client/online/ui/windows/shop_window.gd")
 const SystemWindow = preload("res://client/online/ui/windows/system_window.gd")
 const QuestWindow = preload("res://client/online/ui/windows/quest_window.gd")
+const SkillWindow = preload("res://client/online/ui/windows/skill_window.gd")
 
 signal use_item_requested(slot: int)
 signal equip_item_requested(slot: int)
@@ -52,6 +53,7 @@ var _character_modal: CharacterWindow
 var _shop_modal: ShopWindow
 var _system_modal: SystemWindow
 var _quest_modal: QuestWindow
+var _skill_modal: SkillWindow
 var _travel_destination_map_id := 0
 var _selected_npc_entity_id := 0
 
@@ -200,6 +202,14 @@ func _build_modular_windows() -> void:
 	_quest_modal.position = Vector2(690.0, 120.0)
 	add_child(_quest_modal)
 
+	# Ventana de habilidades (rejilla de slots del guerrero, VACÍA hasta que exista el
+	# sistema de skills, #10): sólo se alterna y se refresca con render(state); no emite
+	# acciones. Posición canónica de la ventana de personaje que la hospeda en 0.4.1
+	# (characterwindow.py:18-19: x=24, y centrada), sin solapar personaje ni tienda.
+	_skill_modal = SkillWindow.new(_kit.textures)
+	_skill_modal.position = Vector2(300.0, 118.0)
+	add_child(_skill_modal)
+
 
 func _on_music_volume_changed(percent: int) -> void:
 	_set_bus_volume("Music", percent)
@@ -258,6 +268,11 @@ func toggle_system() -> void:
 func toggle_quest() -> void:
 	if _quest_modal != null:
 		_quest_modal.toggle_window()
+
+
+func toggle_skill() -> void:
+	if _skill_modal != null:
+		_skill_modal.toggle_window()
 
 
 func render(state: RefCounted) -> void:
@@ -356,6 +371,10 @@ func render(state: RefCounted) -> void:
 	# visibilidad la controla el jugador desde el botón de la taskbar (toggle_quest).
 	if _quest_modal != null:
 		_quest_modal.render(state)
+	# La ventana de habilidades se refresca con el estado (slots vacíos hasta #10); su
+	# visibilidad la controla el jugador desde el botón de la taskbar (toggle_skill).
+	if _skill_modal != null:
+		_skill_modal.render(state)
 
 	var quest_stage := int(state.quest_flags.get("main_quest_lv1.stage", 0))
 	var wild_dogs := int(state.quest_flags.get("main_quest_lv1.wild_dogs", 0))
