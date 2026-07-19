@@ -1555,7 +1555,9 @@ func _build_character_stage(parent: Control) -> void:
 
 	_intro_warrior = WarriorActor.new()
 	_intro_warrior.name = "IntroWarrior"
-	_intro_warrior.rotation_degrees = Vector3(0.0, 17.0, 0.0)
+	# El modelo mira a -Z (convención del mundo); el preview lo gira ~180° para
+	# encarar la cámara (situada en +Z), como en la pantalla de creación real.
+	_intro_warrior.rotation_degrees = Vector3(0.0, 197.0, 0.0)
 	viewport.add_child(_intro_warrior)
 	if _intro_warrior.has_method("play_motion"):
 		_intro_warrior.call("play_motion", "intro_wait")

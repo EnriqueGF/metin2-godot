@@ -109,6 +109,11 @@ func _ready() -> void:
 		Vector3(0.0, 1.0, 0.0)
 	)
 	placement.scale = Vector3.ONE * 0.01
+	# El modelo Granny queda mirando a +Z tras el ajuste de base, pero el mundo
+	# (servidor y predicción del cliente) usa la convención de frente -Z. Giramos
+	# el modelo 180° para alinearlo: así el avatar mira hacia su dirección de
+	# avance en vez de ir de espaldas. El preview compensa este giro.
+	placement.basis = Basis(Vector3.UP, PI) * placement.basis
 	add_child(placement)
 	var instance: Node = (status.scene as PackedScene).instantiate()
 	placement.add_child(instance)
