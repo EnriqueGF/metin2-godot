@@ -219,6 +219,12 @@ func request_shop_sell(npc_entity_id: int, inventory_slot: int, count: int = 1) 
 
 
 func request_use_skill(skill_vnum: int, target_entity_id: int) -> int:
+	# Retroalimentación visual: se reutiliza el swing de ataque como animación de
+	# la habilidad (las motions específicas de skill aún no están extraídas).
+	var local_avatar: Variant = avatar_registry.get("local_avatar")
+	if local_avatar != null and local_avatar.has_method("play_attack"):
+		var has_weapon := typeof(state.equipment.get("weapon", null)) == TYPE_DICTIONARY
+		local_avatar.call("play_attack", has_weapon)
 	return _submit(OnlineCommands.USE_SKILL, {
 		"skill_vnum": skill_vnum,
 		"target_entity_id": target_entity_id,
@@ -682,7 +688,8 @@ func _on_audio_content_load_finished(map_id: int, error: int) -> void:
 func _on_audio_command_submitted(_request_id: int, command: String) -> void:
 	if _audio_manager == null:
 		return
-	if command == OnlineCommands.ATTACK:
+	if command == OnlineCommands.ATTACK or command == OnlineCommands.USE_SKILL:
+		# La habilidad reutiliza el swing/sonido de ataque (motion propia por extraer).
 		var has_weapon := typeof(state.equipment.get("weapon", null)) == TYPE_DICTIONARY
 		_audio_manager.play_attack(has_weapon)
 	elif command == OnlineCommands.USE_ITEM:
