@@ -531,13 +531,22 @@ func _on_return_to_select_requested() -> void:
 
 func _sync_local_avatar_equipment() -> void:
 	var local_avatar: Variant = avatar_registry.get("local_avatar")
-	if local_avatar == null or not local_avatar.has_method("set_equipped_weapon"):
+	if local_avatar == null:
 		return
-	var weapon: Variant = state.equipment.get("weapon", null)
-	var weapon_vnum := 0
-	if typeof(weapon) == TYPE_DICTIONARY and weapon.has("vnum"):
-		weapon_vnum = int(weapon.vnum)
-	local_avatar.call("set_equipped_weapon", weapon_vnum)
+	if local_avatar.has_method("set_equipped_weapon"):
+		var weapon: Variant = state.equipment.get("weapon", null)
+		var weapon_vnum := 0
+		if typeof(weapon) == TYPE_DICTIONARY and weapon.has("vnum"):
+			weapon_vnum = int(weapon.vnum)
+		local_avatar.call("set_equipped_weapon", weapon_vnum)
+	# La armadura de cuerpo cambia el modelo visible del personaje (en Metin2 la
+	# armadura ES el cuerpo). vnum 0/desconocido => cuerpo base del guerrero.
+	if local_avatar.has_method("set_equipped_armor"):
+		var body: Variant = state.equipment.get("body", null)
+		var body_vnum := 0
+		if typeof(body) == TYPE_DICTIONARY and body.has("vnum"):
+			body_vnum = int(body.vnum)
+		local_avatar.call("set_equipped_armor", body_vnum)
 
 
 func _on_local_avatar_available(avatar: CharacterBody3D) -> void:
@@ -693,6 +702,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.keycode == KEY_Q:
 		# Q abre el diario de misiones (tecla canónica del QuestWindow).
 		hud.call("toggle_quest")
+		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_K:
+		# K abre la ventana de habilidades (Skill_Page del characterwindow original).
+		hud.call("toggle_skill")
 		get_viewport().set_input_as_handled()
 	elif event.keycode == KEY_Z or event.keycode == KEY_QUOTELEFT:
 		# Recoger el objeto del suelo más cercano (game.py Z / ` -> PickUpItem).

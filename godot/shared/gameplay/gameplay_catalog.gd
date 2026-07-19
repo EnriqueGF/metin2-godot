@@ -87,6 +87,28 @@ const EQUIPMENT_WEAPON := "weapon"
 const EQUIPMENT_BODY := "body"
 const EQUIPMENT_SLOTS := [EQUIPMENT_WEAPON, EQUIPMENT_BODY]
 
+# Armaduras de cuerpo del guerrero (item_proto.txt, ITEM_ARMOR/ARMOR_BODY sin
+# ANTI_MUSA). En Metin2 la armadura de cuerpo ES el modelo visible del personaje:
+# equiparla intercambia el cuerpo del guerrero por el del set. Se eligen tres sets
+# canónicos de nivel bajo-medio cuyo modelo GLB ya está extraído
+# (generated/gr2-spike/<set>-character); el nombre del modelo coincide con el set
+# coreano del proto, así que el mapeo vnum->modelo es exacto.
+const ITEM_ARMOR_MONK := 11200        # 나한갑+0  (Armadura de Monje)   -> warrior_nahan
+const ITEM_ARMOR_LION := 11230        # 사자갑+0  (Arm. Placas de León) -> warrior_saja
+const ITEM_ARMOR_BLUE_SCALE := 11260  # 청린갑+0  (Armadura Escama Azul) -> warrior_cheongrin
+
+# Cuerpo base del guerrero sin armadura de cuerpo (novato). "warrior" y "warrior_m"
+# resuelven al mismo GLB (warrior-character), así que fail-closed vuelve aquí.
+const WARRIOR_BASE_BODY_MODEL := "warrior"
+
+# vnum de armadura de cuerpo -> nombre del modelo GLB extraído. "" si el vnum no es
+# una armadura de cuerpo con modelo (el llamador cae al cuerpo base del guerrero).
+const ARMOR_BODY_MODELS := {
+	ITEM_ARMOR_MONK: "warrior_nahan",
+	ITEM_ARMOR_LION: "warrior_saja",
+	ITEM_ARMOR_BLUE_SCALE: "warrior_cheongrin",
+}
+
 # constants.cpp JobInitialPoints[JOB_WARRIOR].
 const WARRIOR_STRENGTH := 6
 const WARRIOR_VITALITY := 4
@@ -287,6 +309,12 @@ const BLUE_POTION_LARGE_HEAL_SP := 400
 const SWORD_DAMAGE_MIN := 15
 const SWORD_DAMAGE_MAX := 19
 
+# conf/item_proto.txt VALUE1 = defensa física del armadura (방어력). Los +0 no
+# llevan refino (VALUE5=0). Nivel requerido (LIMIT_VALUE0/LEVEL): 0 / 26 / 48.
+const ARMOR_MONK_DEF := 12        # item_proto.txt vnum=11200 VALUE1
+const ARMOR_LION_DEF := 38        # item_proto.txt vnum=11230 VALUE1
+const ARMOR_BLUE_SCALE_DEF := 64  # item_proto.txt vnum=11260 VALUE1
+
 # Alpha-only deterministic tuning. These values remain deliberately named and
 # documented until the corresponding legacy systems are migrated faithfully.
 const ALPHA_PLACEHOLDER_STARTING_GOLD := 500
@@ -346,6 +374,42 @@ const ITEMS := {
 		"damage_min": SWORD_DAMAGE_MIN,
 		"damage_max": SWORD_DAMAGE_MAX,
 		"provenance": "server/conf/item_proto.txt:vnum=10",
+		"alpha_placeholder_fields": [],
+	},
+	# --- Armaduras de cuerpo del guerrero (ITEM_ARMOR/ARMOR_BODY) --------------
+	# En Metin2 la armadura de cuerpo ES el modelo visible del personaje. Su
+	# `defense` es la VALUE1 real del proto; `equipment_slot="body"` (ya soportado).
+	ITEM_ARMOR_MONK: {
+		"vnum": ITEM_ARMOR_MONK,
+		"display_name_es": "Armadura de Monje",
+		"kind": "equipment",
+		"equipment_slot": EQUIPMENT_BODY,
+		"stackable": false,
+		"max_stack": 1,
+		"defense": ARMOR_MONK_DEF,
+		"provenance": "server/conf/item_proto.txt:vnum=11200",
+		"alpha_placeholder_fields": [],
+	},
+	ITEM_ARMOR_LION: {
+		"vnum": ITEM_ARMOR_LION,
+		"display_name_es": "Arm. Placas de León",
+		"kind": "equipment",
+		"equipment_slot": EQUIPMENT_BODY,
+		"stackable": false,
+		"max_stack": 1,
+		"defense": ARMOR_LION_DEF,
+		"provenance": "server/conf/item_proto.txt:vnum=11230",
+		"alpha_placeholder_fields": [],
+	},
+	ITEM_ARMOR_BLUE_SCALE: {
+		"vnum": ITEM_ARMOR_BLUE_SCALE,
+		"display_name_es": "Armadura Escama Azul",
+		"kind": "equipment",
+		"equipment_slot": EQUIPMENT_BODY,
+		"stackable": false,
+		"max_stack": 1,
+		"defense": ARMOR_BLUE_SCALE_DEF,
+		"provenance": "server/conf/item_proto.txt:vnum=11260",
 		"alpha_placeholder_fields": [],
 	},
 	ITEM_RED_POTION_SMALL: {
@@ -665,6 +729,13 @@ const GENERAL_STORE_OFFERS := {
 
 static func item(vnum: int) -> Dictionary:
 	return ITEMS.get(vnum, {}).duplicate(true)
+
+
+# Nombre del modelo GLB de cuerpo que corresponde a una armadura de cuerpo. Vacío
+# ("") si el vnum no es una armadura de cuerpo con modelo; el llamador (el actor)
+# cae fail-closed al cuerpo base del guerrero (WARRIOR_BASE_BODY_MODEL).
+static func armor_model_for(vnum: int) -> String:
+	return String(ARMOR_BODY_MODELS.get(vnum, ""))
 
 
 static func mob(vnum: int) -> Dictionary:

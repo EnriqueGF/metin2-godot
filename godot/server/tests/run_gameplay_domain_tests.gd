@@ -36,7 +36,79 @@ func _run_all() -> void:
 	_test_mob_drops_gold()
 	_test_shop_sell()
 	_test_item_variety_and_field_drops()
+	_test_body_armor_equipment()
 	_test_full_authoritative_traversal()
+
+
+func _test_body_armor_equipment() -> void:
+	# Las armaduras de cuerpo del guerrero (ARMOR_BODY) son ítems de equipo del slot
+	# "body" con defensa real. Además cambian el modelo visible (la armadura ES el
+	# cuerpo), así que cada vnum mapea a un modelo de cuerpo extraído.
+	var armors := {
+		GameplayCatalog.ITEM_ARMOR_MONK: {
+			"def": GameplayCatalog.ARMOR_MONK_DEF, "model": "warrior_nahan"
+		},
+		GameplayCatalog.ITEM_ARMOR_LION: {
+			"def": GameplayCatalog.ARMOR_LION_DEF, "model": "warrior_saja"
+		},
+		GameplayCatalog.ITEM_ARMOR_BLUE_SCALE: {
+			"def": GameplayCatalog.ARMOR_BLUE_SCALE_DEF, "model": "warrior_cheongrin"
+		},
+	}
+	for vnum in armors:
+		var definition: Dictionary = GameplayCatalog.item(int(vnum))
+		_check(not definition.is_empty(), "la armadura %d resuelve en el catálogo" % int(vnum))
+		_check_equal(String(definition.get("kind", "")), "equipment", "la armadura %d es equipo" % int(vnum))
+		_check_equal(
+			String(definition.get("equipment_slot", "")),
+			GameplayCatalog.EQUIPMENT_BODY,
+			"la armadura %d ocupa el slot body" % int(vnum)
+		)
+		_check(int(definition.get("defense", 0)) > 0, "la armadura %d tiene defensa > 0" % int(vnum))
+		_check_equal(
+			int(definition.get("defense", 0)),
+			int(armors[vnum].def),
+			"la armadura %d lleva su defensa de source" % int(vnum)
+		)
+		_check_equal(
+			GameplayCatalog.armor_model_for(int(vnum)),
+			String(armors[vnum].model),
+			"la armadura %d mapea a su modelo de cuerpo" % int(vnum)
+		)
+	# Fail-closed: un vnum que no es armadura de cuerpo no mapea a modelo.
+	_check_equal(GameplayCatalog.armor_model_for(0), "", "sin armadura no hay modelo de cuerpo")
+	_check_equal(
+		GameplayCatalog.armor_model_for(GameplayCatalog.ITEM_SWORD_PLUS_0),
+		"",
+		"un arma no mapea a modelo de cuerpo"
+	)
+
+	# Cableado real: la armadura se equipa del inventario al slot body y sobrevive
+	# el round-trip de persistencia como cualquier equipo.
+	var world := AuthoritativeGameplay.new()
+	var hero = GameplayCharacterState.create_warrior(1701, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world.add_character(hero).ok, "armor-test warrior joins")
+	var armor: Dictionary = hero.add_item(GameplayCatalog.ITEM_ARMOR_MONK, 1)
+	_check(armor.ok, "hero receives a body armor")
+	_check(
+		hero.move_inventory_item_to_equipment(
+			armor.slot, GameplayCatalog.EQUIPMENT_BODY
+		).ok,
+		"hero equips the body armor"
+	)
+	_check_equal(
+		int(hero.equipment.body.vnum),
+		GameplayCatalog.ITEM_ARMOR_MONK,
+		"body slot holds the equipped armor"
+	)
+	var record: Dictionary = hero.to_persisted_dict()
+	var restored := GameplayCharacterState.from_persisted_dict(record)
+	_check(restored.ok, "body armor state serializes under schema v1")
+	_check_equal(
+		int(restored.value.equipment.body.vnum),
+		GameplayCatalog.ITEM_ARMOR_MONK,
+		"equipped body armor survives persistence round-trip"
+	)
 
 
 func _test_item_variety_and_field_drops() -> void:

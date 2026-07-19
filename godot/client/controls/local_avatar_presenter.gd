@@ -172,6 +172,11 @@ func set_equipped_weapon(vnum: int) -> void:
 		_actor.call("set_weapon", vnum)
 
 
+func set_equipped_armor(vnum: int) -> void:
+	if _actor != null and _actor.has_method("set_body_armor"):
+		_actor.call("set_body_armor", vnum)
+
+
 func _update_motion_animation() -> void:
 	if _actor == null or not _actor.has_method("play_motion"):
 		return

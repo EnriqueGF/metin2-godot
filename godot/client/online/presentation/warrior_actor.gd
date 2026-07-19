@@ -6,6 +6,8 @@ extends Node3D
 ## select/create, jugadores, NPC y mobs. Si el GLB no está generado, el fallo
 ## es explícito y visible; nunca un fallback silencioso.
 
+const GameplayCatalog = preload("res://shared/gameplay/gameplay_catalog.gd")
+
 const DEFAULT_CHARACTER := "warrior_m"
 # Modelo de pelo del guerrero (GLB skinned aparte, malla anclada a Bip01 Head).
 # Se superpone al cuerpo y se anima en sincronía con él.
@@ -42,6 +44,12 @@ var _hair_player: AnimationPlayer
 var _skeleton: Skeleton3D
 var _weapon_attachment: Node3D
 var _equipped_weapon_vnum := 0
+# Nodo de base/escala Granny que contiene el cuerpo, el pelo, el esqueleto y el
+# arma. Al cambiar de armadura se libera entero y se reconstruye con el nuevo
+# modelo. _current_body_path cachea la ruta del GLB de cuerpo cargado.
+var _placement: Node3D
+var _current_body_path := ""
+var _equipped_armor_vnum := 0
 
 
 static func model_path_for(target_character: String) -> String:
@@ -108,7 +116,14 @@ static func _own_recursive(node: Node, owner_node: Node) -> void:
 
 
 func _ready() -> void:
-	status = load_model(character_id)
+	_build_body(character_id)
+
+
+# Construye (o reconstruye) el modelo de cuerpo bajo un nodo de placement propio.
+# Reutilizado por _ready() y por el intercambio de armadura: toda la maquinaria de
+# base Granny, esqueleto, animaciones y pelo vive aquí para no duplicarla.
+func _build_body(model_name: String) -> void:
+	status = load_model(model_name)
 	if not bool(status.get("ok", false)):
 		_build_explicit_failure()
 		return
@@ -128,6 +143,8 @@ func _ready() -> void:
 	# avance en vez de ir de espaldas. El preview compensa este giro.
 	placement.basis = Basis(Vector3.UP, PI) * placement.basis
 	add_child(placement)
+	_placement = placement
+	_current_body_path = model_path_for(model_name)
 	var instance: Node = (status.scene as PackedScene).instantiate()
 	placement.add_child(instance)
 	_player = _find_animation_player(instance)
@@ -145,9 +162,51 @@ func _ready() -> void:
 	if not _player.animation_finished.is_connected(_on_animation_finished):
 		_player.animation_finished.connect(_on_animation_finished)
 	_skeleton = _find_skeleton(instance)
+	# El pelo del guerrero es un overlay aparte anclado al mismo esqueleto: se
+	# re-adjunta con cada cuerpo (base o armadura), que comparten esqueleto.
 	if character_id == DEFAULT_CHARACTER:
 		_attach_hair(placement)
 	play_motion("general_wait")
+
+
+## Cambia el modelo de cuerpo visible según la armadura de cuerpo equipada. En
+## Metin2 la armadura de cuerpo ES el cuerpo del personaje, así que equiparla o
+## desequiparla recarga el modelo. Fail-closed: vnum 0/desconocido vuelve al
+## cuerpo base del guerrero. Cachea por ruta de GLB: no recarga si no cambia.
+func set_body_armor(vnum: int) -> void:
+	_equipped_armor_vnum = vnum
+	var model := GameplayCatalog.armor_model_for(vnum)
+	if model.is_empty():
+		model = GameplayCatalog.WARRIOR_BASE_BODY_MODEL
+	if model_path_for(model) == _current_body_path and _placement != null:
+		return
+	_swap_body(model)
+
+
+# Reconstruye el cuerpo con otro modelo reutilizando _build_body y re-adjuntando
+# el arma equipada y la locomoción en curso tras el intercambio. El pelo lo
+# re-adjunta _build_body. El esqueleto y el arma viven bajo el placement, así que
+# se liberan con él y hay que volver a anclar el arma al esqueleto nuevo.
+func _swap_body(model_name: String) -> void:
+	var previous_weapon := _equipped_weapon_vnum
+	var previous_motion := _current_motion
+	if _placement != null:
+		remove_child(_placement)
+		_placement.queue_free()
+	_placement = null
+	_player = null
+	_hair_player = null
+	_skeleton = null
+	_weapon_attachment = null
+	_current_motion = ""
+	_attacking = false
+	_attack_motion = ""
+	_equipped_weapon_vnum = 0
+	_build_body(model_name)
+	if previous_weapon != 0:
+		set_weapon(previous_weapon)
+	if not previous_motion.is_empty():
+		play_motion(previous_motion)
 
 
 # Superpone el modelo de pelo del guerrero bajo el mismo nodo de placement y
