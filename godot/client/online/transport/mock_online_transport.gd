@@ -39,6 +39,9 @@ var _quest_flags := {
 	"main_quest_lv1.stage": 0,
 	"main_quest_lv1.wild_dogs": 0,
 	"main_quest_lv1.completed": false,
+	"main_quest_lv2.stage": 0,
+	"main_quest_lv2.wolves": 0,
+	"main_quest_lv2.completed": false,
 }
 var _mob_hp := GameplayCatalog.WILD_DOG_MAX_HP
 var _drop_visible := true
@@ -272,8 +275,15 @@ func _apply_mock_action(command: String, payload: Dictionary) -> Dictionary:
 		OnlineCommands.ACCEPT_QUEST:
 			if int(payload.get("npc_entity_id", 0)) != _guard_entity_id():
 				return _failure("QUEST_NPC_NOT_FOUND")
+			# Cadena de misiones: inicia la lv1 al primer contacto y, una vez completada
+			# la lv1, la lv2 al volver a hablar con el Guardián (mismo NPC).
 			if int(_quest_flags["main_quest_lv1.stage"]) == 0:
 				_quest_flags["main_quest_lv1.stage"] = 1
+			elif (
+				int(_quest_flags["main_quest_lv1.stage"]) == 2
+				and int(_quest_flags["main_quest_lv2.stage"]) == 0
+			):
+				_quest_flags["main_quest_lv2.stage"] = 1
 		OnlineCommands.TRAVEL:
 			var destination := int(payload.get("destination_map_id", 0))
 			if not GameplayCatalog.can_travel(_selected_kingdom, _active_map_id, destination):

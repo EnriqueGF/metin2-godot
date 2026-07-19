@@ -631,20 +631,37 @@ func _quest_interact(state, command: Dictionary) -> Dictionary:
 		return _failure("QUEST_OUT_OF_RANGE", command.sequence)
 	if not _segment_is_walkable(state.map_id, state.position, npc.position):
 		return _failure("QUEST_BLOCKED", command.sequence)
-	var stage := int(state.quest_flags["main_quest_lv1.stage"])
-	if stage == 2:
+	var lv1_stage := int(state.quest_flags["main_quest_lv1.stage"])
+	# lv1 aún no completada: mantiene el flujo original (inicia o rechaza la lv1).
+	if lv1_stage < 2:
+		if lv1_stage == 1:
+			return _failure("QUEST_ALREADY_ACTIVE", command.sequence)
+		state.quest_flags["main_quest_lv1.stage"] = 1
+		_record_event("quest_started", {
+			"character_id": state.character_id,
+			"quest": "main_quest_lv1",
+		})
+		return _success({
+			"quest": "main_quest_lv1",
+			"stage": 1,
+			"objective_mob_vnum": GameplayCatalog.MOB_WILD_DOG,
+		}, command.sequence)
+	# lv1 completada: el Guardián encadena la lv2 (cazar Lobos). Se inicia la primera
+	# vez que se habla con él tras la lv1; si ya está activa o completada, se rechaza.
+	var lv2_stage := int(state.quest_flags["main_quest_lv2.stage"])
+	if lv2_stage == 2:
 		return _failure("QUEST_ALREADY_COMPLETED", command.sequence)
-	if stage == 1:
+	if lv2_stage == 1:
 		return _failure("QUEST_ALREADY_ACTIVE", command.sequence)
-	state.quest_flags["main_quest_lv1.stage"] = 1
+	state.quest_flags["main_quest_lv2.stage"] = 1
 	_record_event("quest_started", {
 		"character_id": state.character_id,
-		"quest": "main_quest_lv1",
+		"quest": "main_quest_lv2",
 	})
 	return _success({
-		"quest": "main_quest_lv1",
+		"quest": "main_quest_lv2",
 		"stage": 1,
-		"objective_mob_vnum": GameplayCatalog.MOB_WILD_DOG,
+		"objective_mob_vnum": GameplayCatalog.MOB_WOLF,
 	}, command.sequence)
 
 
@@ -725,6 +742,41 @@ func _kill_mob(mob: Dictionary, killer_character_id: int) -> int:
 			"quest": "main_quest_lv1",
 			"gold_credited": gold_result.credited,
 		})
+	# main_quest_lv2: con la misión activa, cada Lobo (vnum 102) muerto incrementa el
+	# contador; al alcanzar M se completa con recompensa de oro y EXP. Determinista y
+	# fail-closed: sólo progresa si la lv2 está en curso (stage 1).
+	if (
+		killer != null
+		and int(mob.vnum) == GameplayCatalog.MOB_WOLF
+		and int(killer.quest_flags["main_quest_lv2.stage"]) == 1
+	):
+		var required: int = GameplayCatalog.ALPHA_PLACEHOLDER_QUEST2_REQUIRED_WOLVES
+		var wolves := int(killer.quest_flags["main_quest_lv2.wolves"]) + 1
+		if wolves >= required:
+			killer.quest_flags["main_quest_lv2.stage"] = 2
+			killer.quest_flags["main_quest_lv2.wolves"] = required
+			killer.quest_flags["main_quest_lv2.completed"] = true
+			var lv2_gold: Dictionary = killer.credit_gold(
+				GameplayCatalog.ALPHA_PLACEHOLDER_QUEST2_REWARD_GOLD
+			)
+			var lv2_exp: Dictionary = killer.grant_experience(
+				GameplayCatalog.ALPHA_PLACEHOLDER_QUEST2_REWARD_EXP
+			)
+			_record_event("quest_completed", {
+				"character_id": killer_character_id,
+				"quest": "main_quest_lv2",
+				"gold_credited": lv2_gold.credited,
+				"exp_credited": GameplayCatalog.ALPHA_PLACEHOLDER_QUEST2_REWARD_EXP,
+				"levels_gained": int(lv2_exp.get("levels_gained", 0)),
+			})
+		else:
+			killer.quest_flags["main_quest_lv2.wolves"] = wolves
+			_record_event("quest_progress", {
+				"character_id": killer_character_id,
+				"quest": "main_quest_lv2",
+				"wolves": wolves,
+				"required": required,
+			})
 	return drop_id
 
 

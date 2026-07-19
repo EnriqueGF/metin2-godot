@@ -201,27 +201,62 @@ func render(state: RefCounted) -> void:
 	_repaint_detail()
 
 
-# Construye la lista de misiones activas desde quest_flags. En la Alpha sólo existe
-# main_quest_lv1: stage 0 (no iniciada) -> lista vacía; stage 1 (activa) -> objetivo con
-# el contador real; stage 2 o completed -> misión completada.
+# Construye la lista de misiones activas desde quest_flags. La Alpha encadena dos
+# misiones (main_quest_lv1 -> main_quest_lv2): para cada una, stage 0 (no iniciada)
+# la oculta; stage 1 (activa) la lista con el contador real X/N; stage 2 o completed
+# la marca como completada. La lv2 sólo aparece tras aceptarla (su stage >= 1), es
+# decir, después de completar la lv1 y volver a hablar con el Guardián.
 func _collect_quests(quest_flags: Dictionary) -> Array[Dictionary]:
 	var quests: Array[Dictionary] = []
-	var stage := int(quest_flags.get("main_quest_lv1.stage", 0))
-	if stage < 1:
-		return quests
+	var lv1 := _collect_quest_entry(
+		quest_flags,
+		"main_quest_lv1.stage",
+		"main_quest_lv1.wild_dogs",
+		"main_quest_lv1.completed",
+		"Caza de perros salvajes",
+		"Derrota perros salvajes",
+		GameplayCatalog.ALPHA_PLACEHOLDER_INTRO_REQUIRED_WILD_DOGS
+	)
+	if not lv1.is_empty():
+		quests.append(lv1)
+	var lv2 := _collect_quest_entry(
+		quest_flags,
+		"main_quest_lv2.stage",
+		"main_quest_lv2.wolves",
+		"main_quest_lv2.completed",
+		"Caza de lobos",
+		"Derrota lobos",
+		GameplayCatalog.ALPHA_PLACEHOLDER_QUEST2_REQUIRED_WOLVES
+	)
+	if not lv2.is_empty():
+		quests.append(lv2)
+	return quests
 
-	var wild_dogs := int(quest_flags.get("main_quest_lv1.wild_dogs", 0))
-	var required := GameplayCatalog.ALPHA_PLACEHOLDER_INTRO_REQUIRED_WILD_DOGS
-	var completed := bool(quest_flags.get("main_quest_lv1.completed", false)) or stage >= 2
-	var title := "Caza de perros salvajes"
-	quests.append({
+
+# Proyecta UNA misión de quest_flags a una entrada de la lista/detalle. Devuelve un
+# Dictionary vacío si la misión no está iniciada (stage 0). Idéntica estructura para
+# la lv1 y la lv2; sólo cambian los flags, el título y el verbo del objetivo.
+func _collect_quest_entry(
+	quest_flags: Dictionary,
+	stage_key: String,
+	kills_key: String,
+	completed_key: String,
+	title: String,
+	objective_verb: String,
+	required: int
+) -> Dictionary:
+	var stage := int(quest_flags.get(stage_key, 0))
+	if stage < 1:
+		return {}
+	var kills := int(quest_flags.get(kills_key, 0))
+	var completed := bool(quest_flags.get(completed_key, false)) or stage >= 2
+	return {
 		"list_title": title,
 		"detail_title": title,
-		"objective": "Derrota perros salvajes: %d/%d" % [wild_dogs, required],
+		"objective": "%s: %d/%d" % [objective_verb, kills, required],
 		"status": "Completada" if completed else "En curso",
 		"completed": completed,
-	})
-	return quests
+	}
 
 
 func _repaint_list() -> void:

@@ -34,6 +34,25 @@ const QUEST_FIELDS := [
 	"main_quest_lv1.stage",
 	"main_quest_lv1.wild_dogs",
 	"main_quest_lv1.completed",
+	"main_quest_lv2.stage",
+	"main_quest_lv2.wolves",
+	"main_quest_lv2.completed",
+]
+# Definición por-misión: (stage, kills, completed, kills requeridos). El helper
+# valida cada misión con la misma semántica generalizada de la lv1.
+const QUEST_DEFS := [
+	{
+		"stage": "main_quest_lv1.stage",
+		"kills": "main_quest_lv1.wild_dogs",
+		"completed": "main_quest_lv1.completed",
+		"required": GameplayCatalog.ALPHA_PLACEHOLDER_INTRO_REQUIRED_WILD_DOGS,
+	},
+	{
+		"stage": "main_quest_lv2.stage",
+		"kills": "main_quest_lv2.wolves",
+		"completed": "main_quest_lv2.completed",
+		"required": GameplayCatalog.ALPHA_PLACEHOLDER_QUEST2_REQUIRED_WOLVES,
+	},
 ]
 
 
@@ -266,30 +285,48 @@ static func _normalize_item(value: Variant, required_equipment_slot := "") -> Di
 static func _normalize_quest_flags(value: Variant) -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY or not _has_exact_fields(value, QUEST_FIELDS):
 		return _failure("INVALID_GAMEPLAY_QUEST_FLAGS")
-	if (
-		not _integer_in_range(value[QUEST_FIELDS[0]], 0, 2)
-		or not _integer_in_range(
-			value[QUEST_FIELDS[1]],
-			0,
-			GameplayCatalog.ALPHA_PLACEHOLDER_INTRO_REQUIRED_WILD_DOGS
+	var normalized := {}
+	for quest: Dictionary in QUEST_DEFS:
+		var single := _normalize_single_quest(
+			value[quest.stage],
+			value[quest.kills],
+			value[quest.completed],
+			int(quest.required)
 		)
-		or typeof(value[QUEST_FIELDS[2]]) != TYPE_BOOL
+		if not single.ok:
+			return single
+		normalized[quest.stage] = single.value.stage
+		normalized[quest.kills] = single.value.kills
+		normalized[quest.completed] = single.value.completed
+	return _success(normalized)
+
+
+# Valida UNA misión encadenada con la semántica generalizada de la lv1:
+# stage 0 -> kills 0; stage 1 -> kills en [0, required-1]; stage 2 -> kills ==
+# required. Con required == 1 (lv1) reproduce el contrato previo exacto.
+static func _normalize_single_quest(
+	stage_value: Variant,
+	kills_value: Variant,
+	completed_value: Variant,
+	required: int
+) -> Dictionary:
+	if (
+		not _integer_in_range(stage_value, 0, 2)
+		or not _integer_in_range(kills_value, 0, required)
+		or typeof(completed_value) != TYPE_BOOL
 	):
 		return _failure("INVALID_GAMEPLAY_QUEST_FLAGS")
-	var stage := int(value[QUEST_FIELDS[0]])
-	var kills := int(value[QUEST_FIELDS[1]])
-	var completed := bool(value[QUEST_FIELDS[2]])
+	var stage := int(stage_value)
+	var kills := int(kills_value)
+	var completed := bool(completed_value)
 	if (
 		completed != (stage == 2)
-		or (stage < 2 and kills != 0)
-		or (stage == 2 and kills != GameplayCatalog.ALPHA_PLACEHOLDER_INTRO_REQUIRED_WILD_DOGS)
+		or (stage == 0 and kills != 0)
+		or (stage == 1 and kills >= required)
+		or (stage == 2 and kills != required)
 	):
 		return _failure("INCONSISTENT_GAMEPLAY_QUEST_FLAGS")
-	return _success({
-		QUEST_FIELDS[0]: stage,
-		QUEST_FIELDS[1]: kills,
-		QUEST_FIELDS[2]: completed,
-	})
+	return _success({"stage": stage, "kills": kills, "completed": completed})
 
 
 static func _normalize_entities(

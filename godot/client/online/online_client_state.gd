@@ -64,6 +64,9 @@ var quest_flags: Dictionary = {
 	"main_quest_lv1.stage": 0,
 	"main_quest_lv1.wild_dogs": 0,
 	"main_quest_lv1.completed": false,
+	"main_quest_lv2.stage": 0,
+	"main_quest_lv2.wolves": 0,
+	"main_quest_lv2.completed": false,
 }
 var visible_mobs: Array[Dictionary] = []
 var visible_npcs: Array[Dictionary] = []
@@ -229,6 +232,9 @@ func reset(reason := "disconnected") -> void:
 		"main_quest_lv1.stage": 0,
 		"main_quest_lv1.wild_dogs": 0,
 		"main_quest_lv1.completed": false,
+		"main_quest_lv2.stage": 0,
+		"main_quest_lv2.wolves": 0,
+		"main_quest_lv2.completed": false,
 	}
 	visible_mobs.clear()
 	visible_npcs.clear()

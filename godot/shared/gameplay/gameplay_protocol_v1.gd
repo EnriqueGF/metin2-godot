@@ -73,6 +73,23 @@ const ITEM_FIELDS := ["instance_id", "vnum", "count"]
 const EQUIPMENT_FIELDS := ["weapon", "body"]
 const QUEST_FIELDS := [
 	"main_quest_lv1.stage", "main_quest_lv1.wild_dogs", "main_quest_lv1.completed",
+	"main_quest_lv2.stage", "main_quest_lv2.wolves", "main_quest_lv2.completed",
+]
+# Definición por-misión: campos (stage/kills/completed) y kills requeridos. El
+# validador aplica la misma semántica generalizada de la lv1 a cada misión.
+const QUEST_DEFS := [
+	{
+		"stage": "main_quest_lv1.stage",
+		"kills": "main_quest_lv1.wild_dogs",
+		"completed": "main_quest_lv1.completed",
+		"required": GameplayCatalog.ALPHA_PLACEHOLDER_INTRO_REQUIRED_WILD_DOGS,
+	},
+	{
+		"stage": "main_quest_lv2.stage",
+		"kills": "main_quest_lv2.wolves",
+		"completed": "main_quest_lv2.completed",
+		"required": GameplayCatalog.ALPHA_PLACEHOLDER_QUEST2_REQUIRED_WOLVES,
+	},
 ]
 const MOB_FIELDS := ["entity_id", "vnum", "position_x", "position_y", "hp", "max_hp", "alive"]
 const NPC_FIELDS := ["entity_id", "vnum", "position_x", "position_y", "role"]
@@ -487,20 +504,47 @@ static func _validate_item(value: Variant, required_equipment_slot: String = "")
 static func _validate_quest_flags(value: Variant) -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY or not _has_exact_fields(value, QUEST_FIELDS):
 		return _failure(CODE_INVALID_FIELDS)
-	var stage_result := _bounded_integer(value[QUEST_FIELDS[0]], 0, 2)
-	var kills_result := _bounded_integer(value[QUEST_FIELDS[1]], 0, 1)
-	if not stage_result.ok or not kills_result.ok or typeof(value[QUEST_FIELDS[2]]) != TYPE_BOOL:
+	var normalized := {}
+	for quest: Dictionary in QUEST_DEFS:
+		var single := _validate_single_quest(
+			value[quest.stage],
+			value[quest.kills],
+			value[quest.completed],
+			int(quest.required)
+		)
+		if not single.ok:
+			return single
+		normalized[quest.stage] = single.value.stage
+		normalized[quest.kills] = single.value.kills
+		normalized[quest.completed] = single.value.completed
+	return _success(normalized)
+
+
+# Valida UNA misión encadenada con la semántica generalizada de la lv1:
+# stage 0 -> kills 0; stage 1 -> kills en [0, required-1]; stage 2 -> kills ==
+# required y completed. Con required == 1 (lv1) es idéntico al contrato previo.
+static func _validate_single_quest(
+	stage_value: Variant,
+	kills_value: Variant,
+	completed_value: Variant,
+	required: int
+) -> Dictionary:
+	var stage_result := _bounded_integer(stage_value, 0, 2)
+	var kills_result := _bounded_integer(kills_value, 0, required)
+	if not stage_result.ok or not kills_result.ok or typeof(completed_value) != TYPE_BOOL:
 		return _failure(CODE_INVALID_FIELDS)
-	var completed: bool = value[QUEST_FIELDS[2]]
-	if (stage_result.value < 2 and (kills_result.value != 0 or completed)):
+	var stage: int = stage_result.value
+	var kills: int = kills_result.value
+	var completed: bool = completed_value
+	if completed != (stage == 2):
 		return _failure(CODE_INVALID_FIELDS)
-	if stage_result.value == 2 and (kills_result.value != 1 or not completed):
+	if stage == 0 and kills != 0:
 		return _failure(CODE_INVALID_FIELDS)
-	return _success({
-		QUEST_FIELDS[0]: stage_result.value,
-		QUEST_FIELDS[1]: kills_result.value,
-		QUEST_FIELDS[2]: completed,
-	})
+	if stage == 1 and kills >= required:
+		return _failure(CODE_INVALID_FIELDS)
+	if stage == 2 and kills != required:
+		return _failure(CODE_INVALID_FIELDS)
+	return _success({"stage": stage, "kills": kills, "completed": completed})
 
 
 static func _validate_entity_array(value: Variant, maximum: int, entity_kind: String) -> Dictionary:

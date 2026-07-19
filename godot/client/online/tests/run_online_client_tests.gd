@@ -1049,6 +1049,9 @@ func _raw_local_state(
 			"main_quest_lv1.stage": 0,
 			"main_quest_lv1.wild_dogs": 0,
 			"main_quest_lv1.completed": false,
+			"main_quest_lv2.stage": 0,
+			"main_quest_lv2.wolves": 0,
+			"main_quest_lv2.completed": false,
 		},
 	}
 

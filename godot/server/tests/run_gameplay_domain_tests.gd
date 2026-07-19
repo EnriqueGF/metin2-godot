@@ -38,6 +38,7 @@ func _run_all() -> void:
 	_test_shop_sell()
 	_test_item_variety_and_field_drops()
 	_test_body_armor_equipment()
+	_test_main_quest_lv2_chain()
 	_test_full_authoritative_traversal()
 
 
@@ -286,10 +287,25 @@ func _test_v1_schema_migration() -> void:
 	var v1_record: Dictionary = state.to_persisted_dict()
 	for new_field in ["experience", "dexterity", "intelligence", "stat_points", "max_sp", "sp"]:
 		v1_record.erase(new_field)
+	# El save v1 sólo conoce la lv1: se eliminan los flags de la lv2 encadenada para
+	# comprobar que la migración los rellena con defaults (0/0/false).
+	for lv2_field in ["main_quest_lv2.stage", "main_quest_lv2.wolves", "main_quest_lv2.completed"]:
+		v1_record["quest_flags"].erase(lv2_field)
 	v1_record["schema_version"] = 1
 	var migrated := GameplayCharacterState.from_persisted_dict(v1_record)
 	_check(migrated.ok, "legacy v1 character migrates and loads")
 	var restored: Variant = migrated.value
+	_check_equal(
+		restored.quest_flags["main_quest_lv2.stage"], 0, "migrated save backfills lv2 stage default"
+	)
+	_check_equal(
+		restored.quest_flags["main_quest_lv2.wolves"], 0, "migrated save backfills lv2 counter default"
+	)
+	_check_equal(
+		restored.quest_flags["main_quest_lv2.completed"],
+		false,
+		"migrated save backfills lv2 completed default"
+	)
 	_check_equal(restored.experience, 0, "migrated v1 character starts with no experience")
 	_check_equal(
 		restored.dexterity,
@@ -1162,6 +1178,162 @@ func _test_full_authoritative_traversal() -> void:
 	_check(_event_seen(world.events, "mob_attack"), "event log proves mob AI attacks")
 	_check(_event_seen(world.events, "player_died"), "event log proves player death")
 	_check(_event_seen(world.events, "player_respawned"), "event log proves player respawn")
+
+
+# Misión encadenada main_quest_lv1 -> main_quest_lv2. Recorre el flujo autoritativo
+# completo: completar la lv1 matando el Perro, volver a hablar con el Guardián inicia
+# la lv2, y matar M Lobos la completa con recompensa de oro + EXP. Determinista: el
+# combate se acota curando al héroe cada iteración (no perturba el RNG de daño, sólo
+# lo mantiene vivo para aislar la lógica de misión).
+func _test_main_quest_lv2_chain() -> void:
+	var world := AuthoritativeGameplay.new()
+	var hero = GameplayCharacterState.create_warrior(2001, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world.add_character(hero).ok, "lv2-chain hero joins gameplay domain")
+	var town: Vector2i = hero.position
+	var guard_id := 20_354_777
+	_check(
+		world.spawn_npc(guard_id, GameplayCatalog.NPC_CITY_GUARD, 1, town + Vector2i(50, 0)).ok,
+		"lv2-chain City Guard spawns"
+	)
+	# La espada inicial acota el combate; se equipa por la vía de estado directa.
+	var sword: Dictionary = hero.add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 1)
+	_check(sword.ok, "lv2-chain hero receives a starter sword")
+	_check(
+		hero.move_inventory_item_to_equipment(sword.slot, GameplayCatalog.EQUIPMENT_WEAPON).ok,
+		"lv2-chain hero equips the starter sword"
+	)
+
+	var sequence := 1
+	# lv1: hablar con el Guardián inicia la misión introductoria.
+	var start_lv1 := world.process_command(_command(
+		GameplayProtocolV1.QUEST_INTERACT, hero.character_id, sequence, {"npc_entity_id": guard_id}
+	))
+	sequence += 1
+	_check(start_lv1.ok, "talking to Guard starts lv1")
+	_check_equal(
+		int(start_lv1.data.objective_mob_vnum),
+		GameplayCatalog.MOB_WILD_DOG,
+		"lv1 objective mob is the Wild Dog"
+	)
+
+	# Matar un Perro Salvaje completa la lv1 y concede su recompensa de oro.
+	var dog_id := 101_777
+	_check(
+		world.spawn_mob(dog_id, GameplayCatalog.MOB_WILD_DOG, 1, town + Vector2i(120, 0)).ok,
+		"lv1 Wild Dog spawns"
+	)
+	var gold_before_lv1: int = hero.gold
+	sequence = _grind_kill(world, hero, dog_id, sequence, "lv1 dog")
+	_check_equal(hero.quest_flags["main_quest_lv1.stage"], 2, "killing the Wild Dog completes lv1")
+	_check(hero.quest_flags["main_quest_lv1.completed"], "lv1 completed flag is set")
+	_check(
+		hero.gold >= gold_before_lv1 + GameplayCatalog.ALPHA_PLACEHOLDER_INTRO_REWARD_GOLD,
+		"lv1 grants its gold reward"
+	)
+	_check_equal(
+		hero.quest_flags["main_quest_lv2.stage"], 0, "lv2 stays unstarted until Guard is met again"
+	)
+
+	# Encadenado: volver a hablar con el Guardián (mismo NPC) inicia la lv2.
+	var start_lv2 := world.process_command(_command(
+		GameplayProtocolV1.QUEST_INTERACT, hero.character_id, sequence, {"npc_entity_id": guard_id}
+	))
+	sequence += 1
+	_check(start_lv2.ok, "talking to Guard after lv1 starts lv2")
+	_check_equal(String(start_lv2.data.quest), "main_quest_lv2", "chained interact returns lv2")
+	_check_equal(
+		int(start_lv2.data.objective_mob_vnum),
+		GameplayCatalog.MOB_WOLF,
+		"lv2 objective mob is the Wolf (vnum 102)"
+	)
+	_check_equal(hero.quest_flags["main_quest_lv2.stage"], 1, "lv2 is active after chained interact")
+
+	# Con la lv2 en curso, re-hablar con el Guardián se rechaza (fail-closed).
+	var re_lv2 := world.process_command(_command(
+		GameplayProtocolV1.QUEST_INTERACT, hero.character_id, sequence, {"npc_entity_id": guard_id}
+	))
+	sequence += 1
+	_check_equal(re_lv2.code, "QUEST_ALREADY_ACTIVE", "re-interacting with the active lv2 is rejected")
+
+	# Matar M Lobos: los primeros M-1 sólo incrementan; el M-ésimo completa la lv2.
+	var required: int = GameplayCatalog.ALPHA_PLACEHOLDER_QUEST2_REQUIRED_WOLVES
+	var gold_before_lv2: int = hero.gold
+	var exp_before_lv2: int = hero.experience
+	for wolf_index in range(required):
+		var wolf_id := 102_800 + wolf_index
+		_check(
+			world.spawn_mob(wolf_id, GameplayCatalog.MOB_WOLF, 1, town + Vector2i(100, 0)).ok,
+			"lv2 Wolf %d spawns" % wolf_index
+		)
+		sequence = _grind_kill(world, hero, wolf_id, sequence, "lv2 wolf %d" % wolf_index)
+		if wolf_index < required - 1:
+			_check_equal(
+				hero.quest_flags["main_quest_lv2.stage"], 1, "lv2 stays active before the last Wolf"
+			)
+			_check_equal(
+				hero.quest_flags["main_quest_lv2.wolves"],
+				wolf_index + 1,
+				"lv2 counter increments once per Wolf"
+			)
+			_check(
+				not hero.quest_flags["main_quest_lv2.completed"],
+				"lv2 is not completed before the last Wolf"
+			)
+	_check_equal(hero.quest_flags["main_quest_lv2.stage"], 2, "the M-th Wolf completes lv2")
+	_check(hero.quest_flags["main_quest_lv2.completed"], "lv2 completed flag is set")
+	_check_equal(hero.quest_flags["main_quest_lv2.wolves"], required, "lv2 kill counter caps at M")
+	_check(
+		hero.gold >= gold_before_lv2 + GameplayCatalog.ALPHA_PLACEHOLDER_QUEST2_REWARD_GOLD,
+		"lv2 grants its gold reward"
+	)
+	_check(hero.experience > exp_before_lv2, "lv2 grants an EXP reward")
+	_check(
+		_quest_completed_seen(world.events, "main_quest_lv2"),
+		"lv2 completion emits a quest_completed event"
+	)
+
+	# El estado encadenado sobrevive el round-trip de persistencia del esquema actual.
+	var restored := GameplayCharacterState.from_persisted_dict(hero.to_persisted_dict())
+	_check(restored.ok, "chained quest state serializes under the current schema")
+	_check(
+		restored.value.quest_flags["main_quest_lv2.completed"],
+		"lv2 completion survives the persistence round-trip"
+	)
+
+
+# Selecciona un mob y lo golpea hasta matarlo dentro de un bound determinista. Cura al
+# héroe al inicio de cada iteración para que el combate no lo mate (aísla la lógica de
+# misión de la de combate/muerte). Devuelve la siguiente secuencia libre.
+func _grind_kill(world, hero, mob_id: int, sequence: int, label: String) -> int:
+	var select: Dictionary = world.process_command(_command(
+		GameplayProtocolV1.SELECT_TARGET, hero.character_id, sequence, {"target_entity_id": mob_id}
+	))
+	sequence += 1
+	_check(select.ok, "%s: authoritative target selected" % label)
+	var safety := 0
+	var killed := false
+	while world.mobs[mob_id].alive and safety < 80:
+		hero.hp = hero.max_hp
+		hero.is_dead = false
+		hero.respawn_at_tick = 0
+		world.advance_ticks(GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS)
+		var attack: Dictionary = world.process_command(_command(
+			GameplayProtocolV1.ATTACK, hero.character_id, sequence
+		))
+		sequence += 1
+		safety += 1
+		if attack.ok and bool(attack.data.killed):
+			killed = true
+			break
+	_check(killed, "%s: mob dies within the deterministic bound" % label)
+	return sequence
+
+
+func _quest_completed_seen(events: Array[Dictionary], quest: String) -> bool:
+	for event in events:
+		if event.type == "quest_completed" and String(event.get("quest", "")) == quest:
+			return true
+	return false
 
 
 func _command(type_name: String, character_id: int, sequence: int, fields: Dictionary = {}) -> Dictionary:

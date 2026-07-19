@@ -47,6 +47,9 @@ const QUEST_FLAG_FIELDS := [
 	"main_quest_lv1.stage",
 	"main_quest_lv1.wild_dogs",
 	"main_quest_lv1.completed",
+	"main_quest_lv2.stage",
+	"main_quest_lv2.wolves",
+	"main_quest_lv2.completed",
 ]
 
 var character_id: int = 0
@@ -82,6 +85,9 @@ var quest_flags: Dictionary = {
 	"main_quest_lv1.stage": 0,
 	"main_quest_lv1.wild_dogs": 0,
 	"main_quest_lv1.completed": false,
+	"main_quest_lv2.stage": 0,
+	"main_quest_lv2.wolves": 0,
+	"main_quest_lv2.completed": false,
 }
 
 
@@ -143,24 +149,46 @@ static func create_warrior(character_id_value: int, empire_id_value: int):
 static func _migrate_persisted(data: Variant) -> Variant:
 	if typeof(data) != TYPE_DICTIONARY:
 		return data
-	if int(data.get("schema_version", 0)) != 1:
+	var migrated: Dictionary = data
+	# v1 -> v2: rellena EXP/DX/IQ/puntos/SP en saves previos a la progresión.
+	if int(migrated.get("schema_version", 0)) == 1 and not (
+		migrated.has("experience") or migrated.has("dexterity")
+	):
+		migrated = migrated.duplicate(true)
+		var level := 1
+		if _integer_in_range(migrated.get("level", 1), 1, 120):
+			level = int(migrated.get("level", 1))
+		migrated["experience"] = 0
+		migrated["dexterity"] = GameplayCatalog.WARRIOR_DEXTERITY
+		migrated["intelligence"] = GameplayCatalog.WARRIOR_INTELLIGENCE
+		migrated["stat_points"] = 0
+		var migrated_max_sp := GameplayCatalog.max_sp_for(
+			level, GameplayCatalog.WARRIOR_INTELLIGENCE
+		)
+		migrated["max_sp"] = migrated_max_sp
+		migrated["sp"] = migrated_max_sp
+		migrated["schema_version"] = SCHEMA_VERSION
+	# Backfill de la misión encadenada main_quest_lv2: los saves que sólo traen los
+	# flags de la lv1 reciben los campos lv2 nuevos con defaults (0/0/false), igual
+	# que se hizo con los campos de progresión. Independiente del schema_version
+	# porque la lv2 se añadió de forma aditiva sobre el mismo esquema.
+	migrated = _backfill_quest_lv2(migrated)
+	return migrated
+
+
+# Rellena los flags de main_quest_lv2 en un save que sólo tiene la lv1. Fail-closed:
+# sólo actúa si quest_flags es un Dictionary con la lv1 y sin la lv2; cualquier otra
+# forma se deja intacta para que la validación posterior la rechace.
+static func _backfill_quest_lv2(data: Dictionary) -> Dictionary:
+	var flags: Variant = data.get("quest_flags", null)
+	if typeof(flags) != TYPE_DICTIONARY:
 		return data
-	if data.has("experience") or data.has("dexterity"):
+	if not flags.has("main_quest_lv1.stage") or flags.has("main_quest_lv2.stage"):
 		return data
 	var migrated: Dictionary = data.duplicate(true)
-	var level := 1
-	if _integer_in_range(data.get("level", 1), 1, 120):
-		level = int(data.get("level", 1))
-	migrated["experience"] = 0
-	migrated["dexterity"] = GameplayCatalog.WARRIOR_DEXTERITY
-	migrated["intelligence"] = GameplayCatalog.WARRIOR_INTELLIGENCE
-	migrated["stat_points"] = 0
-	var migrated_max_sp := GameplayCatalog.max_sp_for(
-		level, GameplayCatalog.WARRIOR_INTELLIGENCE
-	)
-	migrated["max_sp"] = migrated_max_sp
-	migrated["sp"] = migrated_max_sp
-	migrated["schema_version"] = SCHEMA_VERSION
+	migrated["quest_flags"]["main_quest_lv2.stage"] = 0
+	migrated["quest_flags"]["main_quest_lv2.wolves"] = 0
+	migrated["quest_flags"]["main_quest_lv2.completed"] = false
 	return migrated
 
 
@@ -662,34 +690,65 @@ static func _validate_item_entry(value: Variant) -> Dictionary:
 static func _validate_quest_flags(value: Variant) -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY or not _has_exact_fields(value, QUEST_FLAG_FIELDS):
 		return _failure("INVALID_QUEST_FLAGS")
-	if not _integer_in_range(value["main_quest_lv1.stage"], 0, 2):
-		return _failure("INVALID_QUEST_FLAGS")
-	if not _integer_in_range(
+	var lv1 := _validate_single_quest(
+		value["main_quest_lv1.stage"],
 		value["main_quest_lv1.wild_dogs"],
-		0,
+		value["main_quest_lv1.completed"],
 		GameplayCatalog.ALPHA_PLACEHOLDER_INTRO_REQUIRED_WILD_DOGS
-	):
-		return _failure("INVALID_QUEST_FLAGS")
-	if typeof(value["main_quest_lv1.completed"]) != TYPE_BOOL:
-		return _failure("INVALID_QUEST_FLAGS")
-	var stage := int(value["main_quest_lv1.stage"])
-	var kills := int(value["main_quest_lv1.wild_dogs"])
-	var completed: bool = value["main_quest_lv1.completed"]
-	if stage < 2 and (kills != 0 or completed):
-		return _failure("INCONSISTENT_QUEST_FLAGS")
-	if (
-		stage == 2
-		and (
-			kills != GameplayCatalog.ALPHA_PLACEHOLDER_INTRO_REQUIRED_WILD_DOGS
-			or not completed
-		)
-	):
-		return _failure("INCONSISTENT_QUEST_FLAGS")
+	)
+	if not lv1.ok:
+		return lv1
+	var lv2 := _validate_single_quest(
+		value["main_quest_lv2.stage"],
+		value["main_quest_lv2.wolves"],
+		value["main_quest_lv2.completed"],
+		GameplayCatalog.ALPHA_PLACEHOLDER_QUEST2_REQUIRED_WOLVES
+	)
+	if not lv2.ok:
+		return lv2
 	return _success({
-		"main_quest_lv1.stage": stage,
-		"main_quest_lv1.wild_dogs": kills,
-		"main_quest_lv1.completed": completed,
+		"main_quest_lv1.stage": lv1.value.stage,
+		"main_quest_lv1.wild_dogs": lv1.value.kills,
+		"main_quest_lv1.completed": lv1.value.completed,
+		"main_quest_lv2.stage": lv2.value.stage,
+		"main_quest_lv2.wolves": lv2.value.kills,
+		"main_quest_lv2.completed": lv2.value.completed,
 	})
+
+
+# Valida la coherencia de UNA misión encadenada (stage/kills/completed). Generaliza
+# la semántica exacta de la lv1 a un número arbitrario de kills requeridos:
+# - stage 0 (no iniciada): kills == 0, completed == false;
+# - stage 1 (activa): kills en [0, required-1], completed == false;
+# - stage 2 (completada): kills == required, completed == true.
+# Para la lv1 (required == 1) el rango activo [0, 0] reproduce byte a byte el
+# contrato previo (el contador saltaba de 0 a required al completar).
+static func _validate_single_quest(
+	stage_value: Variant,
+	kills_value: Variant,
+	completed_value: Variant,
+	required: int
+) -> Dictionary:
+	if not _integer_in_range(stage_value, 0, 2):
+		return _failure("INVALID_QUEST_FLAGS")
+	if not _integer_in_range(kills_value, 0, required):
+		return _failure("INVALID_QUEST_FLAGS")
+	if typeof(completed_value) != TYPE_BOOL:
+		return _failure("INVALID_QUEST_FLAGS")
+	var stage := int(stage_value)
+	var kills := int(kills_value)
+	var completed: bool = completed_value
+	if completed != (stage == 2):
+		return _failure("INCONSISTENT_QUEST_FLAGS")
+	if stage == 2:
+		if kills != required:
+			return _failure("INCONSISTENT_QUEST_FLAGS")
+	elif stage == 1:
+		if kills >= required:
+			return _failure("INCONSISTENT_QUEST_FLAGS")
+	elif kills != 0:
+		return _failure("INCONSISTENT_QUEST_FLAGS")
+	return _success({"stage": stage, "kills": kills, "completed": completed})
 
 
 static func _integer_in_range(value: Variant, minimum: int, maximum: int) -> bool:

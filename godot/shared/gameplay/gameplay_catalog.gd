@@ -443,6 +443,12 @@ const BLUE_POTION_MEDIUM_SHOP_PRICE := 288
 const BLUE_POTION_LARGE_SHOP_PRICE := 480
 const ALPHA_PLACEHOLDER_INTRO_REWARD_GOLD := 50
 const ALPHA_PLACEHOLDER_INTRO_REQUIRED_WILD_DOGS := 1
+# main_quest_lv2 (adaptación Alpha encadenada con la lv1): tras completar la lv1,
+# el Guardián de la Ciudad ofrece cazar Lobos (vnum 102). Recompensa mixta de oro
+# y EXP. Mismo carácter placeholder que la lv1: no reproduce una misión original.
+const ALPHA_PLACEHOLDER_QUEST2_REQUIRED_WOLVES := 3
+const ALPHA_PLACEHOLDER_QUEST2_REWARD_GOLD := 120
+const ALPHA_PLACEHOLDER_QUEST2_REWARD_EXP := 150
 
 const MAP_PAIR_BY_EMPIRE := {
 	EMPIRE_SHINSOO: [1, 3],

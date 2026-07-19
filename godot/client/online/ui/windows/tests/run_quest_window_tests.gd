@@ -146,6 +146,58 @@ func _run() -> void:
 		"completed=true completa la misión aunque stage siga en 1",
 	)
 
+	# 6b) Misión encadenada lv2: con la lv1 completada y la lv2 activa, se listan las
+	# DOS misiones y la lv2 muestra su objetivo "Derrota lobos: X/M".
+	var wolves_required := GameplayCatalog.ALPHA_PLACEHOLDER_QUEST2_REQUIRED_WOLVES
+	var s_lv2 := OnlineClientState.new()
+	s_lv2.quest_flags["main_quest_lv1.stage"] = 2
+	s_lv2.quest_flags["main_quest_lv1.wild_dogs"] = required
+	s_lv2.quest_flags["main_quest_lv1.completed"] = true
+	s_lv2.quest_flags["main_quest_lv2.stage"] = 1
+	s_lv2.quest_flags["main_quest_lv2.wolves"] = 1
+	s_lv2.quest_flags["main_quest_lv2.completed"] = false
+	window.render(s_lv2)
+	_check(window.active_quest_count() == 2, "lv1 completada + lv2 activa listan dos misiones")
+	var lv2_entry_label: Label = window._quest_entries[1].get_node("Content")
+	_check(
+		lv2_entry_label.text.contains("Caza de lobos"),
+		"la segunda entrada de la lista muestra 'Caza de lobos'",
+	)
+	# Selecciona la lv2 para inspeccionar su detalle/objetivo.
+	window._on_entry_pressed(1)
+	_check(
+		window._detail_title.text.contains("Caza de lobos"),
+		"el detalle de la lv2 titula 'Caza de lobos'",
+	)
+	_check(
+		window._objective_label.text.contains("Derrota lobos: 1/%d" % wolves_required),
+		"el objetivo de la lv2 muestra 'Derrota lobos: 1/%d'" % wolves_required,
+	)
+	_check(
+		window._status_label.text.to_lower().contains("en curso"),
+		"la lv2 en progreso está 'En curso'",
+	)
+
+	# 6c) lv2 completada: contador al máximo y estado 'Completada'.
+	var s_lv2_done := OnlineClientState.new()
+	s_lv2_done.quest_flags["main_quest_lv1.stage"] = 2
+	s_lv2_done.quest_flags["main_quest_lv1.wild_dogs"] = required
+	s_lv2_done.quest_flags["main_quest_lv1.completed"] = true
+	s_lv2_done.quest_flags["main_quest_lv2.stage"] = 2
+	s_lv2_done.quest_flags["main_quest_lv2.wolves"] = wolves_required
+	s_lv2_done.quest_flags["main_quest_lv2.completed"] = true
+	window.render(s_lv2_done)
+	_check(window.active_quest_count() == 2, "lv2 completada sigue listando ambas misiones")
+	window._on_entry_pressed(1)
+	_check(
+		window._objective_label.text.contains("%d/%d" % [wolves_required, wolves_required]),
+		"la lv2 completada muestra el contador al máximo",
+	)
+	_check(
+		window._status_label.text.to_lower().contains("completada"),
+		"la lv2 completada marca 'Completada'",
+	)
+
 	# 7) render() idempotente: volver a stage 0 vacía la vista.
 	window.render(s0)
 	_check(window.active_quest_count() == 0, "render idempotente: volver a stage 0 vacía la lista")
