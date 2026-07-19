@@ -60,7 +60,7 @@ SCHEMA_VERSION = 1
 CATEGORIES = ("bgm", "ui", "sfx")
 AUDIO_EXTENSIONS = frozenset({".mp3", ".wav"})
 MAX_AUDIO_BYTES = 32 * 1024 * 1024
-MAX_ASSETS = 25
+MAX_ASSETS = 32
 CLIENT_COMMIT_RE = re.compile(r"[0-9a-f]{40}")
 
 # Ids de mapa del alpha (godot/shared/domain/city_map_rules.gd).
@@ -145,6 +145,80 @@ CANONICAL_AUDIO_ASSETS: tuple[AudioAssetSpec, ...] = (
         "ui",
         "sound/ui/window_close.wav",
         evidence="sound/ui/window_close.wav suena al cerrar ventanas de la UI",
+    ),
+    # Comer poción / usar consumible por defecto. El cliente registra el sonido de
+    # "usar" por tipo de ítem; la poción usa eat_potion.wav.
+    AudioAssetSpec(
+        "ui_eat_potion",
+        "ui",
+        "sound/ui/eat_potion.wav",
+        evidence='root/playersettingmodule.py:326 item.SetUseSoundFileName(item.USESOUND_POTION, "sound/ui/eat_potion.wav")',
+    ),
+    # Recoger / soltar YANG (dinero). money.wav suena al arrastrar o soltar dinero.
+    AudioAssetSpec(
+        "ui_money",
+        "ui",
+        "sound/ui/money.wav",
+        evidence='root/game.py:1393 snd.PlaySound("sound/ui/money.wav"); también root/uiinventory.py:498/619/670 al mover/recoger yang',
+    ),
+    # Recoger / mover un ítem al inventario. pick.wav es el "coger ítem" estándar.
+    AudioAssetSpec(
+        "ui_pick",
+        "ui",
+        "sound/ui/pick.wav",
+        evidence='root/uiinventory.py:739 snd.PlaySound("sound/ui/pick.wav") al coger/mover un ítem',
+    ),
+    # Soltar un ítem al suelo. drop.wav es el sonido por defecto de "usar" y "soltar".
+    AudioAssetSpec(
+        "ui_drop",
+        "ui",
+        "sound/ui/drop.wav",
+        evidence='root/playersettingmodule.py:321/329 item.Set{Use,Drop}SoundFileName(...DEFAULT, "sound/ui/drop.wav")',
+    ),
+    # Subir de nivel. El cliente registra el EFECTO EFFECT_LEVELUP (level_up.mse); su
+    # banda sonora (level_up.mss) reproduce un único wav: levelup1_1.wav.
+    AudioAssetSpec(
+        "sfx_levelup",
+        "sfx",
+        "sound/effect/etc/levelup_1/levelup1_1.wav",
+        evidence='root/playersettingmodule.py:345 RegisterEffect(EFFECT_LEVELUP, "ymir work/effect/etc/levelup_1/level_up.mse"); sound_m/sound/effect/etc/levelup_1/level_up.mss SoundData00 "sound/effect/etc/levelup_1/levelup1_1.wav"',
+    ),
+    # Voces de DAÑO del JUGADOR (guerrero, modo "general" = desarmado). El guerrero
+    # registra 4 motions de recibir daño desarmado (general/damage{,_1,_2,_3}.msa) y
+    # cada una reproduce en su .mss una voz distinta (damage_1..4). Como el ataque,
+    # la motion se elige al azar por golpe (GetRandomMotionKey) y suena una vez.
+    AudioAssetSpec(
+        "sfx_player_damage_1",
+        "sfx",
+        "sound/pc/warrior/voice/damage_1.wav",
+        evidence='sound_m/sound/pc/warrior/general/damage.mss SoundData00 "sound/pc/warrior/voice/damage_1.wav" (guerrero, modo general)',
+    ),
+    AudioAssetSpec(
+        "sfx_player_damage_2",
+        "sfx",
+        "sound/pc/warrior/voice/damage_2.wav",
+        evidence='sound_m/sound/pc/warrior/general/damage_1.mss SoundData00 "sound/pc/warrior/voice/damage_2.wav" (guerrero, modo general)',
+    ),
+    AudioAssetSpec(
+        "sfx_player_damage_3",
+        "sfx",
+        "sound/pc/warrior/voice/damage_3.wav",
+        evidence='sound_m/sound/pc/warrior/general/damage_2.mss SoundData00 "sound/pc/warrior/voice/damage_3.wav" (guerrero, modo general)',
+    ),
+    AudioAssetSpec(
+        "sfx_player_damage_4",
+        "sfx",
+        "sound/pc/warrior/voice/damage_4.wav",
+        evidence='sound_m/sound/pc/warrior/general/damage_3.mss SoundData00 "sound/pc/warrior/voice/damage_4.wav" (guerrero, modo general)',
+    ),
+    # Grito de MUERTE del JUGADOR (guerrero). La motion de muerte (general/dead.mss)
+    # reproduce dead_1.wav en t=0 (grito principal) y dead_2.wav diferido; el evento
+    # de muerte usa el grito principal dead_1.wav.
+    AudioAssetSpec(
+        "sfx_player_dead",
+        "sfx",
+        "sound/pc/warrior/voice/dead_1.wav",
+        evidence='sound_m/sound/pc/warrior/general/dead.mss SoundData01 0.000000 "sound/pc/warrior/voice/dead_1.wav" (guerrero)',
     ),
     AudioAssetSpec(
         "sfx_footstep_dirt",

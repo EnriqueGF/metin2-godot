@@ -100,6 +100,35 @@ class CatalogValidationTests(unittest.TestCase):
         for stale_id in ("sfx_attack_swing_1", "sfx_attack_swing_2", "sfx_attack_swing_3"):
             self.assertNotIn(stale_id, by_id, stale_id)
 
+    def test_canonical_catalog_has_player_and_event_sounds(self):
+        # Voces del jugador (guerrero) + cues de evento del cliente original. Cada id
+        # debe salir del wav canónico exacto documentado en su provenance.
+        by_id = {spec.asset_id: spec for spec in audio.CANONICAL_AUDIO_ASSETS}
+        expected = {
+            # Daño y muerte del JUGADOR (guerrero, modo general): 4 daños + 1 muerte.
+            "sfx_player_damage_1": ("sfx", "sound/pc/warrior/voice/damage_1.wav"),
+            "sfx_player_damage_2": ("sfx", "sound/pc/warrior/voice/damage_2.wav"),
+            "sfx_player_damage_3": ("sfx", "sound/pc/warrior/voice/damage_3.wav"),
+            "sfx_player_damage_4": ("sfx", "sound/pc/warrior/voice/damage_4.wav"),
+            "sfx_player_dead": ("sfx", "sound/pc/warrior/voice/dead_1.wav"),
+            # Subir de nivel (banda sonora del efecto EFFECT_LEVELUP).
+            "sfx_levelup": ("sfx", "sound/effect/etc/levelup_1/levelup1_1.wav"),
+            # Comer poción, dinero (yang), coger y soltar ítem.
+            "ui_eat_potion": ("ui", "sound/ui/eat_potion.wav"),
+            "ui_money": ("ui", "sound/ui/money.wav"),
+            "ui_pick": ("ui", "sound/ui/pick.wav"),
+            "ui_drop": ("ui", "sound/ui/drop.wav"),
+        }
+        for asset_id, (category, resource) in expected.items():
+            self.assertIn(asset_id, by_id, asset_id)
+            self.assertEqual(by_id[asset_id].category, category, asset_id)
+            self.assertEqual(by_id[asset_id].resource, resource, asset_id)
+            self.assertTrue(by_id[asset_id].evidence, asset_id)
+        # Los sonidos del jugador y de UI no llevan map_ids ni rol (solo BGM).
+        for asset_id in expected:
+            self.assertEqual(by_id[asset_id].map_ids, (), asset_id)
+            self.assertEqual(by_id[asset_id].role, "", asset_id)
+
     def test_rejects_invalid_catalog_entries(self):
         cases = {
             "empty": (),

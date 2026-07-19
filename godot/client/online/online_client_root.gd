@@ -52,6 +52,13 @@ var _audio_manager: OnlineAudioManager
 var _cursor_manager: LegacyCursorManager
 var _is_built := false
 var _world_entered := false
+# Estado local previo para disparar sonidos por diferencia de snapshot
+# (subida de nivel, daño y muerte del jugador, ganancia de yang).
+var _audio_prev_level := 0
+var _audio_prev_hp := 0
+var _audio_prev_gold := 0
+var _audio_prev_is_dead := false
+var _audio_state_primed := false
 
 
 func configure(
@@ -153,6 +160,12 @@ func request_attack() -> int:
 
 func request_pickup_drop(drop_entity_id: int) -> int:
 	return _submit(OnlineCommands.PICKUP_DROP, {"drop_entity_id": drop_entity_id})
+
+
+func _on_target_attack_requested(target_entity_id: int) -> void:
+	# Click izquierdo sobre un mob: fijar objetivo autoritativo y atacar.
+	request_select_target(target_entity_id)
+	request_attack()
 
 
 # Recoge el objeto del suelo visible más cercano al jugador. El servidor valida
@@ -388,8 +401,32 @@ func _on_transport_disconnected(reason: String) -> void:
 
 func _on_state_changed(_reason: String) -> void:
 	hud.call("render", state)
+	_react_state_audio()
 	_update_loading_overlay()
 	_advance_auto_flow()
+
+
+# Traduce cambios del estado local autoritativo a sonidos canónicos: sube de
+# nivel, recibe daño, muere o gana yang. El primer snapshot solo ceba los
+# valores previos (sin sonar), para no disparar al entrar al mundo.
+func _react_state_audio() -> void:
+	if _audio_manager == null or state.phase != OnlineClientState.Phase.WORLD:
+		return
+	if not _audio_state_primed:
+		_audio_state_primed = true
+	else:
+		if state.level > _audio_prev_level:
+			_audio_manager.play_levelup()
+		if state.is_dead and not _audio_prev_is_dead:
+			_audio_manager.play_player_dead()
+		elif state.hp < _audio_prev_hp and not state.is_dead:
+			_audio_manager.play_player_damage()
+		if state.gold > _audio_prev_gold:
+			_audio_manager.play_pick_money()
+	_audio_prev_level = state.level
+	_audio_prev_hp = state.hp
+	_audio_prev_gold = state.gold
+	_audio_prev_is_dead = state.is_dead
 
 
 func _update_loading_overlay() -> void:
@@ -401,6 +438,8 @@ func _update_loading_overlay() -> void:
 		hud.call("show_loading", "")
 	elif not in_world and _world_entered:
 		_world_entered = false
+		# Al salir del mundo se re-ceba el diff de audio para no sonar al reentrar.
+		_audio_state_primed = false
 		hud.call("hide_loading")
 
 
@@ -522,6 +561,9 @@ func _on_local_avatar_available(avatar: CharacterBody3D) -> void:
 		_selection,
 	)
 	_local_input.movement_intent_generated.connect(_on_movement_intent)
+	# Click izquierdo sobre un mob: seleccionarlo y atacarlo, como en el original.
+	if _local_input.has_signal("target_attack_requested"):
+		_local_input.target_attack_requested.connect(_on_target_attack_requested)
 	# Los pasos se apagan cuando el avatar alcanza el destino previsualizado.
 	if avatar.has_signal("preview_target_reached"):
 		var footsteps_stop := Callable(self, "_on_audio_preview_target_reached")
@@ -588,6 +630,9 @@ func _on_audio_command_submitted(_request_id: int, command: String) -> void:
 	if command == OnlineCommands.ATTACK:
 		var has_weapon := typeof(state.equipment.get("weapon", null)) == TYPE_DICTIONARY
 		_audio_manager.play_attack(has_weapon)
+	elif command == OnlineCommands.USE_ITEM:
+		# Los consumibles del alpha son pociones: sonido canónico de beber.
+		_audio_manager.play_eat_potion()
 	elif command != OnlineCommands.MOVE_INTENT:
 		# Todos los comandos restantes nacen de acciones de UI: clic canónico.
 		_audio_manager.play_ui_click()

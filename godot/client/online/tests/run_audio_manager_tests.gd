@@ -32,6 +32,7 @@ func _run_tests() -> void:
 	_test_real_catalog_parses_and_maps_all_cities(manager)
 	_test_bgm_mapping_covers_exactly_the_six_maps(manager)
 	_test_sfx_event_api_selects_canonical_streams(manager)
+	_test_player_and_event_api_selects_canonical_streams(manager)
 	_test_missing_manifest_is_fail_closed(manager)
 	_test_corrupt_json_is_fail_closed(manager)
 	_test_invalid_header_is_fail_closed(manager)
@@ -154,6 +155,81 @@ func _test_sfx_event_api_selects_canonical_streams(manager: Node) -> void:
 	_assert_true(manager.active, "la reproducción de SFX no desactiva el manager")
 
 
+func _test_player_and_event_api_selects_canonical_streams(manager: Node) -> void:
+	if not manager.active:
+		return
+	# Voz de DAÑO del jugador: rota al azar por las 4 voces de daño del guerrero, una
+	# sola reproducción por golpe, sin repetir la misma dos golpes seguidos, y cubre
+	# todas las variantes. Semilla fija para cobertura determinista.
+	manager._attack_rng.seed = 4242
+	var damage_streams: Array = []
+	for asset_id: String in OnlineAudioManager.PLAYER_DAMAGE_ASSET_IDS:
+		_assert_true(
+			manager._streams.has(asset_id),
+			"la voz de daño del jugador '%s' está en el catálogo" % asset_id,
+		)
+		damage_streams.append(manager._streams[asset_id])
+	var covered: Dictionary = {}
+	var previous: AudioStream = null
+	for _iteration: int in 64:
+		manager.play_player_damage()
+		var stream: AudioStream = manager._voice_player.stream
+		_assert_true(
+			stream in damage_streams,
+			"play_player_damage reproduce una voz de daño canónica del guerrero",
+		)
+		_assert_true(
+			stream != previous,
+			"play_player_damage no repite la misma voz dos golpes seguidos",
+		)
+		_assert_true(
+			manager._voice_player.playing,
+			"play_player_damage deja una única reproducción en curso",
+		)
+		covered[stream] = true
+		previous = stream
+	_assert_equal(
+		covered.size(),
+		OnlineAudioManager.PLAYER_DAMAGE_ASSET_IDS.size(),
+		"play_player_damage cubre al azar las 4 voces de daño",
+	)
+
+	# Muerte del jugador: grito canónico dead_1.
+	manager.play_player_dead()
+	_assert_equal(
+		manager._voice_player.stream,
+		manager._streams[OnlineAudioManager.PLAYER_DEAD_ASSET_ID],
+		"play_player_dead reproduce el grito de muerte canónico",
+	)
+
+	# Cues de evento (level-up, poción, dinero, coger/soltar ítem) suenan por el
+	# reproductor de eventos con su asset canónico exacto.
+	var event_cases := {
+		"play_levelup": OnlineAudioManager.LEVELUP_ASSET_ID,
+		"play_eat_potion": OnlineAudioManager.EAT_POTION_ASSET_ID,
+		"play_pick_money": OnlineAudioManager.MONEY_ASSET_ID,
+		"play_pick_item": OnlineAudioManager.PICK_ITEM_ASSET_ID,
+		"play_drop_item": OnlineAudioManager.DROP_ITEM_ASSET_ID,
+	}
+	for method_name: String in event_cases:
+		var asset_id: String = event_cases[method_name]
+		_assert_true(
+			manager._streams.has(asset_id),
+			"el asset de evento '%s' está en el catálogo" % asset_id,
+		)
+		manager.call(method_name)
+		_assert_equal(
+			manager._event_player.stream,
+			manager._streams[asset_id],
+			"%s reproduce el asset canónico '%s'" % [method_name, asset_id],
+		)
+		_assert_true(
+			manager._event_player.playing,
+			"%s deja una única reproducción en curso" % method_name,
+		)
+	_assert_true(manager.active, "la API de voz/eventos no desactiva el manager")
+
+
 func _assert_attack_set(
 	manager: Node,
 	has_weapon: bool,
@@ -273,6 +349,8 @@ func _teardown(manager: Node) -> void:
 		manager._attack_player,
 		manager._damage_player,
 		manager._footsteps_player,
+		manager._voice_player,
+		manager._event_player,
 	]:
 		player.stop()
 		player.stream = null
@@ -290,6 +368,13 @@ func _assert_no_sound_after_failure(manager: Node) -> void:
 	manager.play_attack()
 	manager.play_damage(true)
 	manager.play_footsteps(true)
+	manager.play_player_damage()
+	manager.play_player_dead()
+	manager.play_levelup()
+	manager.play_eat_potion()
+	manager.play_pick_money()
+	manager.play_pick_item()
+	manager.play_drop_item()
 	_assert_true(not manager.active, "la API es no-op tras un fallo de carga")
 
 

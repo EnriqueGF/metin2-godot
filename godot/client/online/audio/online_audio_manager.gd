@@ -18,12 +18,22 @@ const REQUIRED_ASSETS := [
 	"bgm_city1",
 	"bgm_city2",
 	"ui_click",
+	"ui_eat_potion",
+	"ui_money",
+	"ui_pick",
+	"ui_drop",
+	"sfx_levelup",
 	"sfx_footstep_dirt",
 	"sfx_attack_fist_1",
 	"sfx_attack_fist_2",
 	"sfx_attack_sword1h_1",
 	"sfx_attack_sword1h_2",
 	"sfx_attack_sword1h_3",
+	"sfx_player_damage_1",
+	"sfx_player_damage_2",
+	"sfx_player_damage_3",
+	"sfx_player_damage_4",
+	"sfx_player_dead",
 	"sfx_dog_damage_1",
 	"sfx_dog_damage_2",
 	"sfx_dog_dead",
@@ -38,6 +48,21 @@ const DAMAGE_ASSET_IDS := ["sfx_dog_damage_1", "sfx_dog_damage_2"]
 const DEATH_ASSET_ID := "sfx_dog_dead"
 const FOOTSTEP_ASSET_ID := "sfx_footstep_dirt"
 const UI_CLICK_ASSET_ID := "ui_click"
+# Voces de daño del JUGADOR (guerrero, modo general): 4 variantes, una al azar por
+# golpe como GetRandomMotionKey. La muerte usa el grito principal dead_1.
+const PLAYER_DAMAGE_ASSET_IDS := [
+	"sfx_player_damage_1",
+	"sfx_player_damage_2",
+	"sfx_player_damage_3",
+	"sfx_player_damage_4",
+]
+const PLAYER_DEAD_ASSET_ID := "sfx_player_dead"
+const LEVELUP_ASSET_ID := "sfx_levelup"
+# Eventos de feedback de UI/inventario del cliente original.
+const EAT_POTION_ASSET_ID := "ui_eat_potion"
+const MONEY_ASSET_ID := "ui_money"
+const PICK_ITEM_ASSET_ID := "ui_pick"
+const DROP_ITEM_ASSET_ID := "ui_drop"
 
 var active := false
 var load_code := ""
@@ -47,6 +72,7 @@ var _bgm_asset_by_map_id: Dictionary = {}
 var _current_bgm_asset := ""
 var _attack_rng := RandomNumberGenerator.new()
 var _last_attack_asset := ""
+var _last_player_damage_asset := ""
 var _damage_rotation := 0
 var _footsteps_active := false
 var _bgm_player: AudioStreamPlayer
@@ -54,6 +80,8 @@ var _ui_player: AudioStreamPlayer
 var _attack_player: AudioStreamPlayer
 var _damage_player: AudioStreamPlayer
 var _footsteps_player: AudioStreamPlayer
+var _voice_player: AudioStreamPlayer
+var _event_player: AudioStreamPlayer
 
 
 static func default_root() -> String:
@@ -67,6 +95,11 @@ func _ready() -> void:
 	_attack_player = _create_player("AttackPlayer", 0.0)
 	_damage_player = _create_player("DamagePlayer", 0.0)
 	_footsteps_player = _create_player("FootstepsPlayer", 0.0)
+	# Voz del avatar (daño/muerte del jugador) y cues de evento (level-up, poción,
+	# dinero, coger/soltar ítem) en reproductores dedicados: no cortan al BGM, al
+	# clic de UI, al ataque ni entre sí.
+	_voice_player = _create_player("VoicePlayer", 0.0)
+	_event_player = _create_player("EventPlayer", 0.0)
 	_footsteps_player.finished.connect(_on_footsteps_finished)
 	load_catalog(default_root())
 
@@ -187,17 +220,88 @@ func play_attack(has_weapon: bool = true) -> void:
 
 
 func _pick_attack_variant(candidates: Array) -> String:
-	# Elige una variante al azar evitando repetir la misma dos golpes seguidos
-	# (como la rotación de GetRandomMotionKey en el cliente original).
+	return _pick_rotation(candidates, _last_attack_asset)
+
+
+func _pick_rotation(candidates: Array, last_asset: String) -> String:
+	# Elige una variante al azar evitando repetir la misma dos golpes/golpes-recibidos
+	# seguidos (como la rotación de GetRandomMotionKey en el cliente original).
 	if candidates.is_empty():
 		return ""
 	if candidates.size() == 1:
 		return str(candidates[0])
 	var choice: String = str(candidates[_attack_rng.randi_range(0, candidates.size() - 1)])
-	if choice == _last_attack_asset:
+	if choice == last_asset:
 		var next_index: int = (candidates.find(choice) + 1) % candidates.size()
 		choice = str(candidates[next_index])
 	return choice
+
+
+## Voz de DAÑO del jugador (guerrero). Reproduce una de las 4 voces de daño al azar,
+## una sola vez por llamada, sin repetir la misma dos golpes seguidos. El agente
+## principal la cablea al evento de "el jugador recibe daño (no letal)".
+## Firma: play_player_damage() -> void
+func play_player_damage() -> void:
+	if not active:
+		return
+	var asset_id := _pick_rotation(PLAYER_DAMAGE_ASSET_IDS, _last_player_damage_asset)
+	# Fail-closed: nunca reproducir una voz parcial si el set no está completo.
+	if asset_id.is_empty() or not _streams.has(asset_id):
+		return
+	_last_player_damage_asset = asset_id
+	_voice_player.stream = _streams[asset_id]
+	_voice_player.play()
+
+
+## Grito de MUERTE del jugador (guerrero). Una reproducción por llamada.
+## El agente principal la cablea al evento de "el jugador muere".
+## Firma: play_player_dead() -> void
+func play_player_dead() -> void:
+	_play_one_shot(_voice_player, PLAYER_DEAD_ASSET_ID)
+
+
+## Sonido de SUBIR DE NIVEL. Una reproducción por llamada. El agente principal la
+## cablea al evento de subida de nivel del jugador.
+## Firma: play_levelup() -> void
+func play_levelup() -> void:
+	_play_one_shot(_event_player, LEVELUP_ASSET_ID)
+
+
+## Sonido de COMER POCIÓN / usar consumible. Una reproducción por llamada. El agente
+## principal la cablea al uso de una poción/consumible.
+## Firma: play_eat_potion() -> void
+func play_eat_potion() -> void:
+	_play_one_shot(_event_player, EAT_POTION_ASSET_ID)
+
+
+## Sonido de RECOGER DINERO (yang). Una reproducción por llamada. El agente principal
+## la cablea al evento de recoger/soltar dinero.
+## Firma: play_pick_money() -> void
+func play_pick_money() -> void:
+	_play_one_shot(_event_player, MONEY_ASSET_ID)
+
+
+## Sonido de RECOGER / mover un ítem al inventario. Una reproducción por llamada.
+## Firma: play_pick_item() -> void
+func play_pick_item() -> void:
+	_play_one_shot(_event_player, PICK_ITEM_ASSET_ID)
+
+
+## Sonido de SOLTAR un ítem al suelo. Una reproducción por llamada.
+## Firma: play_drop_item() -> void
+func play_drop_item() -> void:
+	_play_one_shot(_event_player, DROP_ITEM_ASSET_ID)
+
+
+func _play_one_shot(player: AudioStreamPlayer, asset_id: String) -> void:
+	# Reproductor de un solo disparo, fail-closed: si el manager está inactivo o falta
+	# el asset en el catálogo, no suena nada (nunca audio parcial ni fallback silencioso).
+	if not active:
+		return
+	if not _streams.has(asset_id):
+		return
+	player.stream = _streams[asset_id]
+	player.play()
 
 
 func play_damage(fatal := false) -> void:

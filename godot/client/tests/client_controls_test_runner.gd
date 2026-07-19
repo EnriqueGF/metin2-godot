@@ -13,6 +13,17 @@ var _assertion_count := 0
 var _failures: Array[String] = []
 
 
+## Doble de selection_raycast: devuelve un hit predefinido sin física real, igual
+## que hace el raycast auténtico al inyectar la clave "selectable" en el hit.
+class _StubSelectionRaycast extends Node:
+	var next_hit: Dictionary = {}
+	var last_screen_position := Vector2.ZERO
+
+	func select_from_screen(screen_position: Vector2) -> Dictionary:
+		last_screen_position = screen_position
+		return next_hit.duplicate(true)
+
+
 func _initialize() -> void:
 	call_deferred("_run_tests")
 
@@ -24,6 +35,7 @@ func _run_tests() -> void:
 	_test_camera_limits()
 	_test_camera_orbit_cursor_signals()
 	_test_input_adapter_emits_without_moving_anchor()
+	_test_left_click_targets_mob_but_not_ground()
 	_test_selection_ancestor_resolution()
 	_test_authoritative_reconciliation_entrypoint()
 	if _failures.is_empty():
@@ -245,6 +257,68 @@ func _test_input_adapter_emits_without_moving_anchor() -> void:
 	input_adapter.free()
 	anchor.free()
 	camera.free()
+
+
+func _test_left_click_targets_mob_but_not_ground() -> void:
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	var anchor := Node3D.new()
+	root.add_child(anchor)
+	var stub := _StubSelectionRaycast.new()
+	root.add_child(stub)
+	var input_adapter := LocalPlayerInput.new()
+	root.add_child(input_adapter)
+	input_adapter.configure(camera, anchor, stub)
+
+	var attacks: Array[int] = []
+	input_adapter.target_attack_requested.connect(
+		func(entity_id: int) -> void: attacks.append(entity_id)
+	)
+	var intents: Array[RefCounted] = []
+	input_adapter.movement_intent_generated.connect(
+		func(intent: RefCounted) -> void: intents.append(intent)
+	)
+
+	# Mob seleccionable: el presentador publica kind/entity_id en meta. El click
+	# izquierdo selecciona (vía raycast) y además solicita el ataque al objetivo.
+	var mob := _make_selectable("mob", 4242)
+	stub.next_hit = {"selectable": mob, "position": Vector3(3.0, 0.0, 0.0)}
+	input_adapter._select_or_move(Vector2(120.0, 80.0))
+	_assert_equal(attacks.size(), 1, "left click on a mob requests exactly one attack")
+	_assert_equal(attacks[0], 4242, "attack targets the selected mob entity_id")
+	_assert_true(intents.is_empty(), "selecting a mob never emits movement")
+
+	# NPC seleccionable: mismo camino de selección pero SIN ataque (heurística
+	# mob-vs-NPC por meta "kind").
+	var npc := _make_selectable("npc", 9001)
+	stub.next_hit = {"selectable": npc, "position": Vector3(1.0, 0.0, 0.0)}
+	input_adapter._select_or_move(Vector2(64.0, 64.0))
+	_assert_equal(attacks.size(), 1, "selecting an NPC does not request an attack")
+	_assert_true(intents.is_empty(), "selecting an NPC never emits movement")
+
+	# Click en el suelo (sin selectable): movimiento, jamás ataque.
+	stub.next_hit = {"selectable": null, "position": Vector3(50.0, 0.0, 0.0)}
+	input_adapter._select_or_move(Vector2(5.0, 5.0))
+	_assert_equal(attacks.size(), 1, "a ground click never requests an attack")
+	_assert_equal(intents.size(), 1, "a ground click emits exactly one movement intent")
+	_assert_equal(intents[0].kind, MovementIntent.Kind.MOVE_TO, "a ground click emits MOVE_TO")
+
+	mob.free()
+	npc.free()
+	input_adapter.free()
+	stub.free()
+	anchor.free()
+	camera.free()
+
+
+func _make_selectable(kind: String, entity_id: int) -> Node3D:
+	# Emula los metadatos que world_entity_presenter.configure publica en un mob/NPC.
+	var selectable := Node3D.new()
+	root.add_child(selectable)
+	selectable.add_to_group(&"client_selectable")
+	selectable.set_meta("kind", kind)
+	selectable.set_meta("entity_id", entity_id)
+	return selectable
 
 
 func _test_selection_ancestor_resolution() -> void:

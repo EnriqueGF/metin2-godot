@@ -5,6 +5,9 @@ const MovementIntentState = preload("res://client/controls/movement_intent_state
 ## Adaptador Input -> intención. No mueve nodos ni decide si una orden es válida en servidor.
 
 signal movement_intent_generated(intent: RefCounted)
+## Click izquierdo sobre un mob: mover-y-atacar (mousemodule.py). El root la
+## conecta a request_select_target(entity_id) + request_attack().
+signal target_attack_requested(entity_id: int)
 
 var camera: Camera3D
 var presentation_anchor: Node3D
@@ -71,10 +74,36 @@ func _select_or_move(screen_position: Vector2) -> void:
 	if selection_raycast == null:
 		return
 	var hit: Dictionary = selection_raycast.call("select_from_screen", screen_position)
-	if hit.is_empty() or hit.get("selectable") != null:
+	if hit.is_empty():
+		return
+	var selectable := hit.get("selectable") as Node
+	if selectable != null:
+		# El raycast ya aplicó la selección. Si el objetivo es un mob atacable,
+		# derivamos además el ataque; el resto (NPC, drop, otros jugadores) solo
+		# se selecciona, como reserva la fuente original.
+		_maybe_request_target_attack(selectable)
 		return
 	if hit.has("position"):
 		request_click_move(hit["position"] as Vector3)
+
+
+func _maybe_request_target_attack(selectable: Node) -> void:
+	# Heurística mob-vs-NPC por metadatos publicados en el presentador de mundo
+	# (world_entity_presenter.configure: set_meta("kind"/"entity_id")). Solo los
+	# mobs son atacables por click izquierdo. Fail-closed: sin meta "kind" == "mob"
+	# o sin entity_id > 0 no se emite ataque (otros jugadores/NPC/drops quedan
+	# solo seleccionados). Los mobs muertos no tienen colisión, así que un impacto
+	# de rayo implica un mob vivo.
+	if not is_instance_valid(selectable):
+		return
+	if not selectable.has_meta("kind") or str(selectable.get_meta("kind")) != "mob":
+		return
+	if not selectable.has_meta("entity_id"):
+		return
+	var entity_id := int(selectable.get_meta("entity_id"))
+	if entity_id <= 0:
+		return
+	target_attack_requested.emit(entity_id)
 
 
 func _on_preview_target_reached(sequence_id: int) -> void:
