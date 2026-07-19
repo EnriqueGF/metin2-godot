@@ -84,6 +84,10 @@ const WILD_DOG_DAMAGE_MIN := 20
 const WILD_DOG_DAMAGE_MAX := 24
 const WILD_DOG_SOURCE_ATTACK_RANGE := 175
 const WILD_DOG_SOURCE_AGGRESSIVE_SIGHT := 2000
+# Rango de yang que suelta al morir (mob_proto.txt vnum=101, columnas
+# gold_min/gold_max). Los mobs sueltan una pila de oro además del ítem.
+const WILD_DOG_GOLD_MIN := 18
+const WILD_DOG_GOLD_MAX := 27
 
 # Progresión canónica (constants.cpp). EXP_TABLE[n] = EXP para pasar de nivel n
 # a n+1; EXP_LOSS_PERCENTS[n] = % de la barra que se pierde al morir fuera de
@@ -267,6 +271,8 @@ const MOBS := {
 		"source_attack_range": WILD_DOG_SOURCE_ATTACK_RANGE,
 		"source_aggressive_sight": WILD_DOG_SOURCE_AGGRESSIVE_SIGHT,
 		"drop_vnum": ITEM_RED_POTION_SMALL,
+		"gold_min": WILD_DOG_GOLD_MIN,
+		"gold_max": WILD_DOG_GOLD_MAX,
 		"exp_reward": ALPHA_PLACEHOLDER_WILD_DOG_EXP,
 		"provenance": "server/conf/mob_proto.txt:vnum=101",
 		"alpha_placeholder_fields": [

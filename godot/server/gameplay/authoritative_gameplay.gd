@@ -19,6 +19,8 @@ const MAX_COLLISION_LINE_SAMPLES := 256
 # porque los comandos y los ticks de mob se procesan en orden determinista. Nunca
 # usar randi() global sin sembrar (rompería soak/e2e deterministas). "MELEE".
 const COMBAT_RNG_SEED := 0x4D454C4545
+# Semilla del RNG de botín ("GOLD"), independiente del de combate.
+const DROP_RNG_SEED := 0x474F4C44
 # Alpha-only rule: travel is a server action available near the canonical Town
 # point, not a client-controlled teleport from anywhere in the map.
 const ALPHA_PLACEHOLDER_TRAVEL_TOWN_RADIUS := 1500
@@ -42,6 +44,9 @@ var town_spawns: Dictionary = {}
 var _next_drop_entity_id: int = 1_000_000
 var _consumed_drop_order: Array[int] = []
 var _rng := RandomNumberGenerator.new()
+# RNG dedicado a los botines (cantidad de oro). Separado del de combate para que
+# soltar oro no desplace la secuencia determinista de las tiradas de daño.
+var _drop_rng := RandomNumberGenerator.new()
 
 
 func _init() -> void:
@@ -50,6 +55,7 @@ func _init() -> void:
 		town_spawns[map_id] = CityMapRules.default_spawn(map_id)
 	# Semilla fija: reproducibilidad determinista de las tiradas de combate.
 	_rng.seed = COMBAT_RNG_SEED
+	_drop_rng.seed = DROP_RNG_SEED
 
 
 func set_position_validator(validator: Callable) -> void:
@@ -275,8 +281,10 @@ func build_view_for(character_id: int) -> Dictionary:
 			continue
 		public_drops.append({
 			"entity_id": int(drop.entity_id),
+			"kind": String(drop.get("kind", "item")),
 			"vnum": int(drop.vnum),
 			"count": int(drop.count),
+			"amount": int(drop.get("amount", 0)),
 			"position_x": int(drop.position.x),
 			"position_y": int(drop.position.y),
 			"pickup_allowed": (
@@ -379,6 +387,8 @@ func _pickup_drop(state, command: Dictionary) -> Dictionary:
 		return _failure("PICKUP_OUT_OF_RANGE", command.sequence)
 	if not _segment_is_walkable(state.map_id, state.position, drop.position):
 		return _failure("PICKUP_BLOCKED", command.sequence)
+	if String(drop.get("kind", "item")) == "gold":
+		return _pickup_gold_drop(state, drop_id, drop, command.sequence)
 	var preflight: Dictionary = state.item_add_preflight(drop.vnum, drop.count)
 	if not preflight.ok:
 		return _failure(preflight.code, command.sequence)
@@ -399,6 +409,26 @@ func _pickup_drop(state, command: Dictionary) -> Dictionary:
 		"count": drop.count,
 		"inventory_slot": add_result.slot,
 	}, command.sequence)
+
+
+# Recoger una pila de oro: acredita yang directamente (no ocupa inventario).
+func _pickup_gold_drop(state, drop_id: int, drop: Dictionary, sequence: int) -> Dictionary:
+	var amount := int(drop.get("amount", 0))
+	var credit: Dictionary = state.credit_gold(amount)
+	drops.erase(drop_id)
+	_remember_consumed_drop(drop_id)
+	_record_event("gold_picked_up", {
+		"character_id": state.character_id,
+		"drop_entity_id": drop_id,
+		"amount": int(credit.credited),
+		"gold": state.gold,
+	})
+	return _success({
+		"drop_entity_id": drop_id,
+		"kind": "gold",
+		"amount": int(credit.credited),
+		"gold": state.gold,
+	}, sequence)
 
 
 func _use_item(state, command: Dictionary) -> Dictionary:
@@ -592,11 +622,13 @@ func _kill_mob(mob: Dictionary, killer_character_id: int) -> int:
 	)
 	mobs[mob.entity_id] = mob
 	var drop_id := _spawn_drop(mob, killer_character_id)
+	var gold_drop_id := _spawn_gold_drop(mob, killer_character_id)
 	_record_event("mob_killed", {
 		"entity_id": mob.entity_id,
 		"vnum": mob.vnum,
 		"killer_character_id": killer_character_id,
 		"drop_entity_id": drop_id,
+		"gold_drop_entity_id": gold_drop_id,
 	})
 	var killer = players.get(killer_character_id)
 	if killer != null:
@@ -628,7 +660,12 @@ func _kill_mob(mob: Dictionary, killer_character_id: int) -> int:
 	return drop_id
 
 
-func _spawn_drop(mob: Dictionary, owner_character_id: int) -> int:
+func _register_drop(
+	map_id: int,
+	position: Vector2i,
+	owner_character_id: int,
+	payload: Dictionary
+) -> int:
 	if drops.size() >= MAX_ACTIVE_DROPS:
 		var oldest_ids := drops.keys()
 		oldest_ids.sort()
@@ -644,20 +681,46 @@ func _spawn_drop(mob: Dictionary, owner_character_id: int) -> int:
 		return 0
 	var drop_id := _next_drop_entity_id
 	_next_drop_entity_id += 1
-	var definition := GameplayCatalog.mob(int(mob.vnum))
-	drops[drop_id] = {
+	var drop := {
 		"entity_id": drop_id,
-		"map_id": mob.map_id,
-		"position": mob.position,
-		"vnum": int(definition.drop_vnum),
-		"count": 1,
+		"map_id": map_id,
+		"position": position,
 		"owner_character_id": owner_character_id,
 		"owner_until_tick": mini(
 			GameplayCharacterState.MAX_INTEGER,
 			tick + GameplayCatalog.ALPHA_PLACEHOLDER_DROP_OWNERSHIP_TICKS
 		),
 	}
+	drop.merge(payload, true)
+	drops[drop_id] = drop
 	return drop_id
+
+
+func _spawn_drop(mob: Dictionary, owner_character_id: int) -> int:
+	var definition := GameplayCatalog.mob(int(mob.vnum))
+	return _register_drop(int(mob.map_id), mob.position, owner_character_id, {
+		"kind": "item",
+		"vnum": int(definition.drop_vnum),
+		"count": 1,
+		"amount": 0,
+	})
+
+
+# Pila de yang que sueltan los mobs al morir, además del ítem. La cantidad sale
+# del rango gold_min/gold_max del mob (mob_proto.txt) con el RNG dedicado a botín.
+func _spawn_gold_drop(mob: Dictionary, owner_character_id: int) -> int:
+	var definition := GameplayCatalog.mob(int(mob.vnum))
+	var gold_max := int(definition.get("gold_max", 0))
+	if gold_max <= 0:
+		return 0
+	var gold_min := maxi(1, int(definition.get("gold_min", 0)))
+	var amount := _drop_rng.randi_range(mini(gold_min, gold_max), gold_max)
+	return _register_drop(int(mob.map_id), mob.position, owner_character_id, {
+		"kind": "gold",
+		"vnum": 0,
+		"count": 1,
+		"amount": amount,
+	})
 
 
 func _process_player_respawns() -> void:

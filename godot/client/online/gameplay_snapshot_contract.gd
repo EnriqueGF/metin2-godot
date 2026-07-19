@@ -27,7 +27,8 @@ const MOB_FIELDS := [
 ]
 const NPC_FIELDS := ["entity_id", "vnum", "position_x", "position_y", "role"]
 const DROP_FIELDS := [
-	"entity_id", "vnum", "count", "position_x", "position_y", "pickup_allowed",
+	"entity_id", "kind", "vnum", "count", "amount",
+	"position_x", "position_y", "pickup_allowed",
 ]
 const QUEST_FIELDS := [
 	"main_quest_lv1.stage",
@@ -321,9 +322,12 @@ static func _normalize_entity(value: Variant, map_id: int, kind: String) -> Dict
 		_: return _failure("UNSUPPORTED_GAMEPLAY_ENTITY_KIND")
 	if typeof(value) != TYPE_DICTIONARY or not _has_exact_fields(value, expected_fields):
 		return _failure("INVALID_GAMEPLAY_ENTITY_FIELDS")
-	for field: String in ["entity_id", "vnum"]:
-		if not _integer_in_range(value[field], 1, MAX_INTEGER):
-			return _failure("INVALID_GAMEPLAY_ENTITY")
+	if not _integer_in_range(value.entity_id, 1, MAX_INTEGER):
+		return _failure("INVALID_GAMEPLAY_ENTITY")
+	# El vnum se valida por tipo de entidad: los mobs/npcs/ítems exigen vnum>=1;
+	# las pilas de oro no referencian ningún ítem (vnum=0).
+	if kind != "drop" and not _integer_in_range(value.vnum, 1, MAX_INTEGER):
+		return _failure("INVALID_GAMEPLAY_ENTITY")
 	for field: String in ["position_x", "position_y"]:
 		if not _integer_in_range(value[field], -MAX_INTEGER, MAX_INTEGER):
 			return _failure("INVALID_GAMEPLAY_ENTITY_POSITION")
@@ -371,17 +375,40 @@ static func _normalize_entity(value: Variant, map_id: int, kind: String) -> Dict
 			"position_y": position.y,
 			"role": str(value.role),
 		})
-	var item_definition := GameplayCatalog.item(vnum)
+	var drop_kind := String(value.kind)
 	if (
-		item_definition.is_empty()
+		(drop_kind != "item" and drop_kind != "gold")
 		or not _integer_in_range(value.count, 1, MAX_INTEGER)
+		or not _integer_in_range(value.amount, 0, MAX_INTEGER)
 		or typeof(value.pickup_allowed) != TYPE_BOOL
 	):
 		return _failure("INVALID_GAMEPLAY_DROP")
+	if drop_kind == "gold":
+		# Pila de yang: no referencia ítem (vnum=0) y su cantidad es positiva.
+		if vnum != 0 or int(value.amount) <= 0:
+			return _failure("INVALID_GAMEPLAY_DROP")
+		return _success({
+			"kind": kind,
+			"drop_kind": "gold",
+			"entity_id": entity_id,
+			"vnum": 0,
+			"amount": int(value.amount),
+			"name": "Yang",
+			"item_kind": "gold",
+			"count": int(value.count),
+			"position_x": position.x,
+			"position_y": position.y,
+			"pickup_allowed": bool(value.pickup_allowed),
+		})
+	var item_definition := GameplayCatalog.item(vnum)
+	if item_definition.is_empty():
+		return _failure("INVALID_GAMEPLAY_DROP")
 	return _success({
 		"kind": kind,
+		"drop_kind": "item",
 		"entity_id": entity_id,
 		"vnum": vnum,
+		"amount": 0,
 		"name": str(item_definition.display_name_es),
 		"item_kind": str(item_definition.kind),
 		"count": int(value.count),

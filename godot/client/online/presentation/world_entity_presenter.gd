@@ -222,11 +222,19 @@ func _update_label_and_color() -> void:
 				else Color(0.15, 0.48, 0.86)
 			)
 		"drop":
-			_label.text = "%s x%d%s" % [
-				display_name,
-				int(record.get("count", 1)),
-				"" if bool(record.get("pickup_allowed", false)) else " · reservado",
-			]
+			var reserved := (
+				"" if bool(record.get("pickup_allowed", false)) else " · reservado"
+			)
+			if str(record.get("drop_kind", "item")) == "gold":
+				# Pila de yang: cantidad + tono dorado.
+				_label.text = "%d Yang%s" % [int(record.get("amount", 0)), reserved]
+				_base_color = Color(0.93, 0.78, 0.20)
+			else:
+				_label.text = "%s x%d%s" % [
+					display_name,
+					int(record.get("count", 1)),
+					reserved,
+				]
 	if _actor != null and _actor.has_method("play_motion"):
 		if entity_kind == "mob" and not bool(record.get("alive", false)):
 			_actor.call("play_motion", "general_dead")

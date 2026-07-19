@@ -33,6 +33,7 @@ func _run_all() -> void:
 	_test_natural_regen()
 	_test_death_exp_penalty()
 	_test_metin_stone_waves()
+	_test_mob_drops_gold()
 	_test_full_authoritative_traversal()
 
 
@@ -522,6 +523,79 @@ func _test_real_combat_formula() -> void:
 	_check(safety < 40, "el combate real termina en un número acotado de golpes")
 
 
+func _test_mob_drops_gold() -> void:
+	var world := AuthoritativeGameplay.new()
+	var hero = GameplayCharacterState.create_warrior(1401, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world.add_character(hero).ok, "gold-drop Warrior joins")
+	# Espada equipada para que el combate termine en un bound acotado.
+	var sword: Dictionary = hero.add_item(GameplayCatalog.ITEM_SWORD_PLUS_0, 1)
+	_check(sword.ok, "gold-drop hero receives a starter sword")
+	_check(
+		hero.move_inventory_item_to_equipment(sword.slot, GameplayCatalog.EQUIPMENT_WEAPON).ok,
+		"gold-drop hero equips the sword"
+	)
+	var dog_position: Vector2i = hero.position + Vector2i(100, 0)
+	_check(world.spawn_mob(140_101, GameplayCatalog.MOB_WILD_DOG, 1, dog_position).ok, "gold-drop Wild Dog spawns")
+	_check(world.process_command(_command(
+		GameplayProtocolV1.SELECT_TARGET,
+		hero.character_id,
+		1,
+		{"target_entity_id": 140_101}
+	)).ok, "gold-drop hero selects the dog")
+	var sequence := 2
+	var safety := 0
+	while world.mobs[140_101].alive and safety < 40:
+		# El perro golpea al héroe entre ticks; lo mantenemos vivo para llegar a matarlo.
+		hero.hp = hero.max_hp
+		world.advance_ticks(GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS)
+		world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence))
+		sequence += 1
+		safety += 1
+	_check(not world.mobs[140_101].alive, "gold-drop dog dies within a deterministic bound")
+
+	# La muerte deja el ítem y una pila de yang: localizamos la de oro.
+	var gold_drop_id := 0
+	var drop_ids := world.drops.keys()
+	drop_ids.sort()
+	for drop_id in drop_ids:
+		if String(world.drops[drop_id].get("kind", "item")) == "gold":
+			gold_drop_id = int(drop_id)
+	_check(gold_drop_id > 0, "killing the Wild Dog spawns a gold pile")
+	var amount: int = int(world.drops[gold_drop_id].amount)
+	_check(
+		amount >= GameplayCatalog.WILD_DOG_GOLD_MIN and amount <= GameplayCatalog.WILD_DOG_GOLD_MAX,
+		"gold amount stays inside the canonical mob_proto range"
+	)
+
+	# Recoger la pila acredita yang directamente, sin ocupar inventario.
+	var gold_before: int = hero.gold
+	var used_slots_before := 0
+	for slot_index in range(hero.inventory.size()):
+		if hero.inventory[slot_index] != null:
+			used_slots_before += 1
+	_check(world.set_character_position_from_movement(
+		hero.character_id,
+		1,
+		world.drops[gold_drop_id].position
+	).ok, "hero stands on the gold pile")
+	var pickup := world.process_command(_command(
+		GameplayProtocolV1.PICKUP_DROP,
+		hero.character_id,
+		sequence,
+		{"drop_entity_id": gold_drop_id}
+	))
+	sequence += 1
+	_check(pickup.ok, "hero picks up the gold pile")
+	_check_equal(String(pickup.data.kind), "gold", "gold pickup reports its kind")
+	_check_equal(hero.gold, gold_before + amount, "gold pickup credits yang to the hero")
+	_check(not world.drops.has(gold_drop_id), "picked gold pile leaves the active world")
+	var used_slots_after := 0
+	for slot_index in range(hero.inventory.size()):
+		if hero.inventory[slot_index] != null:
+			used_slots_after += 1
+	_check_equal(used_slots_after, used_slots_before, "gold pickup never consumes inventory space")
+
+
 func _test_full_authoritative_traversal() -> void:
 	var world := AuthoritativeGameplay.new()
 	var hero = GameplayCharacterState.create_warrior(1001, GameplayCatalog.EMPIRE_SHINSOO)
@@ -597,8 +671,10 @@ func _test_full_authoritative_traversal() -> void:
 	_check(not world.mobs[101_001].alive, "combat reaches authoritative mob death")
 	_check(combat_safety < 20, "combat terminates within deterministic bound")
 	_check(last_drop_id > 0, "mob death creates a unique drop id")
-	_check_equal(world.drops.size(), 1, "one mob death creates exactly one active drop")
+	# El perro suelta el ítem y, además, una pila de yang (mob_proto gold_min/max).
+	_check_equal(world.drops.size(), 2, "one mob death drops its item plus a gold pile")
 	_check_equal(world.drops[last_drop_id].vnum, GameplayCatalog.ITEM_RED_POTION_SMALL, "Wild Dog Alpha drop is original red potion vnum")
+	_check_equal(String(world.drops[last_drop_id].kind), "item", "the tracked drop id is the item drop")
 	_check(hero.hp < hero.max_hp, "mob AI attacked hero during combat ticks")
 	_check_equal(hero.quest_flags["main_quest_lv1.stage"], 2, "Wild Dog kill advances intro quest")
 	_check(hero.quest_flags["main_quest_lv1.completed"], "intro quest completes with persisted flag")
@@ -607,7 +683,7 @@ func _test_full_authoritative_traversal() -> void:
 	result = world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence))
 	sequence += 1
 	_check_equal(result.code, "TARGET_NOT_ALIVE", "dead target cannot be killed twice")
-	_check_equal(world.drops.size(), 1, "post-death attack cannot duplicate drop")
+	_check_equal(world.drops.size(), 2, "post-death attack cannot duplicate drop")
 	_check(world.set_character_position_from_movement(
 		hero.character_id,
 		1,

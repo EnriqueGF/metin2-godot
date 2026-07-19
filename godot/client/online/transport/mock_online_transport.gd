@@ -406,8 +406,10 @@ func _drops() -> Array[Dictionary]:
 	var spawn := CityMapRules.default_spawn(_active_map_id)
 	return [{
 		"entity_id": _drop_entity_id(),
+		"kind": "item",
 		"vnum": GameplayCatalog.ITEM_RED_POTION_SMALL,
 		"count": 1,
+		"amount": 0,
 		"position_x": spawn.x + 100,
 		"position_y": spawn.y - 150,
 		"pickup_allowed": true,

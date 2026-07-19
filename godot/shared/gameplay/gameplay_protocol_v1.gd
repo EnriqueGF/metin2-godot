@@ -75,7 +75,8 @@ const QUEST_FIELDS := [
 const MOB_FIELDS := ["entity_id", "vnum", "position_x", "position_y", "hp", "max_hp", "alive"]
 const NPC_FIELDS := ["entity_id", "vnum", "position_x", "position_y", "role"]
 const DROP_FIELDS := [
-	"entity_id", "vnum", "count", "position_x", "position_y", "pickup_allowed",
+	"entity_id", "kind", "vnum", "count", "amount",
+	"position_x", "position_y", "pickup_allowed",
 ]
 const CITY_MAP_IDS := [1, 3, 21, 23, 41, 43]
 
@@ -549,13 +550,33 @@ static func _validate_npc(value: Variant) -> Dictionary:
 static func _validate_drop(value: Variant) -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY or not _has_exact_fields(value, DROP_FIELDS):
 		return _failure(CODE_INVALID_FIELDS)
-	var normalized := _normalize_entity_position(value)
-	var count_result := _bounded_integer(value.count, 1, MAX_SHOP_COUNT)
-	if normalized.is_empty() or not count_result.ok or typeof(value.pickup_allowed) != TYPE_BOOL:
+	var kind := String(value.kind)
+	if kind != "item" and kind != "gold":
 		return _failure(CODE_INVALID_FIELDS)
-	normalized["count"] = count_result.value
-	normalized["pickup_allowed"] = value.pickup_allowed
-	return _success(normalized)
+	var entity_result := _bounded_integer(value.entity_id, 1, MAX_INTEGER)
+	var x_result := _bounded_integer(value.position_x, -MAX_INTEGER, MAX_INTEGER)
+	var y_result := _bounded_integer(value.position_y, -MAX_INTEGER, MAX_INTEGER)
+	var count_result := _bounded_integer(value.count, 1, MAX_SHOP_COUNT)
+	var amount_result := _bounded_integer(value.amount, 0, MAX_INTEGER)
+	# El oro no referencia un ítem (vnum=0, amount>0); el ítem sí (vnum>=1, amount=0).
+	var vnum_result := _bounded_integer(value.vnum, 0 if kind == "gold" else 1, MAX_INTEGER)
+	if (
+		not entity_result.ok or not x_result.ok or not y_result.ok
+		or not count_result.ok or not amount_result.ok or not vnum_result.ok
+		or typeof(value.pickup_allowed) != TYPE_BOOL
+		or (kind == "gold" and amount_result.value <= 0)
+	):
+		return _failure(CODE_INVALID_FIELDS)
+	return _success({
+		"entity_id": entity_result.value,
+		"kind": kind,
+		"vnum": vnum_result.value,
+		"count": count_result.value,
+		"amount": amount_result.value,
+		"position_x": x_result.value,
+		"position_y": y_result.value,
+		"pickup_allowed": value.pickup_allowed,
+	})
 
 
 static func _normalize_entity_position(value: Dictionary) -> Dictionary:

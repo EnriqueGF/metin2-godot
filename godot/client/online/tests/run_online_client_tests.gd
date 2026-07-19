@@ -1024,8 +1024,10 @@ func _raw_gameplay_snapshot(
 		],
 		"drops": [{
 			"entity_id": 1000000 + map_id,
+			"kind": "item",
 			"vnum": 27001,
 			"count": 1,
+			"amount": 0,
 			"position_x": spawn.x + 100,
 			"position_y": spawn.y - 150,
 			"pickup_allowed": true,
