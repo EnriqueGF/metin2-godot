@@ -26,12 +26,31 @@ func _physics_process(_delta: float) -> void:
 		Input.get_axis(&"move_left", &"move_right"),
 		Input.get_axis(&"move_backward", &"move_forward")
 	)
-	# Atacar y andar a la vez: la intención de desplazamiento se emite AUNQUE se esté
-	# atacando. El servidor autoritativo integra el movimiento sin bloquearlo por el
-	# golpe, así que el personaje se desplaza mientras ejecuta el ataque (como en el
-	# juego). La motion de ataque se reproduce sobre la locomoción.
+	# Durante el ataque el original ignora las teclas de dirección por completo
+	# (triple guarda isLock: PythonPlayerInputKeyboard.cpp:67-70,
+	# PythonPlayerInput.cpp:457-459, InstanceBaseMovement.cpp:293-305) y lanzar el
+	# golpe cancela el click-móvil (NEW_Attack: EndWalking, InstanceBaseBattle.cpp:
+	# 355-372). El eje se anula ANTES de emitir la intención: el servidor recibe
+	# stop, y como el muestreo es por frame (igual que el reenvío del original,
+	# PythonPlayerInputMouse.cpp:382-386), la tecla mantenida reanuda el movimiento
+	# sola en cuanto la motion termina.
+	if _presentation_attacking():
+		if intent_state.mode == MovementIntentState.Mode.CLICK_TARGET:
+			cancel_current_intent(&"attack_lock")
+			return
+		raw_axis = Vector2.ZERO
 	var intent: Variant = intent_state.sample_keyboard(raw_axis, camera.global_basis)
 	_emit_intent(intent)
+
+
+# ¿El avatar local está reproduciendo una motion de ataque? (isLock del original)
+func _presentation_attacking() -> bool:
+	return (
+		presentation_anchor != null
+		and is_instance_valid(presentation_anchor)
+		and presentation_anchor.has_method("is_attacking")
+		and bool(presentation_anchor.call("is_attacking"))
+	)
 
 
 func _unhandled_input(event: InputEvent) -> void:

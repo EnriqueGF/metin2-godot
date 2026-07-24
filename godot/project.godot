@@ -15,6 +15,13 @@ window/size/window_width_override=1280
 window/size/window_height_override=720
 window/stretch/mode="canvas_items"
 
+[physics]
+
+; El avatar (CharacterBody3D) se mueve a 60 Hz de física: sin interpolación, el
+; render muestra micro-saltos cuando frame y tick no coinciden ("tirones" al
+; correr). La interpolación de física suaviza la posición renderizada.
+common/physics_interpolation=true
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"

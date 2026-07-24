@@ -537,7 +537,13 @@ func _gameplay_fields(command: String, payload: Dictionary) -> Dictionary:
 		OnlineCommands.SELECT_TARGET:
 			return _success_fields({"target_entity_id": int(payload.get("target_entity_id", 0))})
 		OnlineCommands.ATTACK:
-			return _success_fields({})
+			# combo_index: golpe visual del combo (empuje/derribo en el golpe que se
+			# ve). target_entity_id: la VÍCTIMA del swing (dwVID del CG_ATTACK
+			# original); 0 = golpe al aire. La selección de UI nunca viaja aquí.
+			return _success_fields({
+				"combo_index": int(payload.get("combo_index", 0)),
+				"target_entity_id": int(payload.get("target_entity_id", 0)),
+			})
 		OnlineCommands.PICKUP_DROP:
 			return _success_fields({"drop_entity_id": int(payload.get("drop_entity_id", 0))})
 		OnlineCommands.USE_ITEM, OnlineCommands.EQUIP_ITEM:

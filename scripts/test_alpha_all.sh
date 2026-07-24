@@ -36,6 +36,7 @@ cd -- "${PROJECT_ROOT}"
 ./scripts/test_real_ui_flow.sh
 ./scripts/test_alpha_runtime_boot.sh
 ./scripts/test_alpha_online_e2e.sh
+./scripts/test_gameplay_parity.sh
 
 git diff --check
 printf 'METIN2_ALPHA_ALL_TESTS_OK\n'

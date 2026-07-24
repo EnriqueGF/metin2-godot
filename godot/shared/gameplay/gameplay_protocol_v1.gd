@@ -41,8 +41,15 @@ const CODE_INVALID_CHARACTER := "INVALID_CHARACTER"
 const CODE_INVALID_SEQUENCE := "INVALID_SEQUENCE"
 
 const COMMON_FIELDS := ["protocol_version", "type", "request_id", "character_id", "sequence"]
+# Máximo de golpes de combo reportables por el cliente (SetComboType con libros llega
+# a 8 motions NAME_COMBO_ATTACK_1..8, ActorInstanceMotion.cpp isLock). El índice
+# visual solo dirige EN QUÉ golpe caen empuje/derribo; el daño lo tira el servidor.
+const MAX_COMBO_INDEX := 8
 const FIELDS_BY_TYPE := {
 	SELECT_TARGET: COMMON_FIELDS + ["target_entity_id"],
+	# combo_index es OPCIONAL (0 = no reportado): índice del golpe de combo VISUAL
+	# del cliente, acotado; el servidor lo usa para alinear empuje/derribo con el
+	# golpe que se ve (en 0.4.1 el combo lo dirige el cliente, ActorInstanceBattle).
 	ATTACK: COMMON_FIELDS,
 	PICKUP_DROP: COMMON_FIELDS + ["drop_entity_id"],
 	USE_ITEM: COMMON_FIELDS + ["inventory_slot"],
@@ -151,7 +158,16 @@ static func validate_command(command: Variant) -> Dictionary:
 	var type_name: String = command.type
 	if not FIELDS_BY_TYPE.has(type_name):
 		return _failure(CODE_UNSUPPORTED_TYPE)
-	if not _has_exact_fields(command, FIELDS_BY_TYPE[type_name]):
+	var expected_fields: Array = FIELDS_BY_TYPE[type_name]
+	# ATTACK admite dos campos opcionales: combo_index (golpe visual del combo) y
+	# target_entity_id (la víctima del golpe, como el dwVID del TPacketCGAttack
+	# original — packet.h:576, input_main.cpp:1402-1407; 0 = golpe al aire).
+	if type_name == ATTACK:
+		if command.has("combo_index"):
+			expected_fields = expected_fields + ["combo_index"]
+		if command.has("target_entity_id"):
+			expected_fields = expected_fields + ["target_entity_id"]
+	if not _has_exact_fields(command, expected_fields):
 		return _failure(CODE_INVALID_FIELDS)
 	var request_result := _bounded_integer(command.request_id, 1, MAX_INTEGER)
 	var character_result := _bounded_integer(command.character_id, 1, MAX_INTEGER)
@@ -224,7 +240,12 @@ static func validate_command(command: Variant) -> Dictionary:
 			normalized["skill_vnum"] = skill_result.value
 			normalized["target_entity_id"] = skill_target_result.value
 		ATTACK:
-			pass
+			var combo_result := _bounded_integer(command.get("combo_index", 0), 0, MAX_COMBO_INDEX)
+			var victim_result := _bounded_integer(command.get("target_entity_id", 0), 0, MAX_INTEGER)
+			if not combo_result.ok or not victim_result.ok:
+				return _failure(CODE_INVALID_FIELDS)
+			normalized["combo_index"] = combo_result.value
+			normalized["target_entity_id"] = victim_result.value
 	return _success(normalized)
 
 

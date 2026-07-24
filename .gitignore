@@ -10,3 +10,6 @@ __pycache__/
 # Los assets originales y sus conversiones son entradas locales, no se versionan.
 source-assets/
 generated/
+
+# Symlink local a la source canonica (solo lectura), no versionar
+/source

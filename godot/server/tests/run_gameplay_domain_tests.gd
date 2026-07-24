@@ -43,6 +43,9 @@ func _run_all() -> void:
 	_test_attack_speed_cadence()
 	_test_combo_knockback()
 	_test_combo_advance()
+	_test_air_swing_and_move_lock()
+	_test_mob_regen_cycle()
+	_test_attack_affects_and_level_gains()
 	_test_safe_zone_no_damage()
 	_test_melee_critical()
 	_test_full_authoritative_traversal()
@@ -64,8 +67,10 @@ func _test_attack_speed_cadence() -> void:
 	var dog_position: Vector2i = hero.position + Vector2i(60, 0)
 	_check(world.spawn_mob(180_101, GameplayCatalog.MOB_WILD_DOG, 1, dog_position).ok, "cadence-test dog spawns")
 	_check_equal(int(world.mobs[180_101].attack_speed), 100, "el mob arranca con velocidad de ataque base 100")
-	# El perro agrede y golpea; tras el primer golpe, el siguiente next_attack_tick
-	# queda ~40 ticks por delante.
+	# El perro es PASIVO (AI_FLAG sin AGGR): solo pelea al ser dañado. El fixture
+	# fija la víctima directamente (equivale al aggro por daño de char_battle.cpp:2227).
+	world.mobs[180_101].target_character_id = hero.character_id
+	# Tras el primer golpe, el siguiente next_attack_tick queda ~40 ticks por delante.
 	var hp_before: int = hero.hp
 	var safety := 0
 	while hero.hp == hp_before and safety < 200:
@@ -260,7 +265,7 @@ func _test_metin_stone_waves() -> void:
 	_check(world.process_command(_command(
 		GameplayProtocolV1.SELECT_TARGET, hero.character_id, 1, {"target_entity_id": 100_009_100}
 	)).ok, "wave-test stone is selectable")
-	world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, 2))
+	world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, 2, {"target_entity_id": 100_009_100}))
 	_check(world.mobs.size() > mobs_before, "crossing 50% HP invokes a mob wave")
 	_check_equal(
 		int(world.mobs[100_009_100].wave_count_triggered), 1,
@@ -429,7 +434,7 @@ func _test_experience_and_level_progression() -> void:
 	var safety := 0
 	while world.mobs[100_000_701].alive and safety < 40:
 		world.advance_ticks(GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS)
-		world.process_command(_command(GameplayProtocolV1.ATTACK, slayer.character_id, sequence))
+		world.process_command(_command(GameplayProtocolV1.ATTACK, slayer.character_id, sequence, {"target_entity_id": 100_000_701}))
 		sequence += 1
 		safety += 1
 	_check(not world.mobs[100_000_701].alive, "exp-test dog dies")
@@ -463,7 +468,7 @@ func _test_metin_stone_is_destructible() -> void:
 	)).ok, "the Metin stone is a selectable target")
 	var hp_before: int = world.mobs[100_008_001].hp
 	var damage_result := world.process_command(
-		_command(GameplayProtocolV1.ATTACK, hero.character_id, 2)
+		_command(GameplayProtocolV1.ATTACK, hero.character_id, 2, {"target_entity_id": 100_008_001})
 	)
 	_check(damage_result.ok, "attacking the Metin stone lands authoritative damage")
 	_check(
@@ -480,7 +485,7 @@ func _test_metin_stone_is_destructible() -> void:
 		hero.hp = hero.max_hp
 		world.advance_ticks(GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS)
 		var strike := world.process_command(
-			_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence)
+			_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence, {"target_entity_id": 100_008_001})
 		)
 		sequence += 1
 		safety += 1
@@ -515,6 +520,32 @@ func _test_protocol_trust_boundary() -> void:
 		GameplayProtocolV1.validate_command(with_unknown).code,
 		GameplayProtocolV1.CODE_INVALID_FIELDS,
 		"client cannot smuggle damage into attack command"
+	)
+	# combo_index es el ÚNICO campo opcional del ATTACK: presente se valida acotado
+	# (0..MAX_COMBO_INDEX); fuera de rango o negativo se rechaza.
+	var with_combo := attack.duplicate(true)
+	with_combo["combo_index"] = 3
+	var combo_validated := GameplayProtocolV1.validate_command(with_combo)
+	_check(combo_validated.ok, "attack with visual combo index validates")
+	_check_equal(int(combo_validated.value.combo_index), 3, "combo index normalizes")
+	_check_equal(
+		int(GameplayProtocolV1.validate_command(attack).value.combo_index),
+		0,
+		"attack without combo index normalizes to 0 (not reported)"
+	)
+	var combo_overflow := attack.duplicate(true)
+	combo_overflow["combo_index"] = GameplayProtocolV1.MAX_COMBO_INDEX + 1
+	_check_equal(
+		GameplayProtocolV1.validate_command(combo_overflow).code,
+		GameplayProtocolV1.CODE_INVALID_FIELDS,
+		"combo index beyond the book maximum is rejected"
+	)
+	var combo_negative := attack.duplicate(true)
+	combo_negative["combo_index"] = -1
+	_check_equal(
+		GameplayProtocolV1.validate_command(combo_negative).code,
+		GameplayProtocolV1.CODE_INVALID_FIELDS,
+		"negative combo index is rejected"
 	)
 	var bad_slot := GameplayProtocolV1.make_command(
 		GameplayProtocolV1.USE_ITEM,
@@ -626,9 +657,15 @@ func _test_attack_range_and_all_kingdom_travel() -> void:
 	var result := range_world.process_command(_command(
 		GameplayProtocolV1.ATTACK,
 		ranger.character_id,
-		2
+		2,
+		{"target_entity_id": 501_101}
 	))
-	_check_equal(result.code, "ATTACK_OUT_OF_RANGE", "melee attack outside range is rejected")
+	# Fuera de rango el golpe NO conecta pero el swing es válido (al aire), como el
+	# battle_is_attackable del original que ignora el golpe en silencio (BATTLE_NONE
+	# sin respuesta de error): éxito con hit=false y ni un punto de daño.
+	_check(result.ok, "out-of-range swing is a valid air swing")
+	_check(not bool(result.data.hit), "out-of-range swing does not connect")
+	_check_equal(str(result.data.miss_code), "ATTACK_OUT_OF_RANGE", "miss reason is recorded")
 	_check_equal(range_world.mobs[501_101].hp, hp_before, "out-of-range attack cannot mutate mob HP")
 
 	for empire_id in [
@@ -797,7 +834,7 @@ func _test_real_combat_formula() -> void:
 	)).ok, "combat-formula dog is selectable")
 	var hp_before: int = world.mobs[880_101].hp
 	var strike := world.process_command(
-		_command(GameplayProtocolV1.ATTACK, hero.character_id, 2)
+		_command(GameplayProtocolV1.ATTACK, hero.character_id, 2, {"target_entity_id": 880_101})
 	)
 	_check(strike.ok, "combat-formula attack lands")
 	var dealt: int = hp_before - int(world.mobs[880_101].hp)
@@ -809,7 +846,7 @@ func _test_real_combat_formula() -> void:
 	var safety := 0
 	while world.mobs[880_101].alive and safety < 40:
 		world.advance_ticks(GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS)
-		world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence))
+		world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence, {"target_entity_id": 880_101}))
 		sequence += 1
 		safety += 1
 	_check(not world.mobs[880_101].alive, "varios ataques reales de espada matan al perro")
@@ -840,7 +877,7 @@ func _test_combo_knockback() -> void:
 		world.mobs[dog_id].position = adjacent
 		world.mobs[dog_id].knockdown_until_tick = 0
 		var before: Vector2i = world.mobs[dog_id].position
-		var result := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence))
+		var result := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence, {"target_entity_id": dog_id}))
 		_check(result.ok, "combo hit %d conecta" % (hit + 1))
 		_check_equal(int(result.data.combo_index), hit + 1, "el índice de combo sube a %d" % (hit + 1))
 		var after: Vector2i = world.mobs[dog_id].position
@@ -861,7 +898,7 @@ func _test_combo_knockback() -> void:
 	world.advance_ticks(GameplayCatalog.COMBO_RESET_TICKS + GameplayCatalog.KNOCKDOWN_TICKS + 5)
 	world.mobs[dog_id].position = adjacent
 	world.mobs[dog_id].knockdown_until_tick = 0
-	var reset_hit := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence))
+	var reset_hit := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence, {"target_entity_id": dog_id}))
 	_check(reset_hit.ok, "ataque tras el finisher conecta")
 	_check_equal(int(reset_hit.data.combo_index), 1, "el combo arranca de nuevo en 1 tras el finisher")
 
@@ -886,7 +923,7 @@ func _test_combo_advance() -> void:
 	)).ok, "combo-advance dog is selectable")
 	var mob_pos: Vector2i = world.mobs[dog_id].position
 	var dist_before: float = (mob_pos - start).length()
-	_check(world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, 2)).ok, "combo-advance attack lands")
+	_check(world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, 2, {"target_entity_id": dog_id})).ok, "combo-advance attack lands")
 	var hero_after: Vector2i = hero.position
 	_check(hero_after.x > start.x, "el combo da un paso hacia el objetivo")
 	var dist_after: float = (mob_pos - hero_after).length()
@@ -895,6 +932,218 @@ func _test_combo_advance() -> void:
 		dist_after >= float(GameplayCatalog.COMBO_ADVANCE_MIN_GAP) - 5.0,
 		"el avance no atraviesa al mob (respeta el gap mínimo)"
 	)
+
+
+func _test_air_swing_and_move_lock() -> void:
+	# Golpe AL AIRE (sin objetivo): éxito con hit=false, paso hacia delante según el
+	# encaramiento (la root-motion del original avanza siempre, ActorInstance.cpp:485)
+	# y candado de movimiento con lo que resta de motion tras el hit-frame.
+	var world := AuthoritativeGameplay.new()
+	var hero = GameplayCharacterState.create_warrior(3401, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world.add_character(hero).ok, "air-swing warrior joins")
+	var start: Vector2i = hero.position
+	# Encaramiento al ESTE (0 décimas de grado, convención source).
+	world.set_character_facing(hero.character_id, 0)
+	var result := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, 1, {"combo_index": 1}))
+	_check(result.ok, "el swing sin objetivo es válido (golpe al aire)")
+	_check(not bool(result.data.hit), "el golpe al aire no conecta")
+	_check_equal(str(result.data.miss_code), "NO_TARGET", "el motivo del miss queda registrado")
+	_check_equal(int(result.data.damage), 0, "el golpe al aire no hace daño")
+	_check_equal(
+		hero.position,
+		start + Vector2i(GameplayCatalog.combo_forward_advance(1), 0),
+		"el golpe al aire avanza el |Accumulation.Y| del .msa hacia el encaramiento"
+	)
+	_check_equal(
+		int(result.data.move_lock_ticks),
+		GameplayCatalog.combo_post_hit_lock_ticks(1),
+		"el swing devuelve el candado de movimiento post-impacto de su motion"
+	)
+	# El candado por golpe sale del .msa: lo que resta de motion tras el hit time.
+	_check_equal(GameplayCatalog.combo_post_hit_lock_ticks(1), 16, "combo_01: (1.000-0.192)s => 16 ticks")
+	_check_equal(GameplayCatalog.combo_post_hit_lock_ticks(4), 12, "combo_04: (1.267-0.659)s => 12 ticks")
+	_check_equal(
+		GameplayCatalog.combo_post_hit_lock_ticks(7),
+		GameplayCatalog.combo_post_hit_lock_ticks(1),
+		"índices fuera de la tabla caen al candado del primer golpe (fail-closed)"
+	)
+	# La cadencia del swing también aplica al aire: el siguiente golpe inmediato
+	# está en cooldown.
+	var rushed := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, 2))
+	_check_equal(rushed.code, "ATTACK_COOLDOWN", "el golpe al aire consume cadencia")
+
+
+# Ciclo canónico de regen: cadáver visible 10 s (dead_event) → la entidad
+# desaparece → reaparece pasado su periodo de regen en una celda ALEATORIA de su
+# área (SpawnMobRange); los tríos reaparecen JUNTOS tras el wipe (SpawnGroup); los
+# invocados de oleada (sin regen) desaparecen para siempre.
+func _test_mob_regen_cycle() -> void:
+	var world := AuthoritativeGameplay.new()
+	var hero = GameplayCharacterState.create_warrior(3501, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world.add_character(hero).ok, "regen-cycle warrior joins")
+	var base: Vector2i = hero.position
+	var area := Rect2i(base - Vector2i(1000, 1000), Vector2i(2000, 2000))
+	var trio: Array[int] = [3_501_101, 3_501_102, 3_501_103]
+	for trio_index in range(trio.size()):
+		var dog_id: int = trio[trio_index]
+		_check(
+			world.spawn_mob(
+				dog_id, GameplayCatalog.MOB_WILD_DOG, 1, base + Vector2i(150 + 50 * trio_index, 0)
+			).ok,
+			"regen-cycle trio dog %d spawns" % trio_index
+		)
+		world.mobs[dog_id]["group_id"] = "regen-test-trio"
+		world.mobs[dog_id]["member_index"] = trio_index
+		world.mobs[dog_id]["respawn_area"] = area
+		world.mobs[dog_id]["respawn_ticks"] = 100
+
+	var sequence := 1
+	# Mata al primer perro de un golpe.
+	world.mobs[trio[0]].hp = 1
+	_check(world.process_command(_command(
+		GameplayProtocolV1.SELECT_TARGET, hero.character_id, sequence, {"target_entity_id": trio[0]}
+	)).ok, "regen-cycle first dog selected")
+	sequence += 1
+	var kill := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence, {"target_entity_id": trio[0]}))
+	sequence += 1
+	_check(kill.ok and bool(kill.data.killed), "regen-cycle first dog dies")
+	var death_tick := world.tick
+	_check_equal(
+		int(world.mobs[trio[0]].corpse_until_tick),
+		death_tick + GameplayCatalog.MOB_CORPSE_TICKS,
+		"death starts the canonical 10 s corpse timer"
+	)
+	_check_equal(
+		int(world.mobs[trio[0]].respawn_at_tick),
+		death_tick + GameplayCatalog.MOB_CORPSE_TICKS + 100,
+		"respawn is scheduled AFTER the corpse expires plus the rule regen period"
+	)
+	# Cadáver visible: el snapshot lo sigue llevando (alive=false).
+	var corpse_view: Dictionary = world.build_view_for(hero.character_id)
+	var corpse_ids: Array = corpse_view.data.mobs.map(func(m: Dictionary) -> int: return int(m.entity_id))
+	_check(trio[0] in corpse_ids, "the corpse stays visible in the snapshot")
+	# Pasado el cadáver: la entidad desaparece del snapshot (destruida) y NO
+	# reaparece aunque venza su temporizador, porque el resto del trío sigue vivo.
+	hero.hp = hero.max_hp
+	world.advance_ticks(GameplayCatalog.MOB_CORPSE_TICKS + 150)
+	hero.hp = hero.max_hp
+	hero.is_dead = false
+	var hidden_view: Dictionary = world.build_view_for(hero.character_id)
+	var hidden_ids: Array = hidden_view.data.mobs.map(func(m: Dictionary) -> int: return int(m.entity_id))
+	_check(trio[0] not in hidden_ids, "the expired corpse leaves the snapshot")
+	_check(not bool(world.mobs[trio[0]].alive), "a trio member waits for the group wipe to respawn")
+
+	# Mata a los otros dos: el trío completo reaparece junto tras cadáver+regen.
+	for dog_id in [trio[1], trio[2]]:
+		world.mobs[dog_id].hp = 1
+		world.mobs[dog_id].position = hero.position + Vector2i(150, 0)
+		_check(world.process_command(_command(
+			GameplayProtocolV1.SELECT_TARGET, hero.character_id, sequence, {"target_entity_id": dog_id}
+		)).ok, "regen-cycle next dog selected")
+		sequence += 1
+		world.advance_ticks(GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS)
+		hero.hp = hero.max_hp
+		hero.is_dead = false
+		var next_kill := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence, {"target_entity_id": dog_id}))
+		sequence += 1
+		_check(next_kill.ok and bool(next_kill.data.killed), "regen-cycle dog dies")
+	var last_respawn_at := int(world.mobs[trio[2]].respawn_at_tick)
+	world.advance_ticks(maxi(0, last_respawn_at - world.tick))
+	hero.hp = hero.max_hp
+	hero.is_dead = false
+	for dog_id in trio:
+		_check(bool(world.mobs[dog_id].alive), "the trio respawns together after the wipe")
+		_check_equal(int(world.mobs[dog_id].hp), int(world.mobs[dog_id].max_hp), "respawn restores full HP")
+	var leader_pos: Vector2i = world.mobs[trio[0]].position
+	_check(
+		area.grow(GameplayCatalog.GROUP_MEMBER_OFFSET_MAX * 2).has_point(leader_pos),
+		"the leader respawns inside its regen area"
+	)
+	for dog_id in [trio[1], trio[2]]:
+		var member_pos: Vector2i = world.mobs[dog_id].position
+		_check(
+			(member_pos - leader_pos).length() <= 2.0 * GameplayCatalog.GROUP_MEMBER_OFFSET_MAX * 2,
+			"trio members respawn clustered near their leader"
+		)
+
+	# Invocado de oleada (no_respawn): cadáver 10 s y desaparición definitiva.
+	var wave_id := 3_501_999
+	_check(world.spawn_mob(wave_id, GameplayCatalog.MOB_WILD_DOG, 1, base + Vector2i(200, 0)).ok, "wave dog spawns")
+	world.mobs[wave_id]["no_respawn"] = true
+	world.mobs[wave_id].hp = 1
+	_check(world.process_command(_command(
+		GameplayProtocolV1.SELECT_TARGET, hero.character_id, sequence, {"target_entity_id": wave_id}
+	)).ok, "wave dog selected")
+	sequence += 1
+	world.advance_ticks(GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS)
+	hero.hp = hero.max_hp
+	hero.is_dead = false
+	var wave_kill := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence, {"target_entity_id": wave_id}))
+	sequence += 1
+	_check(wave_kill.ok and bool(wave_kill.data.killed), "wave dog dies")
+	_check(world.mobs.has(wave_id), "the wave corpse persists while the dead_event runs")
+	world.advance_ticks(GameplayCatalog.MOB_CORPSE_TICKS + 1)
+	_check(not world.mobs.has(wave_id), "a stone-wave mob never respawns: entity removed after its corpse")
+
+
+# Afecciones del golpe (NormalAttackAffect) y ganancias de nivel canónicas.
+func _test_attack_affects_and_level_gains() -> void:
+	var world := AuthoritativeGameplay.new()
+	var hero = GameplayCharacterState.create_warrior(3601, GameplayCatalog.EMPIRE_SHINSOO)
+	_check(world.add_character(hero).ok, "affects warrior joins")
+	# Mob sintético 100% STUN/SLOW/POISON para no depender de la secuencia RNG:
+	# se inyecta la definición vía un perro con probabilidades forzadas en el dict.
+	_check(world.spawn_mob(3_601_101, GameplayCatalog.MOB_WILD_DOG, 1, hero.position + Vector2i(100, 0)).ok, "affects dog spawns")
+	# _roll_attack_affects lee del catálogo: se simula el golpe directamente con un
+	# stub de definición forzando el camino de cada afección con el RNG real.
+	var affects_target = hero
+	# STUN: forzar vía la API interna con un vnum sintético no es posible sin tocar
+	# el catálogo; se ejercita la mecánica fijando la afección y validando efectos.
+	world._player_affects[hero.character_id] = {
+		"stun_until": world.tick + GameplayCatalog.STUN_TICKS,
+		"slow_until": world.tick + GameplayCatalog.SLOW_TICKS,
+		"poison_until": world.tick + GameplayCatalog.POISON_TICKS,
+		"next_poison_tick": world.tick + GameplayCatalog.POISON_TICK_INTERVAL_TICKS,
+	}
+	_check(world.is_player_stunned(hero.character_id), "el aturdimiento está activo")
+	var impairment: Dictionary = world.movement_impairment_for(hero.character_id)
+	_check_equal(int(impairment.speed_percent), 70, "SLOW deja la velocidad al 70% (MOV_SPEED -30)")
+	_check(int(impairment.stun_ticks_left) > 0, "el stun proyecta candado de movimiento")
+	# Aturdido: el ataque se ignora en silencio (battle.cpp:80-82).
+	var stunned_attack := world.process_command(_command(
+		GameplayProtocolV1.ATTACK, hero.character_id, 1, {"target_entity_id": 3_601_101}
+	))
+	_check(
+		stunned_attack.ok and str(stunned_attack.data.miss_code) == "ATTACKER_STUNNED",
+		"aturdido no puede golpear (silencio canónico)"
+	)
+	# Veneno: 5% del MaxHP cada 3 s (poison_event).
+	var hp_before_poison: int = affects_target.hp
+	world.advance_ticks(GameplayCatalog.POISON_TICK_INTERVAL_TICKS + 1)
+	var expected_tick_damage: int = maxi(1, affects_target.max_hp * GameplayCatalog.POISON_DAMAGE_PER_MILLE / 1000)
+	_check(
+		hp_before_poison - affects_target.hp >= expected_tick_damage,
+		"el veneno drena 5% del MaxHP por tick de 3 s"
+	)
+	# Enchants reales del proto vía overlay: Jefe Orco 691 ENCHANT_STUN=10.
+	if GameplayCatalog.ensure_generated_data_loaded().ok:
+		_check_equal(int(GameplayCatalog.mob(691).get("stun_pct", 0)), 10, "el Jefe Orco trae ENCHANT_STUN=10 del proto")
+		_check_equal(int(GameplayCatalog.mob(501).get("penetrate_pct", 0)), 2, "el soldado 501 trae ENCHANT_PENETRATE=2")
+	# Ganancias de nivel canónicas: 36..44 HP y 18..22 SP por nivel, deterministas
+	# por (personaje, nivel) — SetRandomHP/SP con Random(begin, end).
+	for reached_level in range(2, 12):
+		var hp_gain := GameplayCatalog.hp_gain_for_level("warrior", 3601, reached_level)
+		var sp_gain := GameplayCatalog.sp_gain_for_level("warrior", 3601, reached_level)
+		_check(hp_gain >= 36 and hp_gain <= 44, "la ganancia de HP por nivel cae en 36..44")
+		_check(sp_gain >= 18 and sp_gain <= 22, "la ganancia de SP por nivel cae en 18..22")
+	_check_equal(
+		GameplayCatalog.hp_gain_for_level("warrior", 3601, 5),
+		GameplayCatalog.hp_gain_for_level("warrior", 3601, 5),
+		"la tirada por nivel es determinista y reproducible"
+	)
+	var lv1 := GameplayCatalog.max_hp_for("warrior", 1, 4, 3601)
+	var lv3 := GameplayCatalog.max_hp_for("warrior", 3, 4, 3601)
+	_check(lv3 - lv1 >= 72 and lv3 - lv1 <= 88, "dos niveles suman dos tiradas 36..44 de HP")
 
 
 func _test_safe_zone_no_damage() -> void:
@@ -912,12 +1161,16 @@ func _test_safe_zone_no_damage() -> void:
 	var hero_pos: Vector2i = hero.position
 	world.set_safe_zone_query(func(_map_id: int, pos: Vector2i) -> bool: return pos == hero_pos)
 	var hp_before: int = int(world.mobs[dog_id].hp)
-	var result := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, 2))
-	_check_equal(result.code, "ATTACK_IN_SAFE_ZONE", "no se puede atacar en zona segura")
+	var result := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, 2, {"target_entity_id": dog_id}))
+	# En zona segura el swing es válido pero el golpe no conecta (miss silencioso,
+	# como battle_is_attackable): sin daño alguno.
+	_check(result.ok and not bool(result.data.hit), "en zona segura el golpe no conecta")
+	_check_equal(str(result.data.miss_code), "ATTACK_IN_SAFE_ZONE", "el motivo del miss queda registrado")
 	_check_equal(int(world.mobs[dog_id].hp), hp_before, "el mob no recibe daño en zona segura")
-	# Fuera de la zona segura, el ataque vuelve a conectar.
+	# Fuera de la zona segura, el ataque vuelve a conectar (pasada la cadencia).
 	world.set_safe_zone_query(func(_map_id: int, _pos: Vector2i) -> bool: return false)
-	var out_result := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, 3))
+	world.advance_ticks(GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS)
+	var out_result := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, 3, {"target_entity_id": dog_id}))
 	_check(out_result.ok, "fuera de la zona segura el ataque conecta")
 	_check(int(world.mobs[dog_id].hp) < hp_before, "fuera de la zona segura el mob sí recibe daño")
 
@@ -946,37 +1199,40 @@ func _test_mob_drops_gold() -> void:
 		hero.equipment.get(GameplayCatalog.EQUIPMENT_WEAPON) != null,
 		"gold-drop hero starts with the sword equipped"
 	)
-	var dog_position: Vector2i = hero.position + Vector2i(100, 0)
-	_check(world.spawn_mob(140_101, GameplayCatalog.MOB_WILD_DOG, 1, dog_position).ok, "gold-drop Wild Dog spawns")
-	_check(world.process_command(_command(
-		GameplayProtocolV1.SELECT_TARGET,
-		hero.character_id,
-		1,
-		{"target_entity_id": 140_101}
-	)).ok, "gold-drop hero selects the dog")
-	var sequence := 2
-	var safety := 0
-	while world.mobs[140_101].alive and safety < 40:
-		# El perro golpea al héroe entre ticks; lo mantenemos vivo para llegar a matarlo.
-		hero.hp = hero.max_hp
-		world.advance_ticks(GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS)
-		world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence))
-		sequence += 1
-		safety += 1
-	_check(not world.mobs[140_101].alive, "gold-drop dog dies within a deterministic bound")
-
-	# La muerte deja el ítem y una pila de yang: localizamos la de oro.
+	# El oro es PROBABILÍSTICO (RewardGold: PAWN 20% modulado por delta de nivel);
+	# se matan perros de un golpe hasta que la secuencia determinista suelte oro.
+	_check_equal(
+		GameplayCatalog.gold_drop_percent("PAWN", 1, GameplayCatalog.WILD_DOG_LEVEL),
+		20,
+		"PAWN a nivel parejo suelta oro el 20% de las veces (iGoldPercent)"
+	)
+	var sequence := 1
 	var gold_drop_id := 0
-	var drop_ids := world.drops.keys()
-	drop_ids.sort()
-	for drop_id in drop_ids:
-		if String(world.drops[drop_id].get("kind", "item")) == "gold":
-			gold_drop_id = int(drop_id)
-	_check(gold_drop_id > 0, "killing the Wild Dog spawns a gold pile")
+	for kill_index in range(40):
+		var dog_id: int = 140_101 + kill_index
+		var dog_position: Vector2i = hero.position + Vector2i(100, 0)
+		_check(world.spawn_mob(dog_id, GameplayCatalog.MOB_WILD_DOG, 1, dog_position).ok, "gold-drop dog spawns")
+		world.mobs[dog_id].hp = 1
+		hero.hp = hero.max_hp
+		hero.is_dead = false
+		world.advance_ticks(GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS)
+		var kill := world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence, {"target_entity_id": dog_id}))
+		sequence += 1
+		_check(kill.ok and bool(kill.data.killed), "gold-drop dog dies in one strike")
+		var drop_ids := world.drops.keys()
+		drop_ids.sort()
+		for drop_id in drop_ids:
+			if String(world.drops[drop_id].get("kind", "item")) == "gold":
+				gold_drop_id = int(drop_id)
+		if gold_drop_id > 0:
+			break
+	_check(gold_drop_id > 0, "killing Wild Dogs eventually drops a gold pile (20% roll)")
 	var amount: int = int(world.drops[gold_drop_id].amount)
+	# El monto Random(gold_min, gold_max) puede partirse en 1..3 pilas (RewardGold
+	# char_battle.cpp:651-663): cada pila lleva iGold/iSplitCount.
 	_check(
-		amount >= GameplayCatalog.WILD_DOG_GOLD_MIN and amount <= GameplayCatalog.WILD_DOG_GOLD_MAX,
-		"gold amount stays inside the canonical mob_proto range"
+		amount >= GameplayCatalog.WILD_DOG_GOLD_MIN / 3 and amount <= GameplayCatalog.WILD_DOG_GOLD_MAX,
+		"gold pile amount stays inside the canonical split range"
 	)
 
 	# Recoger la pila acredita yang directamente, sin ocupar inventario.
@@ -1140,7 +1396,7 @@ func _test_class_active_skills() -> void:
 	_check(world_a.process_command(_command(
 		GameplayProtocolV1.SELECT_TARGET, hero_a.character_id, 1, {"target_entity_id": 310_101}
 	)).ok, "skill: perro de referencia seleccionable")
-	var normal := world_a.process_command(_command(GameplayProtocolV1.ATTACK, hero_a.character_id, 2))
+	var normal := world_a.process_command(_command(GameplayProtocolV1.ATTACK, hero_a.character_id, 2, {"target_entity_id": 310_101}))
 	_check(normal.ok, "skill: golpe normal de referencia aterriza")
 	var normal_damage: int = int(normal.data.damage)
 
@@ -1255,7 +1511,7 @@ func _test_class_active_skills() -> void:
 	_check(world_c.process_command(_command(
 		GameplayProtocolV1.SELECT_TARGET, hero_c.character_id, 1, {"target_entity_id": 310_501}
 	)).ok, "skill2: perro de referencia seleccionable")
-	var normal_c := world_c.process_command(_command(GameplayProtocolV1.ATTACK, hero_c.character_id, 2))
+	var normal_c := world_c.process_command(_command(GameplayProtocolV1.ATTACK, hero_c.character_id, 2, {"target_entity_id": 310_501}))
 	_check(normal_c.ok, "skill2: golpe normal de referencia aterriza")
 	var normal_damage2: int = int(normal_c.data.damage)
 
@@ -1331,7 +1587,7 @@ func _test_full_authoritative_traversal() -> void:
 	sequence += 1
 	_check(result.ok, "player selects authoritative mob target")
 
-	var first_attack := _command(GameplayProtocolV1.ATTACK, hero.character_id, sequence)
+	var first_attack := _command(GameplayProtocolV1.ATTACK, hero.character_id, sequence, {"target_entity_id": 101_001})
 	result = world.process_command(first_attack)
 	_check(result.ok, "in-range attack damages selected target")
 	var hp_after_first_attack: int = world.mobs[101_001].hp
@@ -1341,9 +1597,9 @@ func _test_full_authoritative_traversal() -> void:
 	_check_equal(world.mobs[101_001].hp, hp_after_first_attack, "replayed attack cannot apply damage twice")
 	sequence += 1
 
-	result = world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence + 1))
+	result = world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence + 1, {"target_entity_id": 101_001}))
 	_check_equal(result.code, "OUT_OF_ORDER_SEQUENCE", "sequence gap is rejected")
-	result = world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence))
+	result = world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence, {"target_entity_id": 101_001}))
 	_check_equal(result.code, "ATTACK_COOLDOWN", "attack cooldown is authoritative")
 	sequence += 1
 
@@ -1351,7 +1607,7 @@ func _test_full_authoritative_traversal() -> void:
 	var combat_safety := 0
 	while world.mobs[101_001].alive and combat_safety < 20:
 		world.advance_ticks(GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS)
-		result = world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence))
+		result = world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence, {"target_entity_id": 101_001}))
 		sequence += 1
 		combat_safety += 1
 		if result.ok and result.data.killed:
@@ -1360,7 +1616,8 @@ func _test_full_authoritative_traversal() -> void:
 	_check(combat_safety < 20, "combat terminates within deterministic bound")
 	_check(last_drop_id > 0, "mob death creates a unique drop id")
 	# El perro suelta el ítem y, además, una pila de yang (mob_proto gold_min/max).
-	_check_equal(world.drops.size(), 2, "one mob death drops its item plus a gold pile")
+	var drops_after_kill: int = world.drops.size()
+	_check(drops_after_kill >= 1, "mob death drops its item (gold is a 20% roll)")
 	_check_equal(world.drops[last_drop_id].vnum, GameplayCatalog.ITEM_RED_POTION_SMALL, "Wild Dog Alpha drop is original red potion vnum")
 	_check_equal(String(world.drops[last_drop_id].kind), "item", "the tracked drop id is the item drop")
 	_check(hero.hp < hero.max_hp, "mob AI attacked hero during combat ticks")
@@ -1368,10 +1625,15 @@ func _test_full_authoritative_traversal() -> void:
 	_check(hero.quest_flags["main_quest_lv1.completed"], "intro quest completes with persisted flag")
 	_check_equal(hero.quest_flags["main_quest_lv1.wild_dogs"], 1, "quest kill counter is bounded")
 
-	result = world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence))
+	# Atacar el CADÁVER explícitamente (el cliente manda el dwVID en el paquete):
+	# el servidor lo ignora en silencio como battle_is_attackable (battle.cpp:60-64
+	# IsDead => false): swing al aire, sin daño ni drop duplicado.
+	world.advance_ticks(GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS)
+	result = world.process_command(_command(GameplayProtocolV1.ATTACK, hero.character_id, sequence, {"target_entity_id": 101_001}))
 	sequence += 1
-	_check_equal(result.code, "TARGET_NOT_ALIVE", "dead target cannot be killed twice")
-	_check_equal(world.drops.size(), 2, "post-death attack cannot duplicate drop")
+	_check(result.ok and not bool(result.data.hit), "dead target cannot be hit twice (air swing)")
+	_check_equal(str(result.data.miss_code), "TARGET_NOT_ALIVE", "the corpse victim is silently ignored")
+	_check_equal(world.drops.size(), drops_after_kill, "post-death attack cannot duplicate drop")
 	_check(world.set_character_position_from_movement(
 		hero.character_id,
 		1,
@@ -1444,6 +1706,14 @@ func _test_full_authoritative_traversal() -> void:
 	_check(
 		hero.move_equipment_to_inventory(GameplayCatalog.EQUIPMENT_WEAPON).ok,
 		"hero stows the starter sword before the shop test"
+	)
+
+	# El héroe camina hasta el General Store antes de comprar: el perro pudo morir
+	# lejos por el empuje del combo (que varía con el daño del arma), así que la
+	# compra NO debe depender de dónde quedó el drop, sino de estar en la tienda.
+	_check(
+		world.set_character_position_from_movement(hero.character_id, 1, shop_position).ok,
+		"hero walks to the General Store before buying"
 	)
 
 	var gold_before_shop: int = hero.gold
@@ -1538,6 +1808,8 @@ func _test_full_authoritative_traversal() -> void:
 	_check_equal(world.mobs[101_001].hp, GameplayCatalog.WILD_DOG_MAX_HP, "respawn restores mob HP")
 	_check_equal(world.mobs[101_001].position, mob_position, "respawn restores mob spawn position")
 
+	# El perro es pasivo: el fixture fija al héroe como víctima (aggro por daño).
+	world.mobs[101_001].target_character_id = hero.character_id
 	var death_safety := 0
 	while not hero.is_dead and death_safety < 1000:
 		world.advance_ticks(1)
@@ -1608,6 +1880,12 @@ func _test_main_quest_lv2_chain() -> void:
 		hero.quest_flags["main_quest_lv2.stage"], 0, "lv2 stays unstarted until Guard is met again"
 	)
 
+	# El combate desplaza al héroe (paso del combo en hits Y misses al aire): se le
+	# recoloca en Town con el seam de confianza antes de volver a hablar con el NPC.
+	_check(
+		world.set_character_position_from_movement(hero.character_id, 1, town).ok,
+		"lv2-chain hero returns to Town after the lv1 grind"
+	)
 	# Encadenado: volver a hablar con el Guardián (mismo NPC) inicia la lv2.
 	var start_lv2 := world.process_command(_command(
 		GameplayProtocolV1.QUEST_INTERACT, hero.character_id, sequence, {"npc_entity_id": guard_id}
@@ -1679,6 +1957,13 @@ func _test_main_quest_lv2_chain() -> void:
 # héroe al inicio de cada iteración para que el combate no lo mate (aísla la lógica de
 # misión de la de combate/muerte). Devuelve la siguiente secuencia libre.
 func _grind_kill(world, hero, mob_id: int, sequence: int, label: String) -> int:
+	# El combate previo pudo desplazar al héroe (paso del combo en hits y misses):
+	# se le recoloca junto al mob con el seam de confianza para aislar la caza.
+	var stalk: Vector2i = world.mobs[mob_id].position - Vector2i(100, 0)
+	_check(
+		world.set_character_position_from_movement(hero.character_id, hero.map_id, stalk).ok,
+		"%s: hero stalks next to the mob" % label
+	)
 	var select: Dictionary = world.process_command(_command(
 		GameplayProtocolV1.SELECT_TARGET, hero.character_id, sequence, {"target_entity_id": mob_id}
 	))
@@ -1692,7 +1977,7 @@ func _grind_kill(world, hero, mob_id: int, sequence: int, label: String) -> int:
 		hero.respawn_at_tick = 0
 		world.advance_ticks(GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS)
 		var attack: Dictionary = world.process_command(_command(
-			GameplayProtocolV1.ATTACK, hero.character_id, sequence
+			GameplayProtocolV1.ATTACK, hero.character_id, sequence, {"target_entity_id": mob_id}
 		))
 		sequence += 1
 		safety += 1

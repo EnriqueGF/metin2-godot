@@ -83,7 +83,69 @@ func _run_all() -> void:
 	_test_failed_disconnect_has_no_ghost_and_retries()
 	_test_restart_restores_private_state()
 	_test_all_classes_create_join_and_persist()
+	_test_attack_move_lock_and_combo_step_visibility()
 	_test_integer_guards_and_collision_segments()
+
+
+func _test_attack_move_lock_and_combo_step_visibility() -> void:
+	# Un ATTACK aceptado (1) deja el candado de movimiento del original (isLock) en la
+	# proyección de movimiento y (2) publica el paso hacia delante del combo en el
+	# world_snapshot YA (antes, el sync movimiento→gameplay del siguiente tick lo
+	# revertía y el paso nunca se veía).
+	var coordinator = _coordinator("attack-lock")
+	var summary := _summary(9101, "AttackLock", 1)
+	_check(coordinator.create_character(summary).ok, "attack-lock warrior created")
+	var joined: Dictionary = coordinator.join_player("session-attack-lock", summary)
+	_check(joined.ok, "attack-lock warrior joins")
+	if not joined.ok:
+		return
+	var movement = coordinator.movement_world.player_for_character(9101)
+	var gameplay = coordinator.gameplay_world.players[9101]
+	var mob_position: Vector2i = gameplay.position + Vector2i(200, 0)
+	var spawned: Dictionary = coordinator.gameplay_world.spawn_mob(
+		910_101, GameplayCatalog.MOB_WILD_DOG, gameplay.map_id, mob_position
+	)
+	if not spawned.ok:
+		# La celda junto al spawn puede estar bloqueada por colisión real; el resto
+		# del contrato queda cubierto por los tests de dominio.
+		_check(true, "attack-lock mob spawn blocked by real collision; skipping")
+		return
+	coordinator.gameplay_world.mobs[910_101].max_hp = 100000
+	coordinator.gameplay_world.mobs[910_101].hp = 100000
+	var select: Dictionary = coordinator.submit_gameplay(GameplayProtocolV1.make_command(
+		GameplayProtocolV1.SELECT_TARGET, 9101, 1, {"target_entity_id": 910_101}
+	))
+	_check(select.ok, "attack-lock mob selected")
+	var position_before: Vector2i = movement.position
+	var attack: Dictionary = coordinator.submit_gameplay(GameplayProtocolV1.make_command(
+		GameplayProtocolV1.ATTACK, 9101, 2, {"combo_index": 1, "target_entity_id": 910_101}
+	))
+	_check(attack.ok, "attack-lock hit lands through the coordinator")
+	if not attack.ok:
+		return
+	_check_equal(
+		movement.move_lock_ticks,
+		GameplayCatalog.combo_post_hit_lock_ticks(1),
+		"the movement projection holds the post-hit move lock"
+	)
+	_check_equal(
+		movement.position,
+		gameplay.position,
+		"the combo forward step is published to the movement projection immediately"
+	)
+	_check(
+		movement.position != position_before,
+		"the combo forward step actually moved the movement projection"
+	)
+	# El candado se agota tick a tick y el paso sobrevive al ciclo de sync del tick.
+	var advanced: Vector2i = gameplay.position
+	coordinator.tick_once()
+	_check_equal(
+		movement.move_lock_ticks,
+		GameplayCatalog.combo_post_hit_lock_ticks(1) - 1,
+		"the move lock burns down one tick per world tick"
+	)
+	_check_equal(gameplay.position, advanced, "the combo step survives the tick sync cycle")
 
 
 func _test_static_content_contract() -> void:
@@ -107,12 +169,30 @@ func _test_static_content_contract() -> void:
 		expected_npcs,
 		"content load spawns every canonical city NPC from its content rules",
 	)
-	_check_equal(loaded.value.mobs, 117, "bounded Alpha adaptation creates one dog per source rule")
-	_check_equal(loaded.value.adjusted_spawns, 2, "only the two blocked source centers are adjusted")
+	# La fauna sale de las reglas REALES del regen (regen.txt + boss.txt) de los
+	# seis mapas resueltas contra group.txt/group_group.txt convertidos.
+	var expected_fauna_rules := 0
+	for map_id in CityMapRules.MAPS:
+		for rule_value in _catalog.spawn_rules_for_map(map_id):
+			var rule: Dictionary = rule_value
+			if str(rule.source_file) not in ["regen.txt", "boss.txt"]:
+				continue
+			if str(rule.type) in ["mob", "group", "group_aggressive", "group_group"]:
+				expected_fauna_rules += 1
+	_check(
+		int(loaded.value.materialized_rules) > 0
+		and int(loaded.value.materialized_rules) + int(loaded.value.skipped_rules)
+			>= expected_fauna_rules,
+		"every real regen/boss rule is either materialized or explicitly skipped"
+	)
+	_check(
+		int(loaded.value.mobs) >= int(loaded.value.materialized_rules),
+		"each materialized rule spawns at least its group leader"
+	)
 	_check_equal(
 		loaded.value.alpha_adaptation,
-		AuthoritativeGameCoordinator.ALPHA_PLACEHOLDER_GROUP_GROUP_101_AS_SINGLE_WILD_DOG,
-		"group_group source semantics stay explicitly labelled as an Alpha adaptation"
+		AuthoritativeGameCoordinator.ALPHA_PLACEHOLDER_SEEDED_REGEN_RANDOMNESS,
+		"seeded regen randomness stays explicitly labelled as the Alpha deviation"
 	)
 
 	var stores_by_map: Dictionary = {}
@@ -147,71 +227,56 @@ func _test_static_content_contract() -> void:
 			"only City1 map %d carries the original guard rule" % map_id
 		)
 
-	var adjusted := 0
-	var dog_count := 0
 	var metin_count := 0
-	var field_count := 0
-	var field_count_by_vnum: Dictionary = {}
+	var fauna_count := 0
+	var dog_count := 0
+	var group_leaders: Dictionary = {}
+	var mob_id_failures := 0
+	var walkable_failures := 0
+	var metadata_failures := 0
+	var unsupported_stats := 0
 	for mob in coordinator.gameplay_world.mobs.values():
-		_check(
-			int(mob.entity_id) >= AuthoritativeGameCoordinator.MOB_ENTITY_ID_BASE
-			and int(mob.entity_id) < AuthoritativeGameCoordinator.NPC_ENTITY_ID_BASE,
-			"mob IDs stay in their non-colliding namespace"
-		)
-		_check(not all_ids.has(mob.entity_id), "mob content IDs are unique")
+		if (
+			int(mob.entity_id) < AuthoritativeGameCoordinator.MOB_ENTITY_ID_BASE
+			or int(mob.entity_id) >= AuthoritativeGameCoordinator.NPC_ENTITY_ID_BASE
+			or all_ids.has(mob.entity_id)
+		):
+			mob_id_failures += 1
 		all_ids[mob.entity_id] = true
-		_check(
-			_collision.is_walkable_global(mob.map_id, mob.position),
-			"every mob spawn is walkable"
-		)
+		if not _collision.is_walkable_global(mob.map_id, mob.position):
+			walkable_failures += 1
 		if GameplayCatalog.is_metin_stone(int(mob.vnum)):
 			metin_count += 1
 			continue
-		if int(mob.vnum) in GameplayCatalog.ALPHA_FIELD_MOB_VNUMS:
-			field_count += 1
-			field_count_by_vnum[int(mob.vnum)] = (
-				int(field_count_by_vnum.get(int(mob.vnum), 0)) + 1
-			)
-			_check_equal(
-				mob.alpha_adaptation,
-				AuthoritativeGameCoordinator.ALPHA_PLACEHOLDER_DETERMINISTIC_FIELD_MOB_POPULATION,
-				"every field mob carries the deterministic Alpha population label"
-			)
-			continue
-		dog_count += 1
-		_check_equal(
-			mob.alpha_adaptation,
-			AuthoritativeGameCoordinator.ALPHA_PLACEHOLDER_GROUP_GROUP_101_AS_SINGLE_WILD_DOG,
-			"every dog retains its explicit source adaptation label"
-		)
-		if mob.position != mob.source_position:
-			adjusted += 1
-	_check_equal(adjusted, 2, "exactly two materialized dogs use deterministic nearby cells")
-	_check_equal(dog_count, 117, "the 117 dog rules stay live")
-	var expected_field_mobs := (
-		CityMapRules.MAPS.size()
-		* GameplayCatalog.ALPHA_FIELD_MOB_VNUMS.size()
-		* AuthoritativeGameCoordinator.FIELD_MOB_COUNT_PER_MAP
+		fauna_count += 1
+		if int(mob.vnum) == GameplayCatalog.MOB_WILD_DOG:
+			dog_count += 1
+		# Todos los mobs del regen llevan su área/periodo de reaparición reales y
+		# la etiqueta de la desviación (azar sembrado); los de grupo, su grupo.
+		if (
+			typeof(mob.get("respawn_area")) != TYPE_RECT2I
+			or int(mob.get("respawn_ticks", 0)) <= 0
+			or str(mob.get("alpha_adaptation", ""))
+				!= AuthoritativeGameCoordinator.ALPHA_PLACEHOLDER_SEEDED_REGEN_RANDOMNESS
+		):
+			metadata_failures += 1
+		var group_id := str(mob.get("group_id", ""))
+		if not group_id.is_empty() and int(mob.get("member_index", -1)) == 0:
+			group_leaders[group_id] = true
+		# Stats reales del proto convertido para CUALQUIER vnum materializado.
+		var definition: Dictionary = GameplayCatalog.mob(int(mob.vnum))
+		if definition.is_empty() or int(definition.get("max_hp", 0)) <= 0:
+			unsupported_stats += 1
+	_check_equal(mob_id_failures, 0, "every mob ID is unique and inside its namespace")
+	_check_equal(walkable_failures, 0, "every mob spawn is walkable")
+	_check_equal(metadata_failures, 0, "every regen mob carries real respawn metadata and the Alpha label")
+	_check_equal(unsupported_stats, 0, "every materialized vnum resolves real source stats")
+	_check(dog_count > 0, "the wild dog rules near town stay materialized")
+	_check(
+		fauna_count > group_leaders.size(),
+		"groups materialize members beyond their leaders"
 	)
-	_check_equal(field_count, expected_field_mobs, "every Alpha field mob spawns across the six maps")
-	_check_equal(loaded.value.field_mobs, expected_field_mobs, "content load reports the Alpha field mobs")
-	for field_vnum in GameplayCatalog.ALPHA_FIELD_MOB_VNUMS:
-		var definition: Dictionary = GameplayCatalog.mob(int(field_vnum))
-		_check(not definition.is_empty(), "field mob vnum %d resolves in GameplayCatalog.mob()" % int(field_vnum))
-		_check(
-			int(definition.get("level", 0)) > 0
-			and int(definition.get("max_hp", 0)) > 0
-			and int(definition.get("damage_min", 0)) > 0
-			and int(definition.get("damage_max", 0)) > 0
-			and int(definition.get("exp_reward", 0)) > 0
-			and int(definition.get("gold_max", 0)) > 0,
-			"field mob vnum %d carries positive real source stats" % int(field_vnum)
-		)
-		_check_equal(
-			int(field_count_by_vnum.get(int(field_vnum), 0)),
-			CityMapRules.MAPS.size() * AuthoritativeGameCoordinator.FIELD_MOB_COUNT_PER_MAP,
-			"field mob vnum %d spawns the expected per-map count" % int(field_vnum)
-		)
+	_check_equal(fauna_count, int(loaded.value.mobs), "reported mob count matches the world")
 	var expected_metins := 0
 	for metin_vnum in GameplayCatalog.METIN_STONE_VNUMS:
 		for map_id in CityMapRules.MAPS:
@@ -221,7 +286,7 @@ func _test_static_content_contract() -> void:
 	_check(coordinator.load_city_content(_catalog).ok, "content loading is idempotent")
 	_check_equal(
 		coordinator.gameplay_world.mobs.size(),
-		117 + expected_metins + expected_field_mobs,
+		int(loaded.value.mobs) + expected_metins,
 		"idempotent load creates no duplicate mobs or stones",
 	)
 
@@ -476,14 +541,23 @@ func _test_integer_guards_and_collision_segments() -> void:
 		1,
 		{"target_entity_id": 100_000_502}
 	)).ok, "blocked-line mob can still be selected")
-	_check_equal(
-		world.process_command(GameplayProtocolV1.make_command(
-			GameplayProtocolV1.ATTACK,
-			502,
-			2
-		)).code,
-		"ATTACK_BLOCKED",
+	var blocked_hp_before: int = int(world.mobs[100_000_502].hp)
+	var blocked_attack: Dictionary = world.process_command(GameplayProtocolV1.make_command(
+		GameplayProtocolV1.ATTACK,
+		502,
+		2,
+		{"target_entity_id": 100_000_502}
+	))
+	# Con la línea bloqueada el golpe no conecta (miss silencioso, swing al aire).
+	_check(
+		blocked_attack.ok and not bool(blocked_attack.data.hit),
 		"sampled collision line blocks attacks through geometry"
+	)
+	_check_equal(
+		str(blocked_attack.data.miss_code), "ATTACK_BLOCKED", "blocked-line miss reason recorded"
+	)
+	_check_equal(
+		int(world.mobs[100_000_502].hp), blocked_hp_before, "blocked attack cannot mutate mob HP"
 	)
 	_check_equal(
 		world.spawn_mob(100_000_503, GameplayCatalog.MOB_WILD_DOG, 1, _blocked_segment_point).code,

@@ -35,6 +35,15 @@ var session_id: String = ""
 var last_input_sequence: int = 0
 var move_axis: Vector2 = Vector2.ZERO
 var movement_remainder: Vector2 = Vector2.ZERO
+# Candado de movimiento del ataque (ticks restantes): mientras sea > 0 el axis
+# recibido no se integra. Espeja el isLock de las motions de ataque del cliente
+# original (ActorInstanceMotion.cpp:472-548, CanMove ActorInstanceBattle.cpp:70-79):
+# el input de dirección se ignora por completo hasta terminar la motion. Vive solo
+# en sesión (no se persiste); lo fija el coordinador al conectar un golpe.
+var move_lock_ticks: int = 0
+# % de velocidad de locomoción (100 = normal). El SLOW canónico del golpe baja
+# POINT_MOV_SPEED −30 → 70% durante 20 s (NormalAttackAffect, battle.cpp:615).
+var speed_percent: int = 100
 
 
 static func create_default(character_id_value: int):
@@ -96,6 +105,7 @@ func reset_session(new_session_id: String) -> void:
 	last_input_sequence = 0
 	move_axis = Vector2.ZERO
 	movement_remainder = Vector2.ZERO
+	move_lock_ticks = 0
 
 
 static func _valid_display_name(value: String) -> bool:

@@ -244,7 +244,11 @@ func _compose_fresh_server(preferred_port: int = 0) -> bool:
 	_check(content_result.ok, "coordinator accepts audited city content")
 	if content_result.ok:
 		_check_equal(int(content_result.value.maps), 6, "all six cities are authoritative")
-		_check_equal(int(content_result.value.mobs), 117, "117 adapted Wild Dog rules are live")
+		_check(
+			int(content_result.value.mobs) > 0
+			and int(content_result.value.materialized_rules) > 0,
+			"the real regen rules materialize the canonical fauna"
+		)
 		var expected_npcs := 0
 		var scenario_npc_vnums: Array = [
 			GameplayCatalog.NPC_GENERAL_STORE, GameplayCatalog.NPC_CITY_GUARD,
@@ -356,8 +360,22 @@ func _verify_two_player_wire(alpha, beta, alpha_id: int, beta_id: int) -> bool:
 		_fail("same-map gameplay snapshot arrives")
 		return false
 	_check_equal(int(gameplay.map_id), 1, "gameplay view is scoped to City1")
-	_check_equal(gameplay.mobs.size(), _entity_count_for_map(_coordinator.gameplay_world.mobs, 1), "view exposes only map-one mobs")
-	_check_equal(gameplay.npcs.size(), _entity_count_for_map(_coordinator.gameplay_world.npcs, 1), "view exposes only map-one NPCs")
+	# El snapshot solo transporta lo VISIBLE (VIEW_RANGE+bonus, config.cpp:103-104):
+	# un subconjunto del mapa, nunca entidades de otro mapa.
+	var alpha_state = _coordinator.gameplay_world.players[alpha_id]
+	var view_limit := GameplayCatalog.VIEW_RANGE + GameplayCatalog.VIEW_BONUS_RANGE
+	var visible_mob_mismatches := 0
+	for viewed_mob in gameplay.mobs:
+		var world_mob: Dictionary = _coordinator.gameplay_world.mobs.get(int(viewed_mob.entity_id), {})
+		if world_mob.is_empty() or int(world_mob.map_id) != 1:
+			visible_mob_mismatches += 1
+			continue
+		var offset: Vector2i = world_mob.position - alpha_state.position
+		if offset.x * offset.x + offset.y * offset.y > view_limit * view_limit:
+			visible_mob_mismatches += 1
+	_check_equal(visible_mob_mismatches, 0, "view exposes only map-one mobs inside view range")
+	_check(gameplay.mobs.size() > 0, "the fauna around town is visible")
+	_check(gameplay.npcs.size() > 0, "the town NPCs in range are visible")
 	_check_static_view_ids_unique(gameplay)
 
 	var chat_text := "hola-alpha-e2e"
@@ -480,6 +498,11 @@ func _exercise_alpha_gameplay(alpha, alpha_id: int) -> bool:
 	_check(not potion_bought.is_empty(), "shop potion appears in private snapshot")
 
 	_check(_fixture_place_live(alpha_id, mob.position), "fixture places aggregate by a real Wild Dog")
+	# El perro es PASIVO (sin AI_FLAG AGGR): el fixture fija la víctima como haría
+	# el aggro por daño (char_battle.cpp:2227) para que la AI real golpee.
+	var damaging_mob: Dictionary = _coordinator.gameplay_world.mobs[int(mob.entity_id)]
+	damaging_mob.target_character_id = alpha_id
+	damaging_mob.next_attack_tick = _coordinator.gameplay_world.tick
 	# Let the real mob AI supply damage so use_item has a legitimate precondition.
 	var damaged := await _wait_gameplay_snapshot(
 		alpha,
@@ -502,7 +525,8 @@ func _exercise_alpha_gameplay(alpha, alpha_id: int) -> bool:
 		# al jugador. Aquí se recoloca al jugador junto al mob (empujado) antes de cada
 		# golpe para que siga en rango melé (300).
 		_fixture_place_live(alpha_id, mob_pos)
-		if not await _gameplay_ok(alpha, GameplayProtocolV1.ATTACK, {}):
+		# La víctima viaja EN el comando (dwVID del CG_ATTACK); la selección es UI.
+		if not await _gameplay_ok(alpha, GameplayProtocolV1.ATTACK, {"target_entity_id": int(mob.entity_id)}):
 			return false
 		var attack_snapshot := await _wait_gameplay_snapshot(
 			alpha,
@@ -1065,9 +1089,10 @@ func _finish() -> void:
 			if GameplayCatalog.is_metin_stone(int(mob.vnum)):
 				metin_total += 1
 		print(
-			"METIN2_ALPHA_ONLINE_E2E_OK checks=%d maps=6 mobs=117 metins=%d npcs=%d autosaves=%s"
+			"METIN2_ALPHA_ONLINE_E2E_OK checks=%d maps=6 mobs=%d metins=%d npcs=%d autosaves=%s"
 			% [
 				_checks,
+				int(_coordinator.gameplay_world.mobs.size()) - metin_total,
 				metin_total,
 				int(_coordinator.gameplay_world.npcs.size()),
 				metrics.get("successes", 0),

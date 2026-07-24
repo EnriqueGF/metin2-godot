@@ -24,6 +24,11 @@ signal attack_hit_frame(has_weapon: bool)
 @export var target_acceptance_radius := 0.12
 @export var hard_snap_distance := 4.0
 @export var reconciliation_rate := 9.0
+# Reconciliación más blanda mientras dura el golpe: el residuo típico es pequeño
+# (la predicción de la root-motion ya recorre el paso del combo) pero si el
+# servidor acorta el paso junto al mob (COMBO_ADVANCE_MIN_GAP) la corrección
+# vuelve hacia atrás, y a la tasa normal se ve como un tirón.
+@export var attack_reconciliation_rate := 4.0
 
 # Velocidad de giro canónica del cliente original (grados/s).
 const MAX_TURN_SPEED_DEGREES := 1200.0
@@ -118,18 +123,27 @@ func get_reconciliation_remaining() -> Vector3:
 func _physics_process(delta: float) -> void:
 	var safe_delta := minf(maxf(delta, 0.0), 0.1)
 	_apply_reconciliation(safe_delta)
-	# El personaje SE DESPLAZA mientras ataca: el servidor autoritativo integra el
-	# movimiento sin bloquearlo por ataque (set_character_position_from_movement solo
-	# valida mapa/colisión), así que la predicción del cliente también avanza durante
-	# el golpe — atacar y andar a la vez, como pide el juego. La motion de ataque
-	# sigue reproduciéndose por encima de la locomoción (no la pisa _update_motion).
-	match _active_kind:
-		MovementIntent.Kind.DIRECTIONAL:
-			_move_directional(safe_delta)
-		MovementIntent.Kind.MOVE_TO:
-			_move_to_preview_target(safe_delta)
-		_:
-			velocity = Vector3.ZERO
+	# Al atacar, el original BLOQUEA el movimiento por completo: las motions de
+	# ataque son isLock (ActorInstanceMotion.cpp:472-548) y CanMove() es false
+	# mientras duran (ActorInstanceBattle.cpp:70-79) — ni se camina ni se rota por
+	# input. El único desplazamiento es la root-motion del golpe: se PREDICE aquí
+	# repartida a lo largo de la motion (|Accumulation.Y| / duración, hacia el
+	# frente), como __AccumulationMovement la aplica frame a frame en el original
+	# (ActorInstance.cpp:460-486). El servidor aplica el mismo paso en el hit-frame
+	# y la reconciliación de arriba solo corrige el residuo (sin tirones). Al
+	# terminar la motion, la tecla mantenida reanuda el movimiento sola.
+	if is_attacking():
+		velocity = _attack_root_motion_velocity()
+		if velocity != Vector3.ZERO:
+			move_and_slide()
+	else:
+		match _active_kind:
+			MovementIntent.Kind.DIRECTIONAL:
+				_move_directional(safe_delta)
+			MovementIntent.Kind.MOVE_TO:
+				_move_to_preview_target(safe_delta)
+			_:
+				velocity = Vector3.ZERO
 	_update_facing(safe_delta)
 	_update_motion_animation()
 
@@ -139,6 +153,10 @@ func _physics_process(delta: float) -> void:
 # que hacía dar tirones a la rotación.
 func set_authoritative_yaw(yaw_radians: float) -> void:
 	if not is_finite(yaw_radians):
+		return
+	# Durante el golpe manda la dirección de ataque (face_attack_target), no el yaw
+	# de servidor (que solo cambia al moverse y pelearía con el encaramiento al mob).
+	if is_attacking():
 		return
 	if _active_kind == MovementIntent.Kind.STOP:
 		_aim_yaw(yaw_radians)
@@ -176,6 +194,12 @@ func _update_facing(delta: float) -> void:
 ## Devuelve true si se lanzó un golpe NUEVO (para que el root reproduzca el sonido
 ## 1× y envíe el comando). false si el actor ignoró la pulsación (mitad de golpe /
 ## fuera de la ventana de combo), evitando el spam.
+func current_combo_index() -> int:
+	if _actor != null and _actor.has_method("current_combo_index"):
+		return int(_actor.call("current_combo_index"))
+	return 0
+
+
 func play_attack(has_weapon: bool = false) -> bool:
 	if _actor != null and _actor.has_method("play_attack"):
 		return bool(_actor.call("play_attack", has_weapon))
@@ -225,10 +249,37 @@ func _apply_reconciliation(delta: float) -> void:
 	if _correction_remaining.length_squared() <= 0.000001:
 		_correction_remaining = Vector3.ZERO
 		return
-	var weight := 1.0 - exp(-reconciliation_rate * delta)
+	var rate := attack_reconciliation_rate if is_attacking() else reconciliation_rate
+	var weight := 1.0 - exp(-rate * delta)
 	var correction_step := _correction_remaining * weight
 	global_position += correction_step
 	_correction_remaining -= correction_step
+
+
+# Velocidad de la root-motion del golpe en curso, hacia el frente del personaje
+# (-Z tras el ajuste de base). El actor la calcula del .msa (paso del combo
+# repartido hasta su hit-frame): el mismo paso que el servidor aplica en el
+# impacto, predicho aquí para que la reconciliación no tenga que corregir nada.
+func _attack_root_motion_velocity() -> Vector3:
+	if _actor == null or not _actor.has_method("attack_root_motion_speed"):
+		return Vector3.ZERO
+	var speed := float(_actor.call("attack_root_motion_speed"))
+	if speed <= 0.0:
+		return Vector3.ZERO
+	var forward := Vector3(-sin(rotation.y), 0.0, -cos(rotation.y))
+	return forward * speed
+
+
+## Encara al personaje hacia una posición del mundo (p. ej. el mob auto-fijado al
+## lanzar el golpe): en el original el atacante encara la dirección del ataque
+## (NEW_Attack(fDirRot) -> BlendRotation). Gira suave con _update_facing.
+func face_attack_target(world_position: Vector3) -> void:
+	var to_target := Vector3(
+		world_position.x - global_position.x, 0.0, world_position.z - global_position.z
+	)
+	if to_target.length_squared() < 0.0001:
+		return
+	_aim_yaw(atan2(-to_target.x, -to_target.z))
 
 
 func _move_directional(_delta: float) -> void:

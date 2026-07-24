@@ -64,6 +64,9 @@ var _audio_state_primed := false
 # el mob vivo más cercano acaba de golpear y se anima su ataque (general_attack).
 var _combat_prev_hp := 0
 var _combat_presentation_primed := false
+# ¿El swing en curso debe resolver un comando ATTACK en su hit-frame? Solo los
+# lanzados por request_attack; los swings visuales de habilidad ya envían USE_SKILL.
+var _swing_resolves_attack := false
 
 
 func configure(
@@ -172,31 +175,53 @@ func request_select_target(target_entity_id: int) -> int:
 
 
 func request_attack() -> int:
-	# Lanza el swing (gateado por la ventana de combo del actor) y, si procede, resuelve
-	# el objetivo a lo que hay DELANTE (auto-target por cercanía en rango melé, como la
-	# colisión del original — no por objetivo preseleccionado) y envía el comando. El
-	# SONIDO no suena aquí: se difiere al FRAME DE IMPACTO real de la motion (#2), donde
-	# conecta el golpe (attack_hit_frame). Fuera de la ventana, play_attack devuelve false
-	# => pulsar Espacio no spamea.
+	# Lanza el swing (gateado por la ventana de combo del actor). El COMANDO no se
+	# envía aquí: se difiere al FRAME DE IMPACTO real de la motion (attack_hit_frame),
+	# como el original — el CG_ATTACK sale de OnHit cuando la colisión del hit-frame
+	# conecta (PythonPlayerEventHandler.cpp:168), NO al lanzar el swing. Así el daño,
+	# el empuje y el derribo del servidor caen cuando el arma impacta visualmente
+	# (antes el finisher empujaba al mob ~0.66 s antes de que la espada llegara).
+	# Fuera de la ventana de combo, play_attack devuelve false => sin spam.
 	var local_avatar: Variant = avatar_registry.get("local_avatar")
 	if local_avatar == null or not local_avatar.has_method("play_attack"):
 		return _submit(OnlineCommands.ATTACK, {})
 	var has_weapon := typeof(state.equipment.get("weapon", null)) == TYPE_DICTIONARY
 	if not bool(local_avatar.call("play_attack", has_weapon)):
 		return -1
+	_swing_resolves_attack = true
+	# Encarar al objetivo que hay delante al LANZAR el golpe, como NEW_Attack(fDirRot)
+	# del original: así la root-motion predicha avanza hacia el mob (la misma dirección
+	# del paso autoritativo) y la reconciliación no tiene que corregir de lado.
 	var target_id := _pick_attack_target()
-	if target_id > 0:
-		request_select_target(target_id)
-	return _submit(OnlineCommands.ATTACK, {})
+	if target_id > 0 and local_avatar.has_method("face_attack_target") and entity_registry != null:
+		var presenter: Variant = entity_registry.call("presenter_for", "mob", target_id)
+		if presenter != null and is_instance_valid(presenter):
+			local_avatar.call("face_attack_target", (presenter as Node3D).global_position)
+	return 0
 
 
-# Frame de impacto del swing: aquí conecta el golpe. Suena (1×) el golpe sincronizado
-# con el impacto (whoosh + clash), como el evento de sonido/colisión del original — NO
-# al lanzar el swing. Esto arregla la desincronización, sobre todo en el 4º golpe (que
-# impacta al ~52% de la motion).
+# Frame de impacto del swing: aquí conecta el golpe. Suena (1×) sincronizado con
+# el impacto (whoosh + clash) y, si el swing era un ataque normal, SE RESUELVE
+# ahora: el comando ATTACK viaja con la VÍCTIMA que la colisión del swing tiene
+# delante (como el CG_ATTACK con dwVID del original, resuelto por el hit-frame —
+# nunca por la selección de UI, que es solo visual) más el índice de combo. Sin
+# víctima delante, viaja target 0: swing al aire (sin daño) con su paso de motion.
 func _on_attack_hit_frame(has_weapon: bool) -> void:
 	if _audio_manager != null:
 		_audio_manager.play_attack(has_weapon)
+	if not _swing_resolves_attack:
+		return
+	_swing_resolves_attack = false
+	# Índice de combo VISUAL (1..N) del golpe que acaba de impactar: el servidor lo
+	# usa para que el empuje/derribo caigan en el golpe que se ve (el finisher).
+	var combo_index := 0
+	var local_avatar: Variant = avatar_registry.get("local_avatar")
+	if local_avatar != null and local_avatar.has_method("current_combo_index"):
+		combo_index = int(local_avatar.call("current_combo_index"))
+	_submit(OnlineCommands.ATTACK, {
+		"combo_index": combo_index,
+		"target_entity_id": _pick_attack_target(),
+	})
 
 
 # Mob VIVO más cercano en rango melé del jugador (a lo que tiene delante). 0 si ninguno.
@@ -211,7 +236,8 @@ func _pick_attack_target() -> int:
 	var record: Dictionary = presenter.call("selection_record")
 	var dx: int = int(record.get("position_x", 0)) - int(state.position_x)
 	var dy: int = int(record.get("position_y", 0)) - int(state.position_y)
-	var reach: int = GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_RANGE
+	# Alcance base del melé (battle.cpp:127); el servidor amplía por el rango del mob.
+	var reach: int = GameplayCatalog.PLAYER_MELEE_BASE_DISTANCE
 	if dx * dx + dy * dy > reach * reach:
 		return 0
 	return int(presenter.get("entity_id"))
@@ -281,6 +307,9 @@ func request_use_skill(skill_vnum: int, target_entity_id: int) -> int:
 	if local_avatar != null and local_avatar.has_method("play_attack"):
 		var has_weapon := typeof(state.equipment.get("weapon", null)) == TYPE_DICTIONARY
 		local_avatar.call("play_attack", has_weapon)
+	# El swing de habilidad es solo visual: su hit-frame no debe reenviar un ATTACK
+	# (el daño lo resuelve USE_SKILL), aunque pise un swing normal pendiente.
+	_swing_resolves_attack = false
 	return _submit(OnlineCommands.USE_SKILL, {
 		"skill_vnum": skill_vnum,
 		"target_entity_id": target_entity_id,
@@ -338,6 +367,10 @@ func _build_once() -> void:
 	if _is_built:
 		return
 	_is_built = true
+	# Overlay de datos generados (mob-proto/grupos convertidos de la source): da
+	# nombres y stats reales a toda la fauna. Best-effort en cliente: sin el
+	# fichero, los mobs no mapeados muestran su vnum (fail-visible, no crash).
+	GameplayCatalog.ensure_generated_data_loaded()
 	world_root = Node3D.new()
 	world_root.name = "OnlineWorld"
 	add_child(world_root)
@@ -363,7 +396,8 @@ func _build_once() -> void:
 	content_load_finished.connect(_on_audio_content_load_finished)
 	content_load_finished.connect(_on_content_load_finished_ui)
 	command_submitted.connect(_on_audio_command_submitted)
-	entity_registry.entity_removed.connect(_on_audio_entity_removed)
+	entity_registry.mob_died.connect(_on_audio_mob_died)
+	entity_registry.mob_knocked_down.connect(_on_audio_mob_knocked_down)
 	entity_registry.mob_damaged.connect(_on_audio_mob_damaged)
 	hud = OnlineAlphaHud.new()
 	hud.name = "OnlineHud"
@@ -557,7 +591,16 @@ func _react_combat_presentation() -> void:
 			"nearest_alive_mob", state.position_x, state.position_y
 		)
 		if attacker != null and attacker.has_method("play_attack_animation"):
-			attacker.call("play_attack_animation")
+			# Pasar la posición mundial del jugador para que el mob lo encare al golpear.
+			var player_world: Vector3 = Vector3.INF
+			var local_avatar: Variant = avatar_registry.get("local_avatar")
+			if local_avatar != null and local_avatar is Node3D:
+				player_world = (local_avatar as Node3D).global_position
+			attacker.call("play_attack_animation", player_world)
+		# Daño flotante sobre el PROPIO jugador: el original también lo muestra
+		# (GC_DAMAGE_INFO con dwVID=víctima → AddDamageEffect(bSelf),
+		# PythonNetworkStreamPhaseGame.cpp:2344-2363).
+		_spawn_self_damage_number(_combat_prev_hp - state.hp)
 	_combat_prev_hp = state.hp
 
 
@@ -788,10 +831,45 @@ func _on_audio_command_submitted(_request_id: int, command: String) -> void:
 		_audio_manager.play_ui_click()
 
 
-func _on_audio_entity_removed(kind: String, _entity_id: int, vnum: int) -> void:
-	# La retirada de un mob en gameplay equivale a su muerte visible: sonido de
-	# muerte específico del mob (monster/<mob>/dead_*.wav), con fallback genérico.
-	if _audio_manager != null and kind == "mob":
+# Número flotante de daño recibido sobre el avatar local (rojizo, como el
+# original distingue el daño propio). Sube y se desvanece igual que el de los mobs.
+func _spawn_self_damage_number(amount: int) -> void:
+	if amount <= 0:
+		return
+	var local_avatar: Variant = avatar_registry.get("local_avatar")
+	if local_avatar == null or not (local_avatar is Node3D) or not is_inside_tree():
+		return
+	var damage_label := Label3D.new()
+	damage_label.name = "SelfDamageNumber"
+	damage_label.text = "-%d" % amount
+	damage_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	damage_label.no_depth_test = true
+	damage_label.font_size = 40
+	damage_label.outline_size = 8
+	damage_label.modulate = Color(1.0, 0.25, 0.2)
+	damage_label.outline_modulate = Color(0.15, 0.0, 0.0)
+	var rise_from := 2.4
+	damage_label.position = Vector3(0.0, rise_from, 0.0)
+	(local_avatar as Node3D).add_child(damage_label)
+	var tween := create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(damage_label, "position:y", rise_from + 1.3, 0.85)
+	tween.tween_property(damage_label, "modulate:a", 0.0, 0.85)
+	tween.chain().tween_callback(damage_label.queue_free)
+
+
+# El mob empujado aterriza: suena su quejido de golpe (aprox del evento de sonido
+# de la motion DAMAGE_FLYING; el .mss de caída aún no está portado).
+func _on_audio_mob_knocked_down(vnum: int) -> void:
+	if _audio_manager != null:
+		_audio_manager.play_mob_damage(vnum)
+
+
+func _on_audio_mob_died(vnum: int) -> void:
+	# Muerte visible del mob (vivo→muerto en el snapshot): sonido de muerte
+	# específico (monster/<mob>/dead_*.wav), con fallback genérico. La RETIRADA del
+	# presentador ya no suena: ocurre al expirar el cadáver (10 s), no al morir.
+	if _audio_manager != null:
 		_audio_manager.play_mob_dead(vnum)
 
 

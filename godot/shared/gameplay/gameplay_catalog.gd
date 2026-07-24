@@ -222,8 +222,30 @@ const HP_PER_HT := 40
 const SP_PER_IQ := 20
 # HP/SP por nivel: el original tira Random(36..44)/Random(18..22); el Alpha usa
 # el promedio determinista para reproducibilidad.
-const ALPHA_PLACEHOLDER_HP_PER_LEVEL := 40
-const ALPHA_PLACEHOLDER_SP_PER_LEVEL := 20
+# HP/SP ganados POR NIVEL: rango aleatorio por clase (JobInitialPoints
+# hp_per_lv_begin..end / sp_per_lv_begin..end, constants.cpp; se aplican en el
+# LEVEL_STEP 4, char.cpp:3049-3054 Random::get). Guerrero 36-44/18-22,
+# asesino/sura/chamán según su fila. Paridad contra progression.json.
+const HP_PER_LEVEL_RANGE_BY_CLASS := {
+	"warrior": [36, 44], "assassin": [36, 44], "sura": [36, 44], "shaman": [36, 44],
+}
+const SP_PER_LEVEL_RANGE_BY_CLASS := {
+	"warrior": [18, 22], "assassin": [18, 22], "sura": [18, 22], "shaman": [18, 22],
+}
+
+
+# Tirada determinista del rango por nivel: mismo personaje y nivel => mismo HP
+# (reproducible y persistible; espeja Random::get(begin, end) del original).
+static func hp_gain_for_level(class_id: String, character_id: int, reached_level: int) -> int:
+	var bounds: Array = HP_PER_LEVEL_RANGE_BY_CLASS.get(class_id, [36, 44])
+	var span := int(bounds[1]) - int(bounds[0]) + 1
+	return int(bounds[0]) + (hash("%d:hp:%d" % [character_id, reached_level]) % span + span) % span
+
+
+static func sp_gain_for_level(class_id: String, character_id: int, reached_level: int) -> int:
+	var bounds: Array = SP_PER_LEVEL_RANGE_BY_CLASS.get(class_id, [18, 22])
+	var span := int(bounds[1]) - int(bounds[0]) + 1
+	return int(bounds[0]) + (hash("%d:sp:%d" % [character_id, reached_level]) % span + span) % span
 const WARRIOR_DEXTERITY := 3
 const WARRIOR_INTELLIGENCE := 3
 const WARRIOR_BASE_MAX_SP := 200
@@ -329,6 +351,36 @@ static var EXP_LOSS_PERCENTS := PackedInt32Array([
 ])
 
 
+# % de EXP (y drop) por delta de nivel mob-jugador — aiPercentByDeltaLev verbatim
+# (constants.cpp:223-256); índice = clamp((nivel_mob + 15) - nivel_jugador, 0, 30)
+# (PERCENT_LVDELTA, constants.h:104-107). Verificado por el test de paridad contra
+# generated/gameplay/progression.json.
+const PERCENT_BY_DELTA_LEVEL := [
+	1, 5, 10, 20, 30, 50, 70, 80, 85, 90,
+	92, 94, 96, 98, 100, 100, 105, 110, 115, 120,
+	125, 130, 135, 140, 145, 150, 155, 160, 165, 170,
+	180,
+]
+
+
+static func percent_by_delta_level(player_level: int, mob_level: int) -> int:
+	var index := clampi((mob_level + 15) - player_level, 0, PERCENT_BY_DELTA_LEVEL.size() - 1)
+	return int(PERCENT_BY_DELTA_LEVEL[index])
+
+
+# Probabilidad base de que el mob suelte ORO, por rango (MobRankStats iGoldPercent,
+# constants.cpp:24-37): se modula por percent_by_delta_level y se tira 1..100
+# (RewardGold, char_battle.cpp:520-548).
+const GOLD_PERCENT_BY_RANK := {
+	"PAWN": 20, "S_PAWN": 20, "KNIGHT": 25, "S_KNIGHT": 30, "BOSS": 50, "KING": 100,
+}
+
+
+static func gold_drop_percent(rank: String, player_level: int, mob_level: int) -> int:
+	var base := int(GOLD_PERCENT_BY_RANK.get(rank, 20))
+	return base * percent_by_delta_level(player_level, mob_level) / 100
+
+
 static func exp_for_level(character_level: int) -> int:
 	if character_level < 1 or character_level >= EXP_TABLE.size():
 		return 0
@@ -355,22 +407,21 @@ static func class_base_max_hp(class_id: String) -> int:
 	return int(CLASS_BASE_STATS[class_id]["base_max_hp"])
 
 
-static func max_hp_for(class_id: String, character_level: int, vit: int) -> int:
-	# base por clase + vitalidad*40 + HP acumulada por nivel (determinista Alpha).
-	# El guerrero (base 600) queda idéntico a la fórmula previa.
-	return (
-		class_base_max_hp(class_id)
-		+ vit * HP_PER_HT
-		+ maxi(0, character_level - 1) * ALPHA_PLACEHOLDER_HP_PER_LEVEL
-	)
+# MaxHP = base de clase + VIT*hp_per_ht + Σ tirada 36..44 por nivel alcanzado
+# (SetRandomHP, char.cpp:5691 / LEVEL_STEP 4 char.cpp:3049-3054). La tirada es
+# determinista por (personaje, nivel): reproducible y persistible.
+static func max_hp_for(class_id: String, character_level: int, vit: int, character_id: int = 0) -> int:
+	var random_hp := 0
+	for reached_level in range(2, maxi(1, character_level) + 1):
+		random_hp += hp_gain_for_level(class_id, character_id, reached_level)
+	return class_base_max_hp(class_id) + vit * HP_PER_HT + random_hp
 
 
-static func max_sp_for(character_level: int, intelligence: int) -> int:
-	return (
-		WARRIOR_BASE_MAX_SP
-		+ intelligence * SP_PER_IQ
-		+ maxi(0, character_level - 1) * ALPHA_PLACEHOLDER_SP_PER_LEVEL
-	)
+static func max_sp_for(character_level: int, intelligence: int, character_id: int = 0, class_id: String = "warrior") -> int:
+	var random_sp := 0
+	for reached_level in range(2, maxi(1, character_level) + 1):
+		random_sp += sp_gain_for_level(class_id, character_id, reached_level)
+	return WARRIOR_BASE_MAX_SP + intelligence * SP_PER_IQ + random_sp
 
 # Piedras Metin: objetos destructibles estáticos (vnums 8001-8007 de
 # mob_proto). No atacan ni se mueven; resisten mucho y sueltan un objeto al
@@ -395,9 +446,13 @@ const RED_POTION_LARGE_HEAL_HP := 1200
 const BLUE_POTION_MEDIUM_HEAL_SP := 250
 const BLUE_POTION_LARGE_HEAL_SP := 400
 
-# conf/item_proto.txt vnum 10 VALUE1/VALUE2.
-const SWORD_DAMAGE_MIN := 15
-const SWORD_DAMAGE_MAX := 19
+# conf/item_proto.txt vnum 10 (도+0). Daño FÍSICO melee = VALUE3/VALUE4 (13/15).
+# OJO: VALUE1/VALUE2 (15/19) es el ataque MÁGICO del arma, NO el melee. El daño
+# de un golpe básico usa VALUE3/VALUE4: server battle.cpp:360-361 (Item_GetDamage
+# -> GetValue(3)/GetValue(4)) y cliente PythonNetworkStreamPhaseGameActor.cpp:54-58
+# (minPower=GetValue(3), maxPower=GetValue(4)). Corregido tras auditar el original.
+const SWORD_DAMAGE_MIN := 13
+const SWORD_DAMAGE_MAX := 15
 
 # conf/item_proto.txt VALUE1 = defensa física del armadura (방어력). Los +0 no
 # llevan refino (VALUE5=0). Nivel requerido (LIMIT_VALUE0/LEVEL): 0 / 26 / 48.
@@ -416,11 +471,37 @@ const ALPHA_PLACEHOLDER_FIST_DAMAGE_MIN := 1
 const ALPHA_PLACEHOLDER_FIST_DAMAGE_MAX := 2
 # Rango melé del jugador: 300 unidades source, el valor canónico (battle.cpp:127,
 # battle_melee_attack usa max=300 por defecto para PC).
-const ALPHA_PLACEHOLDER_PLAYER_ATTACK_RANGE := 300
 const ALPHA_PLACEHOLDER_PLAYER_ATTACK_COOLDOWN_TICKS := 5
-const ALPHA_PLACEHOLDER_MOB_AGGRO_RANGE := 800
-const ALPHA_PLACEHOLDER_MOB_LEASH_RANGE := 2400
-const ALPHA_PLACEHOLDER_MOB_MOVE_PER_TICK := 35
+# Distancia máxima del golpe melé (battle_melee_attack, battle.cpp:123-147):
+# base 300 (PC vs PC); contra un mob MELEE se amplía a max(300, wAttackRange*1.15).
+const PLAYER_MELEE_BASE_DISTANCE := 300
+const MOB_ATTACK_RANGE_FACTOR := 1.15
+# El mob abandona la persecución cuando la víctima queda a >= 4000 unidades
+# (char_state.cpp:1032-1045 "Give up because the target is far away").
+const MOB_GIVE_UP_DISTANCE := 4000
+# Velocidad base de locomoción del servidor: la motion RUN aporta la velocidad
+# real y el fallback canónico es 300 unidades/s (char.cpp:2669-2692
+# GetMoveMotionSpeed); sMovingSpeed la modula vía CalculateDuration
+# (char.cpp:2694-2697). ALPHA: usamos el fallback 300 para todos los mobs (las
+# accum de las motions RUN por mob aún no están extraídas).
+const MOB_BASE_MOVE_UNITS_PER_SECOND := 300
+
+
+# Distancia máxima del golpe melé del jugador contra un mob (battle.cpp:125-147).
+static func melee_attack_max_distance(victim_attack_range: int) -> int:
+	return maxi(
+		PLAYER_MELEE_BASE_DISTANCE,
+		int(float(victim_attack_range) * MOB_ATTACK_RANGE_FACTOR)
+	)
+
+
+# Unidades por tick de un mob según su sMovingSpeed (porcentaje, 100 = normal).
+static func mob_move_units_per_tick(move_speed: int) -> int:
+	var units_per_second := (
+		MOB_BASE_MOVE_UNITS_PER_SECOND * 10000
+		/ calculate_duration(move_speed, 10000)
+	)
+	return maxi(1, units_per_second * MS_PER_TICK / 1000)
 const ALPHA_PLACEHOLDER_MOB_ATTACK_COOLDOWN_TICKS := 20
 # --- Cadencia de ataque canónica (POINT_ATT_SPEED) ---------------------------
 # Velocidad de ataque base = 100 para todas las clases PC y para el mob salvo que
@@ -474,18 +555,34 @@ const COMBO_DEFAULT_HITS := 4
 const COMBO_KNOCKDOWN_HIT := 4
 const COMBO_RESET_TICKS := 20
 const COMBO_PUSH_FORCE := [0, 8, 5, 5, 17]  # ExternalForce por golpe (índice 1..4)
-const PUSH_FORCE_TO_UNITS := 15  # unidades source de empuje por punto de ExternalForce
-# Solo el golpe finisher (GREAT) derriba: el mob queda "en el suelo" (no actúa) mientras
-# dura su animación de vuelo+levantarse (DAMAGE_FLYING + STAND_UP).
-const KNOCKDOWN_TICKS := 16
+# Física del empuje (CPhysicsObject::IncreaseExternalForce, PhysicsObject.cpp:53-108):
+# v0 = force/masa (masa=1), cada paso resta fricción 0.3 y acumula la velocidad
+# restante — distancia total = Σ(v0 - 0.3·i) para i=1..floor(v0/0.3), aplicada con
+# ease-out de 2 s. force 5 => 39 u, 8 => 102 u, 17 => 473 u (NO lineal).
+const PUSH_FRICTION_PER_STEP := 0.3
+# Derribo del finisher (GREAT): en el original es visual (DAMAGE_FLYING + STAND_UP
+# del mob, sin estado de servidor); el candado autoritativo dura lo que esas
+# motions: stray_dog 32.msa (1.167 s) + 33.msa (1.0 s) ≈ 2.167 s => 43 ticks.
+# ALPHA: mismo valor para toda la fauna (las motions por mob no están extraídas;
+# el lobo p. ej. suma 3.2 s).
+const KNOCKDOWN_TICKS := 43
 
 
-# Distancia de empuje del golpe de combo nº combo_index (1..N), en unidades source =
-# ExternalForce de la motion * PUSH_FORCE_TO_UNITS. 0 si el golpe no empuja.
+# Distancia de empuje del golpe de combo nº combo_index (1..N), en unidades
+# source, con la cinemática exacta del cliente original. 0 si el golpe no empuja.
 static func combo_push_distance(combo_index: int) -> int:
 	if combo_index < 1 or combo_index >= COMBO_PUSH_FORCE.size():
 		return 0
-	return int(COMBO_PUSH_FORCE[combo_index]) * PUSH_FORCE_TO_UNITS
+	return push_distance_for_force(float(COMBO_PUSH_FORCE[combo_index]))
+
+
+# Integración cerrada de IncreaseExternalForce: N = floor(v0/0.3) pasos, distancia
+# = N·v0 - 0.3·N·(N+1)/2 (PhysicsObject.cpp:18-51 Accumulate).
+static func push_distance_for_force(force: float) -> int:
+	if force <= 0.0:
+		return 0
+	var steps := int(force / PUSH_FRICTION_PER_STEP)
+	return int(steps * force - PUSH_FRICTION_PER_STEP * steps * (steps + 1) / 2.0)
 
 # Avance hacia delante de cada golpe del combo, en unidades source. Es el valor REAL
 # |Accumulation.Y| de cada onehand_sword/combo_0*.msa: el personaje da un paso hacia
@@ -501,11 +598,71 @@ static func combo_forward_advance(combo_index: int) -> int:
 	if combo_index < 1 or combo_index >= COMBO_FORWARD_ADVANCE.size():
 		return 0
 	return int(COMBO_FORWARD_ADVANCE[combo_index])
+
+
+# Bloqueo de movimiento tras el golpe: en 0.4.1 los motions de ataque son isLock
+# (ActorInstanceMotion.cpp:472-548) y el input de dirección se ignora por completo
+# hasta que la motion termina (CanMove, ActorInstanceBattle.cpp:70-79; triple guarda
+# en PythonPlayerInputKeyboard.cpp:67-70, PythonPlayerInput.cpp:457-459,
+# InstanceBaseMovement.cpp:293-305). El servidor recibe el comando ATTACK en el
+# HIT-FRAME de la motion, así que el candado autoritativo cubre lo que RESTA de
+# motion tras el impacto: (MotionDuration - hit time) del .msa, en ticks (20 Hz).
+#   combo_01: (1.000-0.192)s => 16   combo_02: (0.933-0.215)s => 14
+#   combo_03: (1.067-0.181)s => 18   combo_04: (1.267-0.659)s => 12
+const COMBO_POST_HIT_LOCK_TICKS := [0, 16, 14, 18, 12]  # índice = nº de golpe (1..4)
+
+
+# Ticks de bloqueo de movimiento que restan tras el hit-frame del golpe combo_index.
+# Fail-closed al del primer golpe si el índice queda fuera de la tabla (motions con
+# libros de combo aún no extraídas).
+static func combo_post_hit_lock_ticks(combo_index: int) -> int:
+	if combo_index < 1 or combo_index >= COMBO_POST_HIT_LOCK_TICKS.size():
+		return int(COMBO_POST_HIT_LOCK_TICKS[1])
+	return int(COMBO_POST_HIT_LOCK_TICKS[combo_index])
+# Afecciones del golpe (NormalAttackAffect, battle.cpp:603-618): probabilidad =
+# POINT_*_PCT (ENCHANT del proto). STUN 2 s (4 s si PC→mob); SLOW 20 s con
+# POINT_MOV_SPEED −30; POISON 31 s (POISON_LENGTH+1, char.h:51) con daño del
+# 5% del MaxHP del PC por tick cada 3 s, 10 ticks (poison_event
+# char_resist.cpp:44-79; GetPoisonDamageRate=50/1000 para PC, :15-28).
+const STUN_TICKS := 40
+const STUN_PC_TO_MOB_TICKS := 80
+const SLOW_TICKS := 400
+const SLOW_MOV_SPEED_DELTA := -30
+const POISON_TICKS := 620
+const POISON_TICK_INTERVAL_TICKS := 60
+const POISON_DAMAGE_PER_MILLE := 50
+
+
+# Radio de visión del servidor (unidades source): las entidades entran/salen de
+# la vista del jugador a VIEW_RANGE con VIEW_BONUS_RANGE de margen
+# (config.cpp:103-104). El snapshot solo transporta lo visible y los mobs lejos
+# de todo jugador quedan inactivos (equivalente a la activación por sectree).
+const VIEW_RANGE := 5000
+const VIEW_BONUS_RANGE := 500
+
+
+# Cadáver del mob: dead_event de 10 s antes de destruir la entidad
+# (char_battle.cpp:1438-1460, PASSES_PER_SEC(10); 3 s con reanimador en party,
+# 180 s para PC). Mientras dura, el cuerpo es visible pero no actúa ni es objetivo.
+const MOB_CORPSE_TICKS := 200
+# SpawnMobRange prueba hasta 16 celdas aleatorias del rect del regen antes de
+# rendirse (char_manager.cpp:451 `int i = 16;`).
+const SPAWN_RANGE_RETRIES := 16
+# Los miembros de un grupo brotan en una caja re-anclada ±Random(300,500) unidades
+# alrededor del miembro anterior (SpawnGroup, char_manager.cpp:604-607).
+const GROUP_MEMBER_OFFSET_MIN := 300
+const GROUP_MEMBER_OFFSET_MAX := 500
+# Retardo de reaparición para mobs SIN regla de regen (mobs de campo del alpha,
+# fixtures de tests). Los que vienen del regen.txt usan sus regen_seconds reales.
 const ALPHA_PLACEHOLDER_MOB_RESPAWN_TICKS := 40
 const ALPHA_PLACEHOLDER_PLAYER_RESPAWN_TICKS := 30
 const ALPHA_PLACEHOLDER_INTERACTION_RANGE := 300
 const ALPHA_PLACEHOLDER_TARGET_RANGE := 3000
-const ALPHA_PLACEHOLDER_DROP_OWNERSHIP_TICKS := 1200
+# Propiedad del drop: 10 s solo para el dueño (SetOwnership default iSec=10,
+# item.h:142); despawn del suelo a los 300 s (StartDestroyEvent default iSec=300,
+# item.h:132). A 20 Hz: 200 y 6000 ticks.
+const DROP_OWNERSHIP_TICKS := 200
+const DROP_DESPAWN_TICKS := 6000
 # Regeneración natural de HP/SP fuera de combate (char.cpp recovery_event, cada
 # 3 s = 60 ticks a 20 Hz). HP += 15 + 5% del MaxHP; SP += 2 + 1% del MaxSP.
 # Alpha: solo se exige estar vivo y por debajo del máximo (el gating fino por
@@ -550,7 +707,7 @@ const ITEMS := {
 		"max_stack": 1,
 		"damage_min": SWORD_DAMAGE_MIN,
 		"damage_max": SWORD_DAMAGE_MAX,
-		"provenance": "server/conf/item_proto.txt:vnum=10",
+		"provenance": "server/conf/item_proto.txt:vnum=10 VALUE3/VALUE4 (físico melee)",
 		"alpha_placeholder_fields": [],
 	},
 	# --- Armaduras de cuerpo del guerrero (ITEM_ARMOR/ARMOR_BODY) --------------
@@ -707,6 +864,13 @@ const MOBS := {
 		"gold_min": WILD_DOG_GOLD_MIN,
 		"gold_max": WILD_DOG_GOLD_MAX,
 		"exp_reward": ALPHA_PLACEHOLDER_WILD_DOG_EXP,
+		"aggressive": false,
+		"no_move": false,
+		"aggressive_hp_pct": 0,
+		"move_speed": 100,
+		"rank": "PAWN",
+		"regen_cycle": 6,
+		"regen_percent": 7,
 		"provenance": "server/conf/mob_proto.txt:vnum=101",
 		"alpha_placeholder_fields": [
 			"deterministic_drop",
@@ -735,6 +899,13 @@ const MOBS := {
 		"gold_min": WOLF_GOLD_MIN,
 		"gold_max": WOLF_GOLD_MAX,
 		"exp_reward": WOLF_EXP,
+		"aggressive": false,
+		"no_move": false,
+		"aggressive_hp_pct": 25,
+		"move_speed": 100,
+		"rank": "PAWN",
+		"regen_cycle": 6,
+		"regen_percent": 7,
 		"provenance": "server/conf/mob_proto.txt:vnum=102",
 		"alpha_placeholder_fields": [
 			"deterministic_drop",
@@ -766,6 +937,13 @@ const MOBS := {
 		"gold_min": WILD_BOAR_GOLD_MIN,
 		"gold_max": WILD_BOAR_GOLD_MAX,
 		"exp_reward": WILD_BOAR_EXP,
+		"aggressive": false,
+		"no_move": false,
+		"aggressive_hp_pct": 30,
+		"move_speed": 100,
+		"rank": "PAWN",
+		"regen_cycle": 6,
+		"regen_percent": 7,
 		"provenance": "server/conf/mob_proto.txt:vnum=108",
 		"alpha_placeholder_fields": [
 			"deterministic_drop",
@@ -794,6 +972,13 @@ const MOBS := {
 		"gold_min": BEAR_GOLD_MIN,
 		"gold_max": BEAR_GOLD_MAX,
 		"exp_reward": BEAR_EXP,
+		"aggressive": false,
+		"no_move": false,
+		"aggressive_hp_pct": 40,
+		"move_speed": 70,
+		"rank": "PAWN",
+		"regen_cycle": 6,
+		"regen_percent": 7,
 		"provenance": "server/conf/mob_proto.txt:vnum=110",
 		"alpha_placeholder_fields": [
 			"deterministic_drop",
@@ -822,6 +1007,13 @@ const MOBS := {
 		"gold_min": TIGER_GOLD_MIN,
 		"gold_max": TIGER_GOLD_MAX,
 		"exp_reward": TIGER_EXP,
+		"aggressive": false,
+		"no_move": false,
+		"aggressive_hp_pct": 50,
+		"move_speed": 100,
+		"rank": "PAWN",
+		"regen_cycle": 6,
+		"regen_percent": 12,
 		"provenance": "server/conf/mob_proto.txt:vnum=114",
 		"alpha_placeholder_fields": [
 			"deterministic_drop",
@@ -918,9 +1110,174 @@ static func armor_model_for(vnum: int) -> String:
 	return String(ARMOR_BODY_MODELS.get(vnum, ""))
 
 
+# ---- Fauna completa desde la source (generated/gameplay, SIN transcribir) ----
+# Overlay runtime cargado de los JSON del conversor (mob-proto.json /
+# mob-groups.json). Los mobs de más allá del quinteto hardcodeado (los 1334 del
+# mob_proto.txt) y los grupos/group_groups del regen vienen de aquí: datos
+# convertidos de la source canónica, nunca valores escritos a mano.
+static var _generated_mobs: Dictionary = {}
+static var _mob_groups: Dictionary = {}
+static var _mob_group_groups: Dictionary = {}
+
+
+## Carga el mob-proto.json generado como overlay de mob(). Idempotente;
+## fail-visible: devuelve {ok, code, mobs}.
+static func load_generated_mob_data(path: String) -> Dictionary:
+	var parsed := _load_generated_json(path, "mob_proto")
+	if not parsed.ok:
+		return parsed
+	var raw_mobs: Variant = parsed.value.get("mobs")
+	if typeof(raw_mobs) != TYPE_DICTIONARY:
+		return {"ok": false, "code": "GENERATED_MOBS_MISSING", "mobs": 0}
+	var loaded: Dictionary = {}
+	for key: Variant in raw_mobs:
+		var entry: Variant = raw_mobs[key]
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var vnum := int(str(key))
+		if vnum <= 0 or typeof(entry.get("level")) == TYPE_NIL:
+			continue
+		# Mapeo campo a campo del proto convertido a la forma que consumen las
+		# fórmulas de combate (mismas claves que las entradas hardcodeadas).
+		loaded[vnum] = {
+			"vnum": vnum,
+			"display_name_es": str(entry.get("name_es", "")),
+			"level": int(entry.get("level", 0)),
+			"st": int(entry.get("st", 0)),
+			"dx": int(entry.get("dx", 0)),
+			"ht": int(entry.get("ht", 0)),
+			"base_def": int(entry.get("def", 0)),
+			"max_hp": maxi(1, int(entry.get("max_hp", 1))),
+			"damage_min": int(entry.get("damage_min", 0)),
+			"damage_max": int(entry.get("damage_max", 0)),
+			"source_attack_range": int(entry.get("attack_range", 0)),
+			"source_aggressive_sight": int(entry.get("aggressive_sight", 0)),
+			# DROP_ITEM del proto; 0 = sin ítem. El registro del drop es fail-closed
+			# a los ítems soportados por el catálogo (el resto: solo yang).
+			"drop_vnum": int(entry.get("drop_item", 0)),
+			"gold_min": int(entry.get("gold_min", 0)),
+			"gold_max": int(entry.get("gold_max", 0)),
+			"exp_reward": int(entry.get("exp", 0)),
+			"rank": str(entry.get("rank", "PAWN")),
+			# Carpeta de modelo del proto (FOLDER): el cliente la usa para resolver
+			# el GLB extraído (p.ej. los lobos 103-107 comparten "wolf").
+			"model_folder": str(entry.get("folder", "")),
+			"regen_cycle": int(entry.get("regen_cycle", 0)),
+			"regen_percent": int(entry.get("regen_percent", 0)),
+			"attack_speed": int(entry.get("attack_speed", DEFAULT_ATTACK_SPEED)),
+			"move_speed": int(entry.get("move_speed", 100)),
+			# AI_FLAG AGGR: agrede a la vista; sin él, solo responde al ser atacado
+			# (o por AGGRESSIVE_HP_PCT). NOMOVE: no se desplaza (piedras).
+			"aggressive": "AGGR" in str(entry.get("ai_flag", "")),
+			"no_move": "NOMOVE" in str(entry.get("ai_flag", "")),
+			"aggressive_hp_pct": int(entry.get("aggressive_hp_pct", 0)),
+			# ENCHANT_* = probabilidad % de aplicar el efecto al golpear
+			# (ApplyMobAttribute char_resist.cpp:234-240 → POINT_*_PCT).
+			"critical_pct": int(entry.get("enchant_critical", 0)),
+			"penetrate_pct": int(entry.get("enchant_penetrate", 0)),
+			"stun_pct": int(entry.get("enchant_stun", 0)),
+			"slow_pct": int(entry.get("enchant_slow", 0)),
+			"poison_pct": int(entry.get("enchant_poison", 0)),
+			"provenance": "generated/gameplay/mob-proto.json:vnum=%d" % vnum,
+		}
+	_generated_mobs = loaded
+	return {"ok": true, "code": "OK", "mobs": loaded.size()}
+
+
+## Carga el mob-groups.json generado (group.txt + group_group.txt convertidos).
+static func load_generated_mob_groups(path: String) -> Dictionary:
+	var parsed := _load_generated_json(path, "mob_groups")
+	if not parsed.ok:
+		return parsed
+	var raw_groups: Variant = parsed.value.get("groups")
+	var raw_group_groups: Variant = parsed.value.get("group_groups")
+	if typeof(raw_groups) != TYPE_DICTIONARY or typeof(raw_group_groups) != TYPE_DICTIONARY:
+		return {"ok": false, "code": "GENERATED_GROUPS_MISSING", "mobs": 0}
+	var groups: Dictionary = {}
+	for key: Variant in raw_groups:
+		var entry: Dictionary = raw_groups[key]
+		var members: Array[int] = []
+		for member: Variant in entry.get("members", []):
+			members.append(int(member))
+		groups[int(str(key))] = {
+			"leader": int(entry.get("leader", 0)),
+			"members": members,
+		}
+	var group_groups: Dictionary = {}
+	for key: Variant in raw_group_groups:
+		var entry: Dictionary = raw_group_groups[key]
+		var choices: Array[Dictionary] = []
+		for choice: Variant in entry.get("entries", []):
+			choices.append({
+				"group": int(choice.get("group", 0)),
+				"prob": maxi(1, int(choice.get("prob", 1))),
+			})
+		group_groups[int(str(key))] = choices
+	_mob_groups = groups
+	_mob_group_groups = group_groups
+	return {"ok": true, "code": "OK", "groups": groups.size(), "group_groups": group_groups.size()}
+
+
+## Carga (una vez) los datos generados desde la ruta convencional del repo
+## (generated/gameplay). Fail-visible: sin ellos el mundo no puede materializar
+## la fauna canónica y la carga de contenido falla explícitamente.
+static func ensure_generated_data_loaded() -> Dictionary:
+	if not _generated_mobs.is_empty() and not _mob_groups.is_empty():
+		return {"ok": true, "code": "OK"}
+	var base := ProjectSettings.globalize_path("res://../generated/gameplay").simplify_path()
+	var mobs_result := load_generated_mob_data(base.path_join("mob-proto.json"))
+	if not mobs_result.ok:
+		return mobs_result
+	var groups_result := load_generated_mob_groups(base.path_join("mob-groups.json"))
+	if not groups_result.ok:
+		return groups_result
+	return {"ok": true, "code": "OK"}
+
+
+static func _load_generated_json(path: String, expected_kind: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {"ok": false, "code": "GENERATED_DATA_MISSING", "value": {}}
+	var text := FileAccess.get_file_as_string(path)
+	var value: Variant = JSON.parse_string(text)
+	if typeof(value) != TYPE_DICTIONARY or str(value.get("kind", "")) != expected_kind:
+		return {"ok": false, "code": "GENERATED_DATA_INVALID", "value": {}}
+	return {"ok": true, "code": "OK", "value": value}
+
+
+## Composición de un grupo del group.txt: {leader, members: Array[int]}. Vacío si
+## el vnum no existe (o los datos generados no están cargados).
+static func mob_group(group_vnum: int) -> Dictionary:
+	return _mob_groups.get(group_vnum, {}).duplicate(true)
+
+
+## Candidatos {group, prob} de un group_group. Vacío si no existe.
+static func mob_group_group(group_group_vnum: int) -> Array:
+	return _mob_group_groups.get(group_group_vnum, []).duplicate(true)
+
+
+## Elección canónica de CMobGroupGroup::GetMember: al azar ponderado por prob
+## acumulativa. `roll` es la tirada externa (determinista en el port). 0 si vacío.
+static func mob_group_group_choice(group_group_vnum: int, roll: int) -> int:
+	var choices: Array = _mob_group_groups.get(group_group_vnum, [])
+	if choices.is_empty():
+		return 0
+	var total := 0
+	for choice: Dictionary in choices:
+		total += int(choice.prob)
+	var target := roll % maxi(1, total)
+	var cumulative := 0
+	for choice: Dictionary in choices:
+		cumulative += int(choice.prob)
+		if target < cumulative:
+			return int(choice.group)
+	return int(choices[choices.size() - 1].group)
+
+
 static func mob(vnum: int) -> Dictionary:
 	if MOBS.has(vnum):
 		return MOBS[vnum].duplicate(true)
+	if _generated_mobs.has(vnum):
+		return _generated_mobs[vnum].duplicate(true)
 	if METIN_STONE_VNUMS.has(vnum):
 		return {
 			"vnum": vnum,
@@ -964,7 +1321,7 @@ static func is_supported_item(vnum: int) -> bool:
 
 
 static func is_supported_mob(vnum: int) -> bool:
-	return MOBS.has(vnum) or METIN_STONE_VNUMS.has(vnum)
+	return MOBS.has(vnum) or METIN_STONE_VNUMS.has(vnum) or _generated_mobs.has(vnum)
 
 
 static func is_metin_stone(vnum: int) -> bool:

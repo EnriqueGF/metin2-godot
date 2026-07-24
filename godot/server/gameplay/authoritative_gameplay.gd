@@ -21,6 +21,10 @@ const MAX_COLLISION_LINE_SAMPLES := 256
 const COMBAT_RNG_SEED := 0x4D454C4545
 # Semilla del RNG de botín ("GOLD"), independiente del de combate.
 const DROP_RNG_SEED := 0x474F4C44
+# Semilla del RNG de reapariciones ("REGEN"): posiciones aleatorias del respawn
+# (SpawnMobRange elige celda al azar en el rect del regen). Independiente para no
+# perturbar las secuencias deterministas de daño y botín.
+const RESPAWN_RNG_SEED := 0x524547454E
 # Alpha-only rule: travel is a server action available near the canonical Town
 # point, not a client-controlled teleport from anywhere in the map.
 const ALPHA_PLACEHOLDER_TRAVEL_TOWN_RADIUS := 1500
@@ -43,8 +47,21 @@ var _skill_cooldowns: Dictionary = {}
 # los golpes encadenados para derribar en el 3º (COMBO_KNOCKDOWN_HIT). Vive SOLO en el
 # servidor. Se reinicia si pasa COMBO_RESET_TICKS sin atacar.
 var _combo_state: Dictionary = {}
+# Encaramiento del personaje (décimas de grado, convención source) reportado por la
+# proyección de movimiento vía set_character_facing (seam de confianza, nunca comando
+# de cliente). Dirige el paso hacia delante del golpe AL AIRE: en el original la
+# root-motion del ataque desplaza SIEMPRE hacia m_fAdvancingRotation, haya o no
+# enemigo (__AccumulationMovement, ActorInstance.cpp:460-486).
+var _facing_tenths: Dictionary = {}
+# Afecciones de combate por personaje (NormalAttackAffect): {character_id:
+# {stun_until, slow_until, poison_until, next_poison_tick}}. Solo en servidor.
+var _player_affects: Dictionary = {}
 # Rango de entity_id reservado para los mobs invocados por las oleadas de piedra.
 var _next_wave_entity_id: int = 900_000_000
+# Índice de mobs por mapa (ids en orden determinista) para no recorrer el mundo
+# entero en cada tick/snapshot. Se marca sucio al insertar y se ordena al usarlo.
+var _mob_ids_by_map: Dictionary = {}
+var _mob_order_dirty: Dictionary = {}
 var events: Array[Dictionary] = []
 var position_validator: Callable
 # Consulta de ZONA SEGURA (ATTR_BANPK): true si la posición está en zona sin combate
@@ -59,6 +76,8 @@ var _rng := RandomNumberGenerator.new()
 # RNG dedicado a los botines (cantidad de oro). Separado del de combate para que
 # soltar oro no desplace la secuencia determinista de las tiradas de daño.
 var _drop_rng := RandomNumberGenerator.new()
+# RNG dedicado a las posiciones de reaparición (celda aleatoria del rect de regen).
+var _respawn_rng := RandomNumberGenerator.new()
 
 
 func _init() -> void:
@@ -69,6 +88,7 @@ func _init() -> void:
 	# Semilla fija: reproducibilidad determinista de las tiradas de combate.
 	_rng.seed = COMBAT_RNG_SEED
 	_drop_rng.seed = DROP_RNG_SEED
+	_respawn_rng.seed = RESPAWN_RNG_SEED
 
 
 func set_position_validator(validator: Callable) -> void:
@@ -122,6 +142,8 @@ func remove_character(character_id: int) -> Dictionary:
 	selected_targets.erase(character_id)
 	_skill_cooldowns.erase(character_id)
 	_combo_state.erase(character_id)
+	_facing_tenths.erase(character_id)
+	_player_affects.erase(character_id)
 	for mob in mobs.values():
 		if mob.target_character_id == character_id:
 			mob.target_character_id = 0
@@ -153,10 +175,24 @@ func spawn_mob(entity_id: int, vnum: int, map_id: int, position: Vector2i) -> Di
 		"knockdown_until_tick": 0,
 		# Velocidad de ataque del mob (POINT_ATT_SPEED): fija su cadencia de golpe.
 		"attack_speed": int(definition.get("attack_speed", GameplayCatalog.DEFAULT_ATTACK_SPEED)),
+		# Parámetros de AI por mob desde su proto (mob_proto.txt).
+		"attack_range": int(definition.get("source_attack_range", 175)),
+		"aggressive_sight": int(definition.get("source_aggressive_sight", 0)),
+		"aggressive": bool(definition.get("aggressive", false)),
+		"aggressive_hp_pct": int(definition.get("aggressive_hp_pct", 0)),
+		"no_move": bool(definition.get("no_move", false)) or GameplayCatalog.is_metin_stone(vnum),
+		"move_speed": int(definition.get("move_speed", 100)),
 		"respawn_at_tick": 0,
+		# Fin del cadáver visible (dead_event 10 s); pasado, el cuerpo desaparece y
+		# el mob queda OCULTO hasta reaparecer.
+		"corpse_until_tick": 0,
 		# Nº de umbrales de HP de oleada ya disparados (solo piedras Metin).
 		"wave_count_triggered": 0,
 	}
+	if not _mob_ids_by_map.has(map_id):
+		_mob_ids_by_map[map_id] = []
+	_mob_ids_by_map[map_id].append(entity_id)
+	_mob_order_dirty[map_id] = true
 	return _success({"entity_id": entity_id})
 
 
@@ -174,6 +210,13 @@ func spawn_npc(entity_id: int, vnum: int, map_id: int, position: Vector2i) -> Di
 		"position": position,
 	}
 	return _success({"entity_id": entity_id})
+
+
+## Seam de confianza (nunca comando de cliente): la proyección de movimiento reporta
+## el encaramiento actual del personaje para dirigir el paso del golpe al aire.
+func set_character_facing(character_id: int, rotation_tenths: int) -> void:
+	if players.has(character_id):
+		_facing_tenths[character_id] = clampi(rotation_tenths, 0, 3599)
 
 
 func set_character_position_from_movement(
@@ -266,7 +309,83 @@ func advance_ticks(count: int = 1) -> void:
 		tick += 1
 		_process_player_respawns()
 		_process_player_regen()
+		_process_player_affects()
+		_process_drop_despawns()
 		_process_mob_tick()
+
+
+# Afecciones del golpe del mob al jugador (NormalAttackAffect, battle.cpp:603-618):
+# cada ENCHANT_* del proto es una probabilidad % independiente por golpe.
+func _roll_attack_affects(mob_vnum: int, target) -> void:
+	var definition := GameplayCatalog.mob(mob_vnum)
+	var affects: Dictionary = _player_affects.get(target.character_id, {})
+	var stun_pct := int(definition.get("stun_pct", 0))
+	if stun_pct > 0 and _rng.randi_range(1, 100) <= stun_pct:
+		affects.stun_until = tick + GameplayCatalog.STUN_TICKS
+		_record_event("player_stunned", {"character_id": target.character_id})
+	var slow_pct := int(definition.get("slow_pct", 0))
+	if slow_pct > 0 and _rng.randi_range(1, 100) <= slow_pct:
+		affects.slow_until = tick + GameplayCatalog.SLOW_TICKS
+		_record_event("player_slowed", {"character_id": target.character_id})
+	var poison_pct := int(definition.get("poison_pct", 0))
+	if (
+		poison_pct > 0
+		and tick >= int(affects.get("poison_until", 0))
+		and _rng.randi_range(1, 100) <= poison_pct
+	):
+		affects.poison_until = tick + GameplayCatalog.POISON_TICKS
+		affects.next_poison_tick = tick + GameplayCatalog.POISON_TICK_INTERVAL_TICKS
+		_record_event("player_poisoned", {"character_id": target.character_id})
+	if not affects.is_empty():
+		_player_affects[target.character_id] = affects
+
+
+# Tick del veneno (poison_event, char_resist.cpp:44-79): 5% del MaxHP del PC
+# cada 3 s mientras dura la afección (31 s ≈ 10 ticks).
+func _process_player_affects() -> void:
+	var character_ids := _player_affects.keys()
+	character_ids.sort()
+	for character_id in character_ids:
+		var affects: Dictionary = _player_affects[character_id]
+		var state = players.get(character_id)
+		if state == null or state.is_dead:
+			continue
+		if tick < int(affects.get("poison_until", 0)) and tick >= int(affects.get("next_poison_tick", 0)):
+			affects.next_poison_tick = tick + GameplayCatalog.POISON_TICK_INTERVAL_TICKS
+			var poison_damage: int = maxi(
+				1, int(state.max_hp) * GameplayCatalog.POISON_DAMAGE_PER_MILLE / 1000
+			)
+			_damage_player(state, poison_damage, 0)
+
+
+## ¿El personaje está aturdido? (AFF_STUN: no se mueve ni ataca mientras dura.)
+func is_player_stunned(character_id: int) -> bool:
+	return tick < int(_player_affects.get(character_id, {}).get("stun_until", 0))
+
+
+## Ticks de aturdimiento restantes y % de velocidad (SLOW: MOV_SPEED −30) para
+## que el coordinador los proyecte al movement world. Seam de confianza.
+func movement_impairment_for(character_id: int) -> Dictionary:
+	var affects: Dictionary = _player_affects.get(character_id, {})
+	return {
+		"stun_ticks_left": maxi(0, int(affects.get("stun_until", 0)) - tick),
+		"speed_percent": (
+			100 + GameplayCatalog.SLOW_MOV_SPEED_DELTA
+			if tick < int(affects.get("slow_until", 0))
+			else 100
+		),
+	}
+
+
+# Retira del suelo los drops caducados (item_destroy_event de 300 s, item.h:132).
+func _process_drop_despawns() -> void:
+	var expired: Array = []
+	for drop_id in drops:
+		if tick >= int(drops[drop_id].get("despawn_at_tick", GameplayCharacterState.MAX_INTEGER)):
+			expired.append(drop_id)
+	for drop_id in expired:
+		drops.erase(drop_id)
+		_remember_consumed_drop(int(drop_id))
 
 
 func character_persisted_dict(character_id: int) -> Dictionary:
@@ -280,11 +399,19 @@ func build_view_for(character_id: int) -> Dictionary:
 		return _failure("CHARACTER_NOT_FOUND")
 	var local = players[character_id]
 	var public_mobs: Array[Dictionary] = []
-	var mob_ids := mobs.keys()
-	mob_ids.sort()
+	# Solo lo VISIBLE viaja en el snapshot: entidades a VIEW_RANGE(+bonus) del
+	# jugador (config.cpp:103-104), como el área de visión por sectree original.
+	var view_range := GameplayCatalog.VIEW_RANGE + GameplayCatalog.VIEW_BONUS_RANGE
+	var mob_ids := _sorted_mob_ids_for_map(local.map_id)
 	for entity_id in mob_ids:
-		var mob: Dictionary = mobs[entity_id]
-		if int(mob.map_id) != local.map_id:
+		var mob: Dictionary = mobs.get(entity_id, {})
+		if mob.is_empty():
+			continue
+		# Muerto Y con el cadáver ya expirado: la entidad está destruida a efectos
+		# visibles (M2_DESTROY_CHARACTER); no viaja en el snapshot hasta reaparecer.
+		if not bool(mob.alive) and tick >= int(mob.get("corpse_until_tick", 0)):
+			continue
+		if not _within_range(local.position, mob.position, view_range):
 			continue
 		public_mobs.append({
 			"entity_id": int(mob.entity_id),
@@ -302,6 +429,8 @@ func build_view_for(character_id: int) -> Dictionary:
 		var npc: Dictionary = npcs[entity_id]
 		if int(npc.map_id) != local.map_id:
 			continue
+		if not _within_range(local.position, npc.position, view_range):
+			continue
 		public_npcs.append({
 			"entity_id": int(npc.entity_id),
 			"vnum": int(npc.vnum),
@@ -315,6 +444,8 @@ func build_view_for(character_id: int) -> Dictionary:
 	for entity_id in drop_ids:
 		var drop: Dictionary = drops[entity_id]
 		if int(drop.map_id) != local.map_id:
+			continue
+		if not _within_range(local.position, drop.position, view_range):
 			continue
 		public_drops.append({
 			"entity_id": int(drop.entity_id),
@@ -359,40 +490,96 @@ func _select_target(state, command: Dictionary) -> Dictionary:
 func _attack(state, command: Dictionary) -> Dictionary:
 	if state.is_dead:
 		return _failure("PLAYER_DEAD", command.sequence)
-	var target_id := int(selected_targets.get(state.character_id, 0))
-	if target_id == 0:
-		return _failure("NO_TARGET", command.sequence)
-	if not mobs.has(target_id):
-		return _failure("TARGET_NOT_FOUND", command.sequence)
-	var mob: Dictionary = mobs[target_id]
-	if not mob.alive:
-		return _failure("TARGET_NOT_ALIVE", command.sequence)
-	if mob.map_id != state.map_id:
-		return _failure("TARGET_ON_OTHER_MAP", command.sequence)
-	if not _within_range(state.position, mob.position, GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_RANGE):
-		return _failure("ATTACK_OUT_OF_RANGE", command.sequence)
-	if not _segment_is_walkable(state.map_id, state.position, mob.position):
-		return _failure("ATTACK_BLOCKED", command.sequence)
-	# Zona segura (plaza): no se puede atacar si el jugador o el mob están en ATTR_BANPK.
-	if _combat_forbidden_by_safe_zone(state.map_id, state.position, mob.position):
-		return _failure("ATTACK_IN_SAFE_ZONE", command.sequence)
+	# Aturdido: el ataque se ignora en silencio (battle_is_attackable
+	# `if (ch->IsStun() || ch->IsDead()) return false`, battle.cpp:80-82).
+	if is_player_stunned(state.character_id):
+		return _success({
+			"hit": false, "miss_code": "ATTACKER_STUNNED", "target_entity_id": 0,
+			"damage": 0, "target_hp": 0, "killed": false, "combo_index": 0,
+			"knocked_back": false, "drop_entity_id": 0, "move_lock_ticks": 0,
+		}, command.sequence)
 	if tick < state.next_attack_tick:
 		return _failure("ATTACK_COOLDOWN", command.sequence)
 
 	# Índice del combo de espada (1..N): sube si el golpe encadena dentro de la
 	# ventana, se reinicia si no. El último golpe (COMBO_KNOCKDOWN_HIT) derriba al mob.
 	var combo_index := _advance_combo(state.character_id)
-	# Paso hacia delante del combo (Accumulation del .msa): el personaje avanza hacia
-	# el objetivo con cada golpe, sin atravesarlo. Es el desplazamiento fiel del combo.
-	_advance_player_with_combo(state, mob, combo_index)
-	var damage: int = _roll_player_melee_damage(state, mob)
-	# Cadencia derivada de la velocidad de ataque (base 100 => 5 ticks, como antes);
-	# escalará sola cuando existan buffs/items de POINT_ATT_SPEED.
+	# Si el cliente reporta el índice de combo VISUAL, MANDA él: así el empuje/derribo
+	# caen exactamente en el golpe que ve el jugador (el finisher), sin desfase por
+	# latencia o cadencia. Acotado a [1, hits] para no fiarnos ciegamente del cliente.
+	var client_combo := int(command.get("combo_index", 0))
+	if client_combo >= 1:
+		combo_index = clampi(client_combo, 1, GameplayCatalog.COMBO_DEFAULT_HITS)
+		_combo_state[state.character_id] = {"index": combo_index, "last_tick": tick}
+	# El SWING siempre ocurre (el comando llega en el hit-frame de una motion que el
+	# cliente ya reprodujo): consume cadencia y devuelve el candado de movimiento que
+	# resta de motion tras el impacto (isLock del original). Cadencia derivada de la
+	# velocidad de ataque (base 100 => 5 ticks); escalará sola con POINT_ATT_SPEED.
 	state.next_attack_tick = mini(
 		GameplayCharacterState.MAX_INTEGER,
 		tick + GameplayCatalog.player_attack_interval_ticks(GameplayCatalog.DEFAULT_ATTACK_SPEED)
 	)
+	var move_lock_ticks := GameplayCatalog.combo_post_hit_lock_ticks(combo_index)
+
+	# La VÍCTIMA viene EN el comando, como el dwVID del TPacketCGAttack original
+	# (packet.h:576; input_main.cpp:1402-1407 Find(dwVID)) — la SELECCIÓN de UI
+	# (CG_TARGET) no dirige el combate, solo la barra de vida. El golpe solo
+	# CONECTA con una víctima válida: viva, mismo mapa, a rango melé, línea
+	# despejada y fuera de zona segura. Si no, es un swing AL AIRE: sin daño y sin
+	# código de error, como battle_is_attackable que ignora el golpe en silencio
+	# (battle.cpp:60-64 IsDead => false, :116-117 => BATTLE_NONE sin respuesta).
+	var target_id := int(command.get("target_entity_id", 0))
+	var miss_code := ""
+	if target_id == 0 or not mobs.has(target_id):
+		miss_code = "NO_TARGET"
+	else:
+		var candidate: Dictionary = mobs[target_id]
+		if not candidate.alive:
+			miss_code = "TARGET_NOT_ALIVE"
+		elif candidate.map_id != state.map_id:
+			miss_code = "TARGET_ON_OTHER_MAP"
+		# Distancia melé canónica: max(300, wAttackRange*1.15) del mob víctima
+		# (battle_melee_attack, battle.cpp:123-147).
+		elif not _within_range(
+			state.position,
+			candidate.position,
+			GameplayCatalog.melee_attack_max_distance(int(candidate.get("attack_range", 0)))
+		):
+			miss_code = "ATTACK_OUT_OF_RANGE"
+		elif not _segment_is_walkable(state.map_id, state.position, candidate.position):
+			miss_code = "ATTACK_BLOCKED"
+		# Zona segura (plaza): el golpe no puede conectar si el jugador o el mob
+		# están en ATTR_BANPK (battle_is_attackable, battle.cpp:67-77).
+		elif _combat_forbidden_by_safe_zone(state.map_id, state.position, candidate.position):
+			miss_code = "ATTACK_IN_SAFE_ZONE"
+	if not miss_code.is_empty():
+		# Swing al aire: el paso hacia delante de la motion se aplica igual, hacia el
+		# encaramiento actual (la root-motion del original no depende del objetivo).
+		_advance_player_air_swing(state, combo_index)
+		return _success({
+			"hit": false,
+			"miss_code": miss_code,
+			"target_entity_id": 0,
+			"damage": 0,
+			"target_hp": 0,
+			"killed": false,
+			"combo_index": combo_index,
+			"knocked_back": false,
+			"drop_entity_id": 0,
+			"move_lock_ticks": move_lock_ticks,
+		}, command.sequence)
+
+	var mob: Dictionary = mobs[target_id]
+	# Paso hacia delante del combo (Accumulation del .msa): el personaje avanza hacia
+	# el objetivo con cada golpe, sin atravesarlo. Es el desplazamiento fiel del combo.
+	_advance_player_with_combo(state, mob, combo_index)
+	var damage: int = _roll_player_melee_damage(state, mob)
 	mob.hp = maxi(0, int(mob.hp) - damage)
+	# Recibir daño fija al atacante como víctima del mob (aggro por daño,
+	# CHARACTER::Damage → UpdateAggrPoint → SetVictim, char_battle.cpp:2227-2231):
+	# así los mobs PASIVOS (sin AI_FLAG AGGR) responden al ser golpeados.
+	if int(mob.get("target_character_id", 0)) == 0:
+		mob.target_character_id = state.character_id
 	# Empuje del combo: CADA golpe empuja al mob una distancia ∝ ExternalForce de su
 	# motion (8/5/5/17). El 4º (GREAT) es el gran empuje + DERRIBO. Solo si sobrevive
 	# al golpe (si muere, se procesa su muerte normal). Reinicia el combo tras el
@@ -419,6 +606,8 @@ func _attack(state, command: Dictionary) -> Dictionary:
 	if mob.hp == 0:
 		drop_entity_id = _kill_mob(mob, state.character_id)
 	return _success({
+		"hit": true,
+		"miss_code": "",
 		"target_entity_id": target_id,
 		"damage": damage,
 		"target_hp": int(mob.hp),
@@ -426,6 +615,7 @@ func _attack(state, command: Dictionary) -> Dictionary:
 		"combo_index": combo_index,
 		"knocked_back": knocked_back,
 		"drop_entity_id": drop_entity_id,
+		"move_lock_ticks": move_lock_ticks,
 	}, command.sequence)
 
 
@@ -464,6 +654,22 @@ func _advance_player_with_combo(state, mob: Dictionary, combo_index: int) -> voi
 	state.position = _walkable_step_toward(
 		state.map_id, hero_pos, destination, int(ceil(step))
 	)
+
+
+# Paso hacia delante del golpe AL AIRE: sin víctima válida, el personaje avanza el
+# |Accumulation.Y| de la motion hacia su encaramiento actual. En el original la
+# root-motion del ataque desplaza SIEMPRE hacia m_fAdvancingRotation, haya o no
+# enemigo (__AccumulationMovement no comprueba objetivo, ActorInstance.cpp:460-486).
+func _advance_player_air_swing(state, combo_index: int) -> void:
+	var advance := GameplayCatalog.combo_forward_advance(combo_index)
+	if advance <= 0:
+		return
+	var facing := deg_to_rad(float(int(_facing_tenths.get(state.character_id, 0))) / 10.0)
+	var direction := Vector2(cos(facing), sin(facing))
+	var destination: Vector2i = state.position + Vector2i(
+		int(round(direction.x * advance)), int(round(direction.y * advance))
+	)
+	state.position = _walkable_step_toward(state.map_id, state.position, destination, advance)
 
 
 # Empuje del golpe de combo: desplaza al mob una distancia ∝ ExternalForce de la
@@ -519,7 +725,11 @@ func _use_skill(state, command: Dictionary) -> Dictionary:
 		return _failure("TARGET_NOT_ALIVE", command.sequence)
 	if mob.map_id != state.map_id:
 		return _failure("TARGET_ON_OTHER_MAP", command.sequence)
-	if not _within_range(state.position, mob.position, GameplayCatalog.ALPHA_PLACEHOLDER_PLAYER_ATTACK_RANGE):
+	if not _within_range(
+		state.position,
+		mob.position,
+		GameplayCatalog.melee_attack_max_distance(int(mob.get("attack_range", 0)))
+	):
 		return _failure("SKILL_OUT_OF_RANGE", command.sequence)
 	if not _segment_is_walkable(state.map_id, state.position, mob.position):
 		return _failure("SKILL_BLOCKED", command.sequence)
@@ -902,9 +1112,23 @@ func _kill_mob(mob: Dictionary, killer_character_id: int) -> int:
 	mob.alive = false
 	mob.hp = 0
 	mob.target_character_id = 0
+	# El cadáver deja de ser objetivo válido: limpia la selección de quien lo apuntara
+	# para que el cliente no siga "atacando" el cuerpo (el servidor ya lo rechaza, pero
+	# el swing se lanzaba igual). Un mob muerto NO se puede seleccionar ni atacar.
+	for cid: Variant in selected_targets.keys():
+		if int(selected_targets[cid]) == int(mob.entity_id):
+			selected_targets[cid] = 0
+	# Ciclo canónico de la muerte (char_battle.cpp:1438-1460 + regen.cpp): cadáver
+	# visible 10 s (dead_event) → la entidad se destruye (--regen->count) → el
+	# regen_event repone al de regen_seconds. El respawn corre DESPUÉS del cadáver.
+	mob.corpse_until_tick = mini(
+		GameplayCharacterState.MAX_INTEGER, tick + GameplayCatalog.MOB_CORPSE_TICKS
+	)
+	var respawn_delay := int(mob.get(
+		"respawn_ticks", GameplayCatalog.ALPHA_PLACEHOLDER_MOB_RESPAWN_TICKS
+	))
 	mob.respawn_at_tick = mini(
-		GameplayCharacterState.MAX_INTEGER,
-		tick + GameplayCatalog.ALPHA_PLACEHOLDER_MOB_RESPAWN_TICKS
+		GameplayCharacterState.MAX_INTEGER, int(mob.corpse_until_tick) + respawn_delay
 	)
 	mobs[mob.entity_id] = mob
 	var drop_id := _spawn_drop(mob, killer_character_id)
@@ -918,7 +1142,17 @@ func _kill_mob(mob: Dictionary, killer_character_id: int) -> int:
 	})
 	var killer = players.get(killer_character_id)
 	if killer != null:
-		var exp_reward := int(GameplayCatalog.mob(int(mob.vnum)).get("exp_reward", 0))
+		var definition := GameplayCatalog.mob(int(mob.vnum))
+		var exp_reward := int(definition.get("exp_reward", 0))
+		if exp_reward > 0:
+			# GiveExp (char_battle.cpp:2256-2363): la EXP del proto se ajusta por el
+			# delta de nivel (CALCULATE_VALUE_LVDELTA, aiPercentByDeltaLev) y se capa
+			# a 1/10 de la EXP del nivel actual por muerte (:2353). En el alpha el
+			# único atacante se lleva el 100% (el reparto por daño es trivial en solo).
+			exp_reward = exp_reward * GameplayCatalog.percent_by_delta_level(
+				int(killer.level), int(definition.get("level", 0))
+			) / 100
+			exp_reward = mini(exp_reward, GameplayCatalog.exp_for_level(int(killer.level)) / 10)
 		if exp_reward > 0:
 			var progress: Dictionary = killer.grant_experience(exp_reward)
 			_record_event("experience_gained", {
@@ -1009,7 +1243,12 @@ func _register_drop(
 		"owner_character_id": owner_character_id,
 		"owner_until_tick": mini(
 			GameplayCharacterState.MAX_INTEGER,
-			tick + GameplayCatalog.ALPHA_PLACEHOLDER_DROP_OWNERSHIP_TICKS
+			tick + GameplayCatalog.DROP_OWNERSHIP_TICKS
+		),
+		# El drop desaparece del suelo a los 300 s (item_destroy_event).
+		"despawn_at_tick": mini(
+			GameplayCharacterState.MAX_INTEGER,
+			tick + GameplayCatalog.DROP_DESPAWN_TICKS
 		),
 	}
 	drop.merge(payload, true)
@@ -1019,29 +1258,56 @@ func _register_drop(
 
 func _spawn_drop(mob: Dictionary, owner_character_id: int) -> int:
 	var definition := GameplayCatalog.mob(int(mob.vnum))
+	var drop_vnum := int(definition.get("drop_vnum", 0))
+	# DROP_ITEM=0 en el proto => sin ítem (solo yang). Fail-closed además a los
+	# ítems que el catálogo soporta: un ítem aún no portado no se materializa.
+	if drop_vnum <= 0 or not GameplayCatalog.is_supported_item(drop_vnum):
+		return 0
 	return _register_drop(int(mob.map_id), mob.position, owner_character_id, {
 		"kind": "item",
-		"vnum": int(definition.drop_vnum),
+		"vnum": drop_vnum,
 		"count": 1,
 		"amount": 0,
 	})
 
 
-# Pila de yang que sueltan los mobs al morir, además del ítem. La cantidad sale
-# del rango gold_min/gold_max del mob (mob_proto.txt) con el RNG dedicado a botín.
+# Oro al morir el mob (RewardGold, char_battle.cpp:501-682): cae con probabilidad
+# = iGoldPercent del RANGO del mob modulada por el delta de nivel; el monto es
+# Random(gold_min, gold_max) y con >= 3 de oro se parte en Random(1,3) pilas
+# dispersas ±(7*20) unidades alrededor del cadáver.
 func _spawn_gold_drop(mob: Dictionary, owner_character_id: int) -> int:
 	var definition := GameplayCatalog.mob(int(mob.vnum))
 	var gold_max := int(definition.get("gold_max", 0))
 	if gold_max <= 0:
 		return 0
+	var killer = players.get(owner_character_id)
+	var killer_level := int(killer.level) if killer != null else 1
+	var percent := GameplayCatalog.gold_drop_percent(
+		str(definition.get("rank", "PAWN")), killer_level, int(definition.get("level", 0))
+	)
+	if _drop_rng.randi_range(1, 100) > percent:
+		return 0
 	var gold_min := maxi(1, int(definition.get("gold_min", 0)))
 	var amount := _drop_rng.randi_range(mini(gold_min, gold_max), gold_max)
-	return _register_drop(int(mob.map_id), mob.position, owner_character_id, {
-		"kind": "gold",
-		"vnum": 0,
-		"count": 1,
-		"amount": amount,
-	})
+	var split_count := 1
+	if amount >= 3:
+		split_count = _drop_rng.randi_range(1, 3)
+	var first_pile_id := 0
+	for _pile in range(split_count):
+		var scatter := Vector2i(
+			_drop_rng.randi_range(-7, 7) * 20, _drop_rng.randi_range(-7, 7) * 20
+		)
+		var pile_id := _register_drop(
+			int(mob.map_id), mob.position + scatter, owner_character_id, {
+				"kind": "gold",
+				"vnum": 0,
+				"count": 1,
+				"amount": amount / split_count,
+			}
+		)
+		if first_pile_id == 0:
+			first_pile_id = pile_id
+	return first_pile_id
 
 
 func _process_player_respawns() -> void:
@@ -1134,76 +1400,278 @@ func _spawn_metin_wave(stone: Dictionary) -> void:
 		)
 		var entity_id := _next_wave_entity_id
 		_next_wave_entity_id += 1
-		spawn_mob(entity_id, GameplayCatalog.MOB_WILD_DOG, map_id, center + offset)
+		if spawn_mob(entity_id, GameplayCatalog.MOB_WILD_DOG, map_id, center + offset).ok:
+			# Los invocados por piedra no llevan regen (el original los spawnea sin
+			# LPREGEN): mueren, su cadáver expira y desaparecen definitivamente.
+			mobs[entity_id]["no_respawn"] = true
 
 
 func _process_mob_tick() -> void:
-	var mob_ids := mobs.keys()
-	mob_ids.sort()
-	for mob_id in mob_ids:
-		var mob: Dictionary = mobs[mob_id]
-		if not mob.alive:
-			if tick >= int(mob.respawn_at_tick):
-				mob.alive = true
-				mob.hp = mob.max_hp
-				mob.position = mob.spawn_position
+	# Jugadores VIVOS por mapa: puerta de actividad (los mobs lejos de todo
+	# jugador no actúan, como la activación por sectree del original).
+	var players_by_map: Dictionary = {}
+	var character_ids := players.keys()
+	character_ids.sort()
+	for character_id in character_ids:
+		var state = players[character_id]
+		if state.is_dead:
+			continue
+		if not players_by_map.has(state.map_id):
+			players_by_map[state.map_id] = []
+		players_by_map[state.map_id].append(state)
+	var activity_range := GameplayCatalog.VIEW_RANGE + GameplayCatalog.VIEW_BONUS_RANGE
+	var map_ids := _mob_ids_by_map.keys()
+	map_ids.sort()
+	for map_id in map_ids:
+		var map_players: Array = players_by_map.get(map_id, [])
+		var stale: Array = []
+		for mob_id in _sorted_mob_ids_for_map(int(map_id)):
+			var mob: Dictionary = mobs.get(mob_id, {})
+			if mob.is_empty():
+				stale.append(mob_id)
+				continue
+			if not mob.alive:
+				# Cadáver visible (dead_event 10 s): sigue en el mundo pero no actúa.
+				if tick < int(mob.get("corpse_until_tick", 0)):
+					continue
+				# Invocados de oleada de piedra: no llevan regen en el original; al
+				# expirar el cadáver la entidad desaparece para siempre.
+				if bool(mob.get("no_respawn", false)):
+					mobs.erase(mob_id)
+					stale.append(mob_id)
+					continue
+				# Oculto: reaparece cuando vence su temporizador de regen (y, si es
+				# de grupo, cuando el grupo entero puede reaparecer junto).
+				if tick >= int(mob.respawn_at_tick):
+					_try_respawn_mob(mob)
+				continue
+
+			# Recuperación de HP del mob (recovery_event, char.cpp:2306-2440): tras
+			# recibir daño recupera max(1, MaxHP*bRegenPercent/100) cada bRegenCycle
+			# segundos hasta llenarse. Corre aunque no haya jugadores cerca.
+			if int(mob.hp) < int(mob.max_hp):
+				if tick >= int(mob.get("next_hp_regen_tick", 0)):
+					if int(mob.get("next_hp_regen_tick", 0)) > 0:
+						var definition := GameplayCatalog.mob(int(mob.vnum))
+						var regen_percent := int(definition.get("regen_percent", 0))
+						mob.hp = mini(
+							int(mob.max_hp),
+							int(mob.hp) + maxi(1, int(mob.max_hp) * regen_percent / 100)
+						)
+					mob.next_hp_regen_tick = tick + maxi(1, int(GameplayCatalog.mob(
+						int(mob.vnum)
+					).get("regen_cycle", 1))) * 1000 / GameplayCatalog.MS_PER_TICK
+			else:
+				mob.next_hp_regen_tick = 0
+
+			# El abandono de la víctima (>= 4000 u, char_state.cpp:1032-1045) se
+			# evalúa SIEMPRE, incluso con el mob inactivo: un mob congelado lejos
+			# no puede retener a su víctima para siempre (persecución infinita).
+			if int(mob.target_character_id) != 0 and _valid_mob_target(mob, int(mob.target_character_id)) == null:
 				mob.target_character_id = 0
-				mob.next_attack_tick = tick
-				mob.respawn_at_tick = 0
-				mob.knockdown_until_tick = 0
-				_record_event("mob_respawned", {"entity_id": mob.entity_id})
-			mobs[mob_id] = mob
-			continue
+			if map_players.is_empty():
+				continue
+			# Puerta de actividad: solo actúa con algún jugador a rango de visión.
+			var active := false
+			for state in map_players:
+				if _within_range(mob.position, state.position, activity_range):
+					active = true
+					break
+			if not active:
+				continue
 
-		# Derribo por el último golpe del combo: el mob queda en el suelo y no actúa
-		# (ni se mueve ni ataca) hasta que pasa el aturdimiento (KNOCKDOWN_TICKS).
-		if tick < int(mob.get("knockdown_until_tick", 0)):
-			mobs[mob_id] = mob
-			continue
+			# Derribo por el último golpe del combo: el mob queda en el suelo y no
+			# actúa (ni se mueve ni ataca) hasta que pasa el aturdimiento.
+			if tick < int(mob.get("knockdown_until_tick", 0)):
+				continue
 
-		var target = _valid_mob_target(mob, int(mob.target_character_id))
-		if target == null:
-			mob.target_character_id = 0
-			target = _nearest_aggro_target(mob)
-			if target != null:
-				mob.target_character_id = target.character_id
-		if target == null:
-			mob.position = _walkable_step_toward(
-				mob.map_id,
-				mob.position,
-				mob.spawn_position,
-				GameplayCatalog.ALPHA_PLACEHOLDER_MOB_MOVE_PER_TICK
-			)
-			mobs[mob_id] = mob
-			continue
+			var target = _valid_mob_target(mob, int(mob.target_character_id))
+			if target == null:
+				mob.target_character_id = 0
+				# Solo los mobs con AI_FLAG AGGR buscan víctima a la vista, en su
+				# wAggressiveSight (char_state.cpp:658-664, :944-947 FindVictim).
+				# Los pasivos adquieren víctima al ser dañados (char_battle.cpp:2227).
+				if bool(mob.get("aggressive", false)):
+					target = _nearest_aggro_target(mob)
+					if target != null:
+						mob.target_character_id = target.character_id
+			var move_step := GameplayCatalog.mob_move_units_per_tick(int(mob.get("move_speed", 100)))
+			if target == null:
+				# ALPHA_PLACEHOLDER_RETURN_TO_SPAWN: el original hace wander aleatorio
+				# al perder la víctima; el port acotado vuelve a su punto de regen.
+				if not bool(mob.get("no_move", false)):
+					mob.position = _walkable_step_toward(
+						mob.map_id, mob.position, mob.spawn_position, move_step
+					)
+				continue
 
-		if not _within_range(
-			mob.position,
-			target.position,
-			GameplayCatalog.WILD_DOG_SOURCE_ATTACK_RANGE
-		):
-			mob.position = _mob_step_toward(
-				mob.map_id,
+			if not _within_range(
 				mob.position,
 				target.position,
-				GameplayCatalog.ALPHA_PLACEHOLDER_MOB_MOVE_PER_TICK
-			)
-		elif tick >= int(mob.next_attack_tick):
-			# Zona segura (plaza): el mob no puede dañar al jugador si él o el jugador
-			# están en ATTR_BANPK (battle_is_attackable). El mob puede seguir acercándose.
-			if (
-				_segment_is_walkable(mob.map_id, mob.position, target.position)
-				and not _combat_forbidden_by_safe_zone(mob.map_id, mob.position, target.position)
+				# El mob golpea a wAttackRange*1.15 del proto (char_state.cpp:1047).
+				int(float(int(mob.get("attack_range", 175))) * GameplayCatalog.MOB_ATTACK_RANGE_FACTOR)
 			):
-				# Cadencia canónica: CalculateDuration(ATT_SPEED, 2000) ≈ 2000 ms
-				# (40 ticks a velocidad 100), no los 1000 ms del placeholder.
-				mob.next_attack_tick = mini(
-					GameplayCharacterState.MAX_INTEGER,
-					tick + GameplayCatalog.mob_attack_interval_ticks(int(mob.attack_speed))
-				)
-				var mob_damage := _roll_mob_melee_damage(int(mob.vnum), target)
-				_damage_player(target, mob_damage, int(mob.entity_id))
-		mobs[mob_id] = mob
+				if not bool(mob.get("no_move", false)):
+					mob.position = _mob_step_toward(
+						mob.map_id, mob.position, target.position, move_step
+					)
+			elif tick >= int(mob.next_attack_tick) and int(GameplayCatalog.mob(int(mob.vnum)).get("damage_max", 0)) > 0:
+				# Zona segura (plaza): el mob no puede dañar al jugador si él o el
+				# jugador están en ATTR_BANPK. El mob puede seguir acercándose.
+				if (
+					_segment_is_walkable(mob.map_id, mob.position, target.position)
+					and not _combat_forbidden_by_safe_zone(mob.map_id, mob.position, target.position)
+				):
+					# Cadencia canónica: CalculateDuration(ATT_SPEED, 2000) ≈ 2000 ms
+					# (40 ticks a velocidad 100).
+					mob.next_attack_tick = mini(
+						GameplayCharacterState.MAX_INTEGER,
+						tick + GameplayCatalog.mob_attack_interval_ticks(int(mob.attack_speed))
+					)
+					var mob_damage := _roll_mob_melee_damage(int(mob.vnum), target)
+					_damage_player(target, mob_damage, int(mob.entity_id))
+					_roll_attack_affects(int(mob.vnum), target)
+		for mob_id in stale:
+			_mob_ids_by_map[map_id].erase(mob_id)
+
+
+# Ids de mob del mapa en orden determinista (el índice se ordena bajo demanda).
+func _sorted_mob_ids_for_map(map_id: int) -> Array:
+	if not _mob_ids_by_map.has(map_id):
+		return []
+	if bool(_mob_order_dirty.get(map_id, false)):
+		_mob_ids_by_map[map_id].sort()
+		_mob_order_dirty[map_id] = false
+	return _mob_ids_by_map[map_id]
+
+
+# Reaparición canónica: el regen original crea un mob NUEVO en una celda ALEATORIA
+# del rect de su regla (SpawnMobRange, 16 intentos, char_manager.cpp:440-474) cuando
+# el regen_event repone max_count tras destruirse el cadáver (regen.cpp:325-383;
+# --regen->count en CHARACTER::Destroy, char.cpp:385-396). El port reutiliza el
+# entity_id (mundo acotado) pero replica lo observable: el cuerpo desaparece al
+# expirar el cadáver y el mob REAPARECE con HP lleno en otra celda de su área.
+func _try_respawn_mob(mob: Dictionary) -> void:
+	var group_id := str(mob.get("group_id", ""))
+	if group_id.is_empty():
+		_respawn_mob_at(mob, _random_respawn_position(mob))
+		return
+	# Grupo (SpawnGroup): reaparece ENTERO y junto — líder en celda aleatoria del
+	# rect, miembros ±300-500 alrededor (char_manager.cpp:561-632). Coordina el
+	# líder (member_index 0); espera a que ningún miembro siga vivo o en cadáver.
+	# ALPHA_PLACEHOLDER_GROUP_RESPAWN_AFTER_WIPE: el original repone el grupo al
+	# destruirse el LÍDER aunque queden miembros vivos (los ids crecen sin límite);
+	# el port acotado espera al wipe del trío para reutilizar sus ids.
+	if int(mob.get("member_index", 0)) != 0:
+		return
+	var member_ids := _group_member_ids(group_id)
+	for member_id in member_ids:
+		var member: Dictionary = mobs.get(member_id, {})
+		if member.is_empty():
+			continue
+		if bool(member.alive) or tick < int(member.respawn_at_tick):
+			return
+	var anchor := _random_respawn_position(mob)
+	_respawn_mob_at(mob, anchor)
+	for member_id in member_ids:
+		if member_id == int(mob.entity_id):
+			continue
+		var member: Dictionary = mobs.get(member_id, {})
+		if member.is_empty():
+			continue
+		anchor = _random_member_position(int(member.map_id), anchor)
+		_respawn_mob_at(member, anchor)
+
+
+# Cache de miembros por grupo (los grupos son estáticos tras el load del mundo;
+# los invocados de oleada no llevan grupo). Se construye entera en el primer uso.
+var _group_members_cache: Dictionary = {}
+
+
+func _group_member_ids(group_id: String) -> Array:
+	if _group_members_cache.is_empty():
+		for entity_id in mobs:
+			var member_group := str(mobs[entity_id].get("group_id", ""))
+			if member_group.is_empty():
+				continue
+			if not _group_members_cache.has(member_group):
+				_group_members_cache[member_group] = []
+			_group_members_cache[member_group].append(int(entity_id))
+		for cached_group in _group_members_cache:
+			_group_members_cache[cached_group].sort()
+	return _group_members_cache.get(group_id, [])
+
+
+## Reconstruye los índices tras inyectar el diccionario de mobs completo (el
+## coordinador reemplaza `mobs` al cargar el contenido del mundo).
+func rebuild_mob_index() -> void:
+	_mob_ids_by_map.clear()
+	_mob_order_dirty.clear()
+	_group_members_cache.clear()
+	for entity_id in mobs:
+		var map_id := int(mobs[entity_id].map_id)
+		if not _mob_ids_by_map.has(map_id):
+			_mob_ids_by_map[map_id] = []
+		_mob_ids_by_map[map_id].append(int(entity_id))
+		_mob_order_dirty[map_id] = true
+
+
+func _respawn_mob_at(mob: Dictionary, position: Vector2i) -> void:
+	mob.alive = true
+	mob.hp = mob.max_hp
+	mob.position = position
+	# El punto de regen del mob NUEVO es donde brota: leash y retorno se anclan ahí.
+	mob.spawn_position = position
+	mob.target_character_id = 0
+	mob.next_attack_tick = tick
+	mob.respawn_at_tick = 0
+	mob.corpse_until_tick = 0
+	mob.knockdown_until_tick = 0
+	_record_event("mob_respawned", {"entity_id": int(mob.entity_id)})
+
+
+# Celda aleatoria del área de regen del mob (16 intentos sobre colisión, como
+# SpawnMobRange); sin área o sin celda válida, cae a su último punto de spawn.
+func _random_respawn_position(mob: Dictionary) -> Vector2i:
+	var area: Variant = mob.get("respawn_area")
+	var fallback: Vector2i = mob.spawn_position
+	if typeof(area) != TYPE_RECT2I:
+		return fallback
+	var rect: Rect2i = area
+	var map_id := int(mob.map_id)
+	for _attempt in range(GameplayCatalog.SPAWN_RANGE_RETRIES):
+		var candidate := Vector2i(
+			_respawn_rng.randi_range(rect.position.x, rect.end.x),
+			_respawn_rng.randi_range(rect.position.y, rect.end.y)
+		)
+		if CityMapRules.contains(map_id, candidate) and position_validator.call(map_id, candidate):
+			return candidate
+	return fallback
+
+
+# Punto de un miembro del grupo: caja re-anclada ±Random(300,500) alrededor del
+# anterior y celda aleatoria dentro (SpawnGroup, char_manager.cpp:604-607).
+func _random_member_position(map_id: int, anchor: Vector2i) -> Vector2i:
+	for _attempt in range(GameplayCatalog.SPAWN_RANGE_RETRIES):
+		var min_x := anchor.x - _respawn_rng.randi_range(
+			GameplayCatalog.GROUP_MEMBER_OFFSET_MIN, GameplayCatalog.GROUP_MEMBER_OFFSET_MAX
+		)
+		var max_x := anchor.x + _respawn_rng.randi_range(
+			GameplayCatalog.GROUP_MEMBER_OFFSET_MIN, GameplayCatalog.GROUP_MEMBER_OFFSET_MAX
+		)
+		var min_y := anchor.y - _respawn_rng.randi_range(
+			GameplayCatalog.GROUP_MEMBER_OFFSET_MIN, GameplayCatalog.GROUP_MEMBER_OFFSET_MAX
+		)
+		var max_y := anchor.y + _respawn_rng.randi_range(
+			GameplayCatalog.GROUP_MEMBER_OFFSET_MIN, GameplayCatalog.GROUP_MEMBER_OFFSET_MAX
+		)
+		var candidate := Vector2i(
+			_respawn_rng.randi_range(min_x, max_x),
+			_respawn_rng.randi_range(min_y, max_y)
+		)
+		if CityMapRules.contains(map_id, candidate) and position_validator.call(map_id, candidate):
+			return candidate
+	return anchor
 
 
 func _valid_mob_target(mob: Dictionary, character_id: int):
@@ -1212,32 +1680,29 @@ func _valid_mob_target(mob: Dictionary, character_id: int):
 	var state = players[character_id]
 	if state.is_dead or state.map_id != mob.map_id:
 		return null
-	if not _within_range(
-		mob.spawn_position,
-		state.position,
-		GameplayCatalog.ALPHA_PLACEHOLDER_MOB_LEASH_RANGE
-	):
+	# Abandono canónico: si la víctima queda a >= 4000 unidades, el mob la suelta
+	# ("Give up because the target is far away", char_state.cpp:1032-1045).
+	if not _within_range(mob.position, state.position, GameplayCatalog.MOB_GIVE_UP_DISTANCE):
 		return null
 	return state
 
 
+# Víctima a la vista para mobs AGRESIVOS (FindVictim): el jugador vivo más
+# cercano dentro del wAggressiveSight del PROPIO mob (char_state.cpp:658-664).
 func _nearest_aggro_target(mob: Dictionary):
 	var best = null
 	var best_distance := 9_223_372_036_854_775_807
+	var sight := int(mob.get("aggressive_sight", 0))
+	if sight <= 0:
+		return null
 	var character_ids := players.keys()
 	character_ids.sort()
 	for character_id in character_ids:
 		var state = players[character_id]
 		if state.is_dead or state.map_id != mob.map_id:
 			continue
-		if not _within_range(
-			mob.spawn_position,
-			state.position,
-			GameplayCatalog.ALPHA_PLACEHOLDER_MOB_LEASH_RANGE
-		):
-			continue
 		var distance := _distance_squared(mob.position, state.position)
-		if distance > GameplayCatalog.ALPHA_PLACEHOLDER_MOB_AGGRO_RANGE * GameplayCatalog.ALPHA_PLACEHOLDER_MOB_AGGRO_RANGE:
+		if distance > sight * sight:
 			continue
 		if distance < best_distance:
 			best = state

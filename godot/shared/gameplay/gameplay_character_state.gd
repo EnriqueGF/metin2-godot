@@ -486,8 +486,8 @@ func distribute_stat(stat_name: String) -> Dictionary:
 func _recompute_derived_max() -> void:
 	# Recalcula HP/SP máximos desde vitalidad/inteligencia y nivel, conservando
 	# la fracción de HP/SP actual bajo el nuevo máximo.
-	var new_max_hp := GameplayCatalog.max_hp_for(class_id, level, vitality)
-	var new_max_sp := GameplayCatalog.max_sp_for(level, intelligence)
+	var new_max_hp := GameplayCatalog.max_hp_for(class_id, level, vitality, character_id)
+	var new_max_sp := GameplayCatalog.max_sp_for(level, intelligence, character_id, class_id)
 	max_hp = new_max_hp
 	max_sp = new_max_sp
 	hp = mini(hp, max_hp)

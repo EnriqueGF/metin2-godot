@@ -1,6 +1,7 @@
 extends Node
 
 const OnlineClientRoot = preload("res://client/online/online_client_root.gd")
+const WorldLighting = preload("res://client/online/presentation/world_lighting.gd")
 const MockOnlineClientTransport = preload(
 	"res://client/online/transport/mock_online_transport.gd"
 )
@@ -26,20 +27,8 @@ func _ready() -> void:
 
 
 func _build_environment() -> void:
-	var sunlight := DirectionalLight3D.new()
-	sunlight.rotation_degrees = Vector3(-52.0, -28.0, 0.0)
-	sunlight.light_energy = 1.25
-	sunlight.shadow_enabled = true
-	add_child(sunlight)
-	var world_environment := WorldEnvironment.new()
-	var environment := Environment.new()
-	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color(0.10, 0.16, 0.24)
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.62, 0.72, 0.86)
-	environment.ambient_light_energy = 0.65
-	world_environment.environment = environment
-	add_child(world_environment)
+	# Iluminación estándar compartida (sol+cielo+niebla+tonemap): WorldLighting.
+	WorldLighting.add_to(self)
 
 
 func _build_mock_notice() -> void:

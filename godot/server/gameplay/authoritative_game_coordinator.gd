@@ -25,42 +25,20 @@ const NPC_ENTITY_ID_BASE := 200_000_000
 const STATIC_MAP_ID_STRIDE := 100_000
 const STATIC_FILE_RANK_STRIDE := 10_000
 const STATIC_SOURCE_LINE_STRIDE := 10
-const MAX_STATIC_CONTENT_ENTITIES := 512
+# Techo de seguridad: la fauna completa 1:1 de los seis mapas (regen + boss +
+# piedras + NPC) ronda las ~12k entidades; el límite acota memoria ante datos
+# corruptos sin estrangular el contenido real.
+const MAX_STATIC_CONTENT_ENTITIES := 32_768
 const COLLISION_CELL_SIZE_SOURCE_UNITS := 50
 
-# The original City1 entries are `group_group 101`, not direct mob records.
-# Alpha 0.1 deliberately materializes one Wild Dog per bounded source rule.
-const ALPHA_PLACEHOLDER_GROUP_GROUP_101_AS_SINGLE_WILD_DOG := (
-	"group_group_101_as_single_wild_dog"
-)
-
-# Además del Perro Salvaje (poblado 1:1 desde regen.txt), Alpha añade variedad de
-# mobs de campo canónicos (GameplayCatalog.ALPHA_FIELD_MOB_VNUMS). Los mapas
-# originales no traen regen para ellos en el contenido auditado, así que su
-# poblado es una adaptación Alpha DETERMINISTA y explícitamente etiquetada: se
-# colocan unos pocos por mapa reutilizando el mismo mecanismo de dispersión que
-# los perros (_walkable_position_for_area_rule), anclados al Town spawn con
-# offsets fijos. Sin RNG ni Date: mismo mundo en cada arranque.
-const ALPHA_PLACEHOLDER_DETERMINISTIC_FIELD_MOB_POPULATION := (
-	"deterministic_field_mob_population"
-)
-# Nº de individuos de CADA vnum de campo colocados por mapa.
-const FIELD_MOB_COUNT_PER_MAP := 2
-# Base de entity_id de los mobs de campo. Debe caer en el rango de mobs
-# [MOB_ENTITY_ID_BASE, NPC_ENTITY_ID_BASE) y por encima del rango que usan perros
-# y piedras (MOB_ENTITY_ID_BASE + map*1e5 + rank*1e4 + line*10 ≈ ≤ 105e6).
-const FIELD_MOB_ENTITY_ID_BASE := 150_000_000
-# Radio (unidades de source) del recuadro de búsqueda de celda caminable en torno
-# a cada ancla. Siempre ≥ que el mayor offset, para que el recuadro contenga el
-# Town spawn (caminable garantizado) y la búsqueda nunca quede sin resultado.
-const FIELD_MOB_SCAN_PAD := 1_200
-# Offsets deterministas respecto al Town spawn (unidades de source). Su magnitud
-# (< FIELD_MOB_SCAN_PAD) mantiene el ancla cerca de la ciudad y garantiza celda
-# caminable. Debe haber al menos ALPHA_FIELD_MOB_VNUMS.size()*COUNT_PER_MAP.
-const FIELD_MOB_ANCHOR_OFFSETS := [
-	Vector2i(600, 0), Vector2i(-600, 0), Vector2i(0, 600), Vector2i(0, -600),
-	Vector2i(750, 750), Vector2i(-750, 750), Vector2i(750, -750), Vector2i(-750, -750),
-]
+# La fauna se materializa 1:1 desde las reglas reales del regen (regen.txt +
+# boss.txt) resueltas contra group.txt/group_group.txt convertidos
+# (generated/gameplay/mob-groups.json). La ÚNICA desviación es que el azar del
+# original (elección de grupo del group_group y celdas de spawn, Random::get en
+# caliente) se sustituye por un RNG SEMBRADO por regla: mismo mundo reproducible
+# en cada arranque. Los golpes de azar del RESPAWN sí usan el RNG vivo del
+# dominio (_respawn_rng).
+const ALPHA_PLACEHOLDER_SEEDED_REGEN_RANDOMNESS := "seeded_regen_randomness"
 
 var tick: int = 0
 var aggregate_repository
@@ -109,14 +87,20 @@ func load_city_content(catalog) -> Dictionary:
 		return _failure("CONTENT_CATALOG_NOT_LOADED")
 	if not gameplay_world.players.is_empty() or not gameplay_world.mobs.is_empty() or not gameplay_world.npcs.is_empty():
 		return _failure("CONTENT_LOAD_REQUIRES_EMPTY_WORLD")
+	# La fauna se resuelve contra los datos generados de la source (mob-proto +
+	# group/group_group convertidos). Sin ellos no hay mundo canónico: fail-visible.
+	var generated_result := GameplayCatalog.ensure_generated_data_loaded()
+	if not generated_result.ok:
+		return _failure("GENERATED_GAMEPLAY_DATA_%s" % generated_result.code)
 
 	var prepared_towns: Dictionary = {}
 	var prepared_npcs: Array[Dictionary] = []
 	var prepared_mobs: Array[Dictionary] = []
-	var prepared_field_mobs: Array[Dictionary] = []
 	var prepared_metins: Array[Dictionary] = []
 	var used_entity_ids: Dictionary = {}
 	var adjusted_spawns := 0
+	var materialized_rules := 0
+	var skipped_rules := 0
 	var map_ids: Array = CityMapRules.MAPS.keys()
 	map_ids.sort()
 	for map_id_value in map_ids:
@@ -158,26 +142,15 @@ func load_city_content(catalog) -> Dictionary:
 				used_entity_ids[prepared_metin.entity_id] = true
 				prepared_metins.append(prepared_metin)
 
-		# Mobs de campo canónicos (lobo/jabalí/oso/tigre): variedad Alpha poblada
-		# en los SEIS mapas, incluidas las City2 sin regen de perros.
-		var field_result := _prepare_field_mobs(map_id, town)
-		if not field_result.ok:
-			return _failure(field_result.code)
-		for prepared_field_value in field_result.value:
-			var prepared_field: Dictionary = prepared_field_value
-			if used_entity_ids.has(prepared_field.entity_id):
-				return _failure("CONTENT_ENTITY_ID_COLLISION")
-			used_entity_ids[prepared_field.entity_id] = true
-			prepared_field_mobs.append(prepared_field)
-
-		if int(catalog.map_city_number(map_id)) != 1:
-			continue
-		var mob_rules: Array = catalog.rules_for_vnum(map_id, GameplayCatalog.MOB_WILD_DOG)
-		for rule_value in mob_rules:
-			var mob_result := _prepare_wild_dog_rule(map_id, rule_value)
-			if not mob_result.ok:
-				return _failure(mob_result.code)
-			var prepared: Dictionary = mob_result.value
+		# Fauna 1:1 desde las reglas reales del regen del mapa (regen.txt + boss.txt)
+		# resueltas contra group.txt/group_group.txt convertidos.
+		var fauna_result := _prepare_map_fauna(map_id, catalog)
+		if not fauna_result.ok:
+			return _failure(fauna_result.code)
+		materialized_rules += int(fauna_result.value.rules)
+		skipped_rules += int(fauna_result.value.skipped)
+		for prepared_value in fauna_result.value.records:
+			var prepared: Dictionary = prepared_value
 			if used_entity_ids.has(prepared.entity_id):
 				return _failure("CONTENT_ENTITY_ID_COLLISION")
 			used_entity_ids[prepared.entity_id] = true
@@ -198,8 +171,8 @@ func load_city_content(catalog) -> Dictionary:
 			).size()
 	if prepared_npcs.size() != expected_npc_count:
 		return _failure("UNEXPECTED_ALPHA_NPC_COUNT")
-	if prepared_mobs.size() != 117:
-		return _failure("UNEXPECTED_ALPHA_WILD_DOG_RULE_COUNT")
+	if prepared_mobs.is_empty() or materialized_rules == 0:
+		return _failure("NO_REGEN_RULES_MATERIALIZED")
 	var expected_metin_count := 0
 	for metin_vnum in GameplayCatalog.METIN_STONE_VNUMS:
 		for counted_map_value in map_ids:
@@ -208,23 +181,14 @@ func load_city_content(catalog) -> Dictionary:
 			).size()
 	if prepared_metins.size() != expected_metin_count:
 		return _failure("UNEXPECTED_ALPHA_METIN_STONE_COUNT")
-	var expected_field_mob_count := (
-		CityMapRules.MAPS.size()
-		* GameplayCatalog.ALPHA_FIELD_MOB_VNUMS.size()
-		* FIELD_MOB_COUNT_PER_MAP
-	)
-	if prepared_field_mobs.size() != expected_field_mob_count:
-		return _failure("UNEXPECTED_ALPHA_FIELD_MOB_COUNT")
 	if (
-		prepared_npcs.size() + prepared_mobs.size()
-		+ prepared_field_mobs.size() + prepared_metins.size()
+		prepared_npcs.size() + prepared_mobs.size() + prepared_metins.size()
 		> MAX_STATIC_CONTENT_ENTITIES
 	):
 		return _failure("STATIC_CONTENT_LIMIT_EXCEEDED")
 
 	prepared_npcs.sort_custom(_sort_prepared_entity)
 	prepared_mobs.sort_custom(_sort_prepared_entity)
-	prepared_field_mobs.sort_custom(_sort_prepared_entity)
 	prepared_metins.sort_custom(_sort_prepared_entity)
 	var staged = AuthoritativeGameplay.new()
 	staged.set_position_validator(position_validator)
@@ -252,21 +216,14 @@ func load_city_content(catalog) -> Dictionary:
 			return _failure("CONTENT_%s" % spawn_result.code)
 		staged.mobs[record.entity_id]["source_rule_id"] = record.source_rule_id
 		staged.mobs[record.entity_id]["source_position"] = record.source_position
+		# Metadatos de regen: área y periodo reales de la regla (reaparición en celda
+		# aleatoria del rect) + identidad de grupo (el grupo reaparece junto).
+		staged.mobs[record.entity_id]["respawn_area"] = record.respawn_area
+		staged.mobs[record.entity_id]["respawn_ticks"] = record.respawn_ticks
+		staged.mobs[record.entity_id]["group_id"] = record.group_id
+		staged.mobs[record.entity_id]["member_index"] = record.member_index
 		staged.mobs[record.entity_id]["alpha_adaptation"] = (
-			ALPHA_PLACEHOLDER_GROUP_GROUP_101_AS_SINGLE_WILD_DOG
-		)
-	for record in prepared_field_mobs:
-		var spawn_result: Dictionary = staged.spawn_mob(
-			record.entity_id,
-			record.vnum,
-			record.map_id,
-			record.position
-		)
-		if not spawn_result.ok:
-			return _failure("CONTENT_%s" % spawn_result.code)
-		staged.mobs[record.entity_id]["source_position"] = record.source_position
-		staged.mobs[record.entity_id]["alpha_adaptation"] = (
-			ALPHA_PLACEHOLDER_DETERMINISTIC_FIELD_MOB_POPULATION
+			ALPHA_PLACEHOLDER_SEEDED_REGEN_RANDOMNESS
 		)
 	for record in prepared_metins:
 		var spawn_result: Dictionary = staged.spawn_mob(
@@ -279,22 +236,26 @@ func load_city_content(catalog) -> Dictionary:
 			return _failure("CONTENT_%s" % spawn_result.code)
 		staged.mobs[record.entity_id]["source_rule_id"] = record.source_rule_id
 		staged.mobs[record.entity_id]["source_position"] = record.source_position
+		staged.mobs[record.entity_id]["respawn_area"] = record.respawn_area
+		staged.mobs[record.entity_id]["respawn_ticks"] = record.respawn_ticks
 
 	var live_towns_result: Dictionary = gameplay_world.set_town_spawns(prepared_towns)
 	if not live_towns_result.ok:
 		return _failure(live_towns_result.code)
 	gameplay_world.npcs = staged.npcs
 	gameplay_world.mobs = staged.mobs
+	gameplay_world.rebuild_mob_index()
 	_town_spawns = prepared_towns
 	_content_loaded = true
 	_content_result = {
 		"maps": prepared_towns.size(),
 		"npcs": prepared_npcs.size(),
 		"mobs": prepared_mobs.size(),
-		"field_mobs": prepared_field_mobs.size(),
 		"metins": prepared_metins.size(),
+		"materialized_rules": materialized_rules,
+		"skipped_rules": skipped_rules,
 		"adjusted_spawns": adjusted_spawns,
-		"alpha_adaptation": ALPHA_PLACEHOLDER_GROUP_GROUP_101_AS_SINGLE_WILD_DOG,
+		"alpha_adaptation": ALPHA_PLACEHOLDER_SEEDED_REGEN_RANDOMNESS,
 	}
 	return _success(_content_result.duplicate(true))
 
@@ -475,14 +436,34 @@ func submit_gameplay(command: Variant) -> Dictionary:
 		return _failure(validation.code)
 	var normalized: Dictionary = validation.value
 	var character_id: int = normalized.character_id
-	if movement_world.player_for_character(character_id) == null:
+	var movement = movement_world.player_for_character(character_id)
+	if movement == null:
 		return _failure("CHARACTER_NOT_JOINED")
 	var gameplay = gameplay_world.players.get(character_id)
 	if gameplay == null:
 		return _failure("AGGREGATE_LIVE_STATE_MISMATCH")
 	var old_map_id: int = gameplay.map_id
 	var old_position: Vector2i = gameplay.position
+	# El encaramiento actual dirige el paso hacia delante del golpe al aire (la
+	# root-motion del ataque del original avanza hacia donde se mira, con o sin
+	# objetivo). Seam de confianza; nunca viaja en el comando del cliente.
+	gameplay_world.set_character_facing(character_id, movement.rotation_tenths)
 	var result: Dictionary = gameplay_world.process_command(normalized)
+	if result.ok and normalized.type == GameplayProtocolV1.ATTACK:
+		# Candado de movimiento del swing (isLock del original): lo que resta de
+		# motion tras el hit-frame no se puede mover, ni con cliente modificado.
+		movement.move_lock_ticks = maxi(
+			movement.move_lock_ticks, int(result.data.get("move_lock_ticks", 0))
+		)
+		# Publica YA el paso del combo en la proyección de movimiento. Sin esto, el
+		# sync movimiento→gameplay del siguiente tick revertía el avance y el paso
+		# hacia delante del golpe no se veía nunca en el world_snapshot.
+		movement_world.sync_character_location(
+			character_id,
+			gameplay.map_id,
+			gameplay.position,
+			gameplay.is_dead
+		)
 	if result.ok and normalized.type == GameplayProtocolV1.TRAVEL:
 		var sync_result: Dictionary = movement_world.sync_character_location(
 			character_id,
@@ -515,6 +496,15 @@ func tick_once() -> void:
 		var gameplay = gameplay_world.players.get(character_id)
 		if gameplay == null:
 			continue
+		# Afecciones → proyección de movimiento: STUN congela (candado) y SLOW
+		# reduce la velocidad al 70% (POINT_MOV_SPEED −30) mientras dura.
+		var movement = movement_world.player_for_character(character_id)
+		if movement != null:
+			var impairment: Dictionary = gameplay_world.movement_impairment_for(character_id)
+			movement.move_lock_ticks = maxi(
+				movement.move_lock_ticks, int(impairment.stun_ticks_left)
+			)
+			movement.speed_percent = int(impairment.speed_percent)
 		movement_world.sync_character_location(
 			character_id,
 			gameplay.map_id,
@@ -733,90 +723,218 @@ func _prepare_npc_rule(map_id: int, vnum: int, rule_value: Variant) -> Dictionar
 	})
 
 
-func _prepare_wild_dog_rule(map_id: int, rule_value: Variant) -> Dictionary:
-	if typeof(rule_value) != TYPE_DICTIONARY:
-		return _failure("INVALID_WILD_DOG_CONTENT_RULE")
-	var rule: Dictionary = rule_value
-	if (
-		str(rule.get("source_file", "")) != "regen.txt"
-		or str(rule.get("raw_type", "")) != "r"
-		or str(rule.get("type", "")) != "group_group"
-		or int(rule.get("vnum", 0)) != GameplayCatalog.MOB_WILD_DOG
-		or int(rule.get("max_count", 0)) != 1
-	):
-		return _failure("INVALID_WILD_DOG_CONTENT_RULE")
+# Materializa TODA la fauna de un mapa desde sus reglas reales de regen
+# (regen.txt + boss.txt), resolviendo grupos y group_groups contra los datos
+# convertidos de la source. Devuelve {records, rules, skipped}.
+#   - 'm'  -> SpawnMobRange de un mob suelto (regen.cpp:361-366).
+#   - 'g'/'ga' -> SpawnGroup del grupo (regen.cpp:368-371).
+#   - 'r'  -> SpawnGroupGroup: elige grupo al azar ponderado (GetMember,
+#            mob_manager.cpp:228-236) y cae en SpawnGroup (char_manager.cpp:546).
+#   - 's' (anywhere) -> SpawnMobRandomPosition: pendiente, se cuenta como skipped.
+# Un grupo cuyo LÍDER no está en los datos no se materializa (SpawnGroup falla
+# solo si falla el líder; un miembro desconocido se omite y el resto brota,
+# char_manager.cpp:594-599). npc.txt va por la ruta curada y stone.txt por la de
+# piedras Metin.
+func _prepare_map_fauna(map_id: int, catalog) -> Dictionary:
+	var records: Array[Dictionary] = []
+	var rules_done := 0
+	var skipped := 0
+	for rule_value in catalog.spawn_rules_for_map(map_id):
+		var rule: Dictionary = rule_value
+		var source_file := str(rule.get("source_file", ""))
+		if source_file != "regen.txt" and source_file != "boss.txt":
+			continue
+		var rule_type := str(rule.get("type", ""))
+		if rule_type == "anywhere":
+			skipped += 1
+			continue
+		if rule_type not in ["mob", "group", "group_aggressive", "group_group"]:
+			continue
+		# Verificado contra la source: todas las reglas r/g/m de los seis mapas
+		# llevan max_count=1; un valor mayor desbordaría el bloque de ids por línea.
+		if int(rule.get("max_count", 0)) != 1:
+			return _failure("UNSUPPORTED_RULE_MAX_COUNT")
+		var rule_result := _materialize_rule(map_id, rule, rule_type)
+		if not rule_result.ok:
+			return rule_result
+		if rule_result.value.is_empty():
+			skipped += 1
+			continue
+		rules_done += 1
+		records.append_array(rule_result.value)
+	return _success({"records": records, "rules": rules_done, "skipped": skipped})
+
+
+# Records de spawn de UNA regla (líder + miembros). Vacío si la regla no puede
+# materializarse con los datos disponibles (grupo/vnum ausente: el original loguea
+# NOT_EXIST_GROUP_VNUM y no spawnea; aquí se cuenta como skipped).
+func _materialize_rule(map_id: int, rule: Dictionary, rule_type: String) -> Dictionary:
+	var group_id := "%d:%s" % [map_id, str(rule.get("id", ""))]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(group_id)
+	var vnums: Array[int] = []
+	match rule_type:
+		"mob":
+			vnums = [int(rule.get("vnum", 0))]
+		"group", "group_aggressive":
+			vnums = _group_member_vnums(int(rule.get("vnum", 0)))
+		"group_group":
+			var chosen_group := GameplayCatalog.mob_group_group_choice(
+				int(rule.get("vnum", 0)), rng.randi()
+			)
+			vnums = _group_member_vnums(chosen_group)
+	# SpawnGroup falla solo si falla el LÍDER (char_manager.cpp:594-599): sin
+	# líder resoluble, la regla no brota. Miembros desconocidos se omiten.
+	if vnums.is_empty() or not GameplayCatalog.is_supported_mob(vnums[0]):
+		return _success([] as Array[Dictionary])
+	var id_result := _static_entity_id(MOB_ENTITY_ID_BASE, map_id, rule)
+	if not id_result.ok:
+		return id_result
+	var area_result := _rule_respawn_area(map_id, rule)
+	if not area_result.ok:
+		return area_result
+	if vnums.size() > STATIC_SOURCE_LINE_STRIDE - 1:
+		return _failure("GROUP_EXCEEDS_RULE_ID_SPACE")
+	var respawn_ticks := _rule_respawn_ticks(rule)
 	var center_result := _rule_center(rule)
 	if not center_result.ok:
 		return center_result
 	var source_position: Vector2i = center_result.value
-	var position_result := _walkable_position_for_area_rule(map_id, rule, source_position)
-	if not position_result.ok:
-		return position_result
-	var id_result := _static_entity_id(MOB_ENTITY_ID_BASE, map_id, rule)
-	if not id_result.ok:
-		return id_result
-	return _success({
-		"entity_id": id_result.value,
-		"vnum": GameplayCatalog.MOB_WILD_DOG,
-		"map_id": map_id,
-		"position": position_result.value,
-		"source_position": source_position,
-		"adjusted": position_result.value != source_position,
-		"source_rule_id": str(rule.get("id", "")),
-	})
-
-
-func _prepare_field_mobs(map_id: int, town: Vector2i) -> Dictionary:
-	# Coloca FIELD_MOB_COUNT_PER_MAP individuos de cada vnum de campo en celdas
-	# caminables cercanas al Town, deterministas por (map, vnum, índice). Reutiliza
-	# _walkable_position_for_area_rule (la misma dispersión de perros/piedras).
+	var leader_result := _seeded_rule_position(map_id, rule, area_result.value, rng)
+	# Área sin ninguna celda caminable: SpawnMobRange devuelve NULL y el original
+	# sigue sin spawnear (reintenta en el siguiente regen_event) — skip, no error.
+	if not leader_result.ok:
+		return _success([] as Array[Dictionary])
+	# "Ajustado" = los 16 intentos aleatorios fallaron y el líder cayó al escaneo
+	# determinista del área (no una celda aleatoria canónica).
+	var leader_adjusted := bool(leader_result.get("fallback", false))
+	# Los mobs sueltos ('m') reaparecen individualmente; los grupos, juntos.
+	var record_group_id := "" if rule_type == "mob" else group_id
 	var prepared: Array[Dictionary] = []
-	var map_bounds := CityMapRules.bounds_for(map_id)
-	var vnums: Array = GameplayCatalog.ALPHA_FIELD_MOB_VNUMS
-	for vnum_index in range(vnums.size()):
-		var vnum := int(vnums[vnum_index])
-		for local_index in range(FIELD_MOB_COUNT_PER_MAP):
-			var offset_index := (
-				(vnum_index * FIELD_MOB_COUNT_PER_MAP + local_index)
-				% FIELD_MOB_ANCHOR_OFFSETS.size()
-			)
-			var anchor: Vector2i = town + FIELD_MOB_ANCHOR_OFFSETS[offset_index]
-			var rule := _field_mob_area_rule(map_bounds, anchor)
-			var position_result := _walkable_position_for_area_rule(map_id, rule, anchor)
-			if not position_result.ok:
-				return position_result
-			var entity_id: int = (
-				FIELD_MOB_ENTITY_ID_BASE
-				+ map_id * STATIC_MAP_ID_STRIDE
-				+ vnum_index * 1_000
-				+ local_index
-			)
-			if (
-				entity_id < MOB_ENTITY_ID_BASE
-				or entity_id >= NPC_ENTITY_ID_BASE
-				or entity_id > GameplayCharacterState.MAX_INTEGER
-			):
-				return _failure("CONTENT_ENTITY_ID_OUT_OF_RANGE")
-			prepared.append({
-				"entity_id": entity_id,
-				"vnum": vnum,
-				"map_id": map_id,
-				"position": position_result.value,
-				"source_position": anchor,
-			})
+	var anchor: Vector2i = leader_result.value
+	for member_index in range(vnums.size()):
+		var vnum := int(vnums[member_index])
+		if member_index > 0:
+			if not GameplayCatalog.is_supported_mob(vnum):
+				continue
+			var member_position := _deterministic_member_position(map_id, rule, anchor, rng)
+			# Miembro sin celda: se omite y el resto del grupo brota, como el
+			# `continue` de SpawnGroup ante un SpawnMobRange fallido (:594-599).
+			if not member_position.ok:
+				continue
+			anchor = member_position.value
+		prepared.append({
+			"entity_id": int(id_result.value) + prepared.size(),
+			"vnum": vnum,
+			"map_id": map_id,
+			"position": anchor,
+			# El centro de la regla es dato del LÍDER; los miembros son derivados.
+			"source_position": source_position if member_index == 0 else anchor,
+			"adjusted": member_index == 0 and leader_adjusted,
+			"source_rule_id": str(rule.get("id", "")),
+			"group_id": record_group_id,
+			"member_index": member_index,
+			"respawn_area": area_result.value,
+			"respawn_ticks": respawn_ticks,
+		})
 	return _success(prepared)
 
 
-func _field_mob_area_rule(map_bounds: Rect2i, center: Vector2i) -> Dictionary:
-	# Recuadro local (relativo al origen del mapa) de lado 2*FIELD_MOB_SCAN_PAD
-	# centrado en `center` y recortado a los límites del mapa. Formato idéntico al
-	# de las reglas de área del contenido (bounds_local_source_units).
-	var local_center := center - map_bounds.position
-	var min_x := clampi(local_center.x - FIELD_MOB_SCAN_PAD, 0, map_bounds.size.x)
-	var min_y := clampi(local_center.y - FIELD_MOB_SCAN_PAD, 0, map_bounds.size.y)
-	var max_x := clampi(local_center.x + FIELD_MOB_SCAN_PAD, 0, map_bounds.size.x)
-	var max_y := clampi(local_center.y + FIELD_MOB_SCAN_PAD, 0, map_bounds.size.y)
-	return {"bounds_local_source_units": [min_x, min_y, max_x, max_y]}
+# Líder + miembros de un grupo del group.txt convertido (orden canónico). Vacío
+# si el grupo no existe en los datos.
+func _group_member_vnums(group_vnum: int) -> Array[int]:
+	var group := GameplayCatalog.mob_group(group_vnum)
+	if group.is_empty() or int(group.get("leader", 0)) <= 0:
+		return []
+	var out: Array[int] = [int(group.leader)]
+	for member: Variant in group.get("members", []):
+		out.append(int(member))
+	return out
+
+
+# Celda del LÍDER: aleatoria (sembrada) dentro del rect de la regla con 16
+# reintentos sobre colisión (SpawnMobRange, char_manager.cpp:451-474); si ninguna
+# vale, cae al escaneo determinista del área (celda válida más cercana al centro).
+func _seeded_rule_position(
+	map_id: int,
+	rule: Dictionary,
+	area: Rect2i,
+	rng: RandomNumberGenerator
+) -> Dictionary:
+	for _attempt in range(GameplayCatalog.SPAWN_RANGE_RETRIES):
+		var candidate := Vector2i(
+			rng.randi_range(area.position.x, area.end.x),
+			rng.randi_range(area.position.y, area.end.y)
+		)
+		if (
+			CityMapRules.contains(map_id, candidate)
+			and position_validator.call(map_id, candidate)
+		):
+			return _success(candidate)
+	var center_result := _rule_center(rule)
+	if not center_result.ok:
+		return center_result
+	var fallback := _walkable_position_for_area_rule(map_id, rule, center_result.value)
+	if fallback.ok:
+		fallback = _success(fallback.value)
+		fallback["fallback"] = true
+	return fallback
+
+
+# Celda de un miembro del grupo en el spawn inicial: caja ±Random(300,500) en
+# torno al ancla (verbatim SpawnGroup) con 16 reintentos sobre colisión; si no
+# hay celda, cae al escaneo determinista del área de la regla.
+func _deterministic_member_position(
+	map_id: int,
+	rule: Dictionary,
+	anchor: Vector2i,
+	rng: RandomNumberGenerator
+) -> Dictionary:
+	for _attempt in range(GameplayCatalog.SPAWN_RANGE_RETRIES):
+		var min_x := anchor.x - rng.randi_range(
+			GameplayCatalog.GROUP_MEMBER_OFFSET_MIN, GameplayCatalog.GROUP_MEMBER_OFFSET_MAX
+		)
+		var max_x := anchor.x + rng.randi_range(
+			GameplayCatalog.GROUP_MEMBER_OFFSET_MIN, GameplayCatalog.GROUP_MEMBER_OFFSET_MAX
+		)
+		var min_y := anchor.y - rng.randi_range(
+			GameplayCatalog.GROUP_MEMBER_OFFSET_MIN, GameplayCatalog.GROUP_MEMBER_OFFSET_MAX
+		)
+		var max_y := anchor.y + rng.randi_range(
+			GameplayCatalog.GROUP_MEMBER_OFFSET_MIN, GameplayCatalog.GROUP_MEMBER_OFFSET_MAX
+		)
+		var candidate := Vector2i(
+			rng.randi_range(min_x, max_x), rng.randi_range(min_y, max_y)
+		)
+		if (
+			CityMapRules.contains(map_id, candidate)
+			and position_validator.call(map_id, candidate)
+		):
+			return _success(candidate)
+	return _walkable_position_for_area_rule(map_id, rule, anchor)
+
+
+# Rect GLOBAL (unidades source) del área de regen de una regla: sus
+# bounds_local_source_units desplazados al origen del mapa.
+func _rule_respawn_area(map_id: int, rule: Dictionary) -> Dictionary:
+	var bounds_value: Variant = rule.get("bounds_local_source_units")
+	if typeof(bounds_value) != TYPE_ARRAY or bounds_value.size() != 4:
+		return _failure("INVALID_CONTENT_RULE_BOUNDS")
+	var origin := CityMapRules.bounds_for(map_id).position
+	var minimum := origin + Vector2i(int(bounds_value[0]), int(bounds_value[1]))
+	var maximum := origin + Vector2i(int(bounds_value[2]), int(bounds_value[3]))
+	if minimum.x > maximum.x or minimum.y > maximum.y:
+		return _failure("INVALID_CONTENT_RULE_BOUNDS")
+	return _success(Rect2i(minimum, maximum - minimum))
+
+
+# Periodo de reaparición de la regla en ticks (regen_seconds reales del regen.txt;
+# el regen_event del original repone cada regen->time segundos, regen.cpp:588-601).
+func _rule_respawn_ticks(rule: Dictionary) -> int:
+	var seconds := int(rule.get("regen_seconds", 0))
+	if seconds <= 0:
+		return GameplayCatalog.ALPHA_PLACEHOLDER_MOB_RESPAWN_TICKS
+	return maxi(1, seconds * 1000 / GameplayCatalog.MS_PER_TICK)
 
 
 func _prepare_metin_rule(map_id: int, vnum: int, rule_value: Variant) -> Dictionary:
@@ -841,6 +959,9 @@ func _prepare_metin_rule(map_id: int, vnum: int, rule_value: Variant) -> Diction
 	var id_result := _static_entity_id(MOB_ENTITY_ID_BASE, map_id, rule)
 	if not id_result.ok:
 		return id_result
+	var area_result := _rule_respawn_area(map_id, rule)
+	if not area_result.ok:
+		return area_result
 	return _success({
 		"entity_id": id_result.value,
 		"vnum": vnum,
@@ -849,6 +970,8 @@ func _prepare_metin_rule(map_id: int, vnum: int, rule_value: Variant) -> Diction
 		"source_position": source_position,
 		"adjusted": position_result.value != source_position,
 		"source_rule_id": str(rule.get("id", "")),
+		"respawn_area": area_result.value,
+		"respawn_ticks": _rule_respawn_ticks(rule),
 	})
 
 

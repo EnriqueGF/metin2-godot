@@ -226,7 +226,9 @@ func _apply_mock_action(command: String, payload: Dictionary) -> Dictionary:
 				return _failure("TARGET_NOT_FOUND")
 			_selected_target = _mob_entity_id()
 		OnlineCommands.ATTACK:
-			if _selected_target != _mob_entity_id() or _mob_hp <= 0:
+			# La víctima viaja EN el comando (como el dwVID del CG_ATTACK); la
+			# selección es solo UI y no dirige el golpe.
+			if int(payload.get("target_entity_id", 0)) != _mob_entity_id() or _mob_hp <= 0:
 				return _failure("NO_TARGET")
 			_mob_hp = maxi(0, _mob_hp - 30)
 		OnlineCommands.PICKUP_DROP:
@@ -400,8 +402,11 @@ func _mobs() -> Array[Dictionary]:
 	return [{
 		"entity_id": _mob_entity_id(),
 		"vnum": GameplayCatalog.MOB_WILD_DOG,
-		"position_x": spawn.x + 400,
-		"position_y": spawn.y + 250,
+		# A rango melé del spawn: el ATTACK real resuelve su víctima por cercanía
+		# en el hit-frame (dwVID en el paquete), así que el doble debe dejar al
+		# perro alcanzable desde la posición inicial del jugador.
+		"position_x": spawn.x + 200,
+		"position_y": spawn.y + 100,
 		"hp": _mob_hp,
 		"max_hp": GameplayCatalog.WILD_DOG_MAX_HP,
 		"alive": _mob_hp > 0,

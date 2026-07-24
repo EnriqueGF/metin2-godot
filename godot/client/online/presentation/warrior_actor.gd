@@ -364,8 +364,13 @@ func play_motion(motion: String) -> bool:
 	var actual := _stance_motion(motion)
 	if not _player.has_animation(actual):
 		return false
-	if _current_motion == actual and _player.is_playing():
-		return true
+	if _current_motion == actual:
+		if _player.is_playing():
+			return true
+		# Motion no-loop ya terminada (p.ej. general_dead): el cadáver se queda
+		# CONGELADO en su último frame, no se relanza en bucle.
+		if not LOOPING_MOTIONS.has(actual):
+			return true
 	_current_motion = actual
 	_player.play(actual, MOTION_BLEND_SECONDS)
 	if _hair_player != null and _hair_player.has_animation(actual):
@@ -457,6 +462,37 @@ func _in_combo_window() -> bool:
 
 func is_attacking() -> bool:
 	return _attacking
+
+
+## Velocidad (m/s) de la root-motion del golpe en curso, para la predicción local.
+## El paso del combo (|Accumulation.Y| del .msa, cm) se reparte en el tramo hasta
+## el HIT-FRAME (la embestida del swing va delante del impacto): así la predicción
+## llega al impacto con el paso completo, justo cuando el servidor aplica el suyo,
+## y la reconciliación no tiene residuo que corregir (sin tirones). 0 tras el hit
+## o si no se está atacando.
+func attack_root_motion_speed() -> float:
+	if not _attacking or _hit_frame_fired or _player == null:
+		return 0.0
+	if _current_motion != _attack_motion:
+		return 0.0
+	var length := _player.current_animation_length
+	if length <= 0.0:
+		return 0.0
+	var ratio: float = HIT_FRAME_RATIO_BY_MOTION.get(_attack_motion, HIT_FRAME_RATIO_DEFAULT)
+	var window := length * ratio
+	if window <= 0.0:
+		return 0.0
+	var advance_meters := float(GameplayCatalog.combo_forward_advance(_combo_index + 1)) / 100.0
+	return advance_meters / window
+
+
+## Índice 1-based del golpe de combo en curso (1..N). El servidor lo usa para que el
+## empuje/derribo autoritativos caigan EXACTAMENTE en el golpe que se ve (sobre todo
+## el finisher que empuja fuerte y derriba). 0 si no está atacando.
+func current_combo_index() -> int:
+	if not _attacking:
+		return 0
+	return _combo_index + 1
 
 
 func _on_animation_finished(animation_name: StringName) -> void:

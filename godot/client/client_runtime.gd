@@ -9,6 +9,7 @@ const EnetOnlineTransportAdapter = preload(
 	"res://client/online/transport/enet_online_transport_adapter.gd"
 )
 const OnlineClientRoot = preload("res://client/online/online_client_root.gd")
+const WorldLighting = preload("res://client/online/presentation/world_lighting.gd")
 
 const DEFAULT_SERVER_HOST := "127.0.0.1"
 const DEFAULT_SERVER_PORT := 13_000
@@ -224,22 +225,10 @@ static func _vector3_argument(
 
 func _add_online_environment() -> void:
 	# Camera and controls are attached by OnlineClientRoot after character select.
-	var sunlight := DirectionalLight3D.new()
-	sunlight.rotation_degrees = Vector3(-52.0, -28.0, 0.0)
-	sunlight.light_energy = 1.25
-	sunlight.shadow_enabled = true
-	add_child(sunlight)
-	_viewer_sunlight = sunlight
-	var world_environment := WorldEnvironment.new()
-	var environment := Environment.new()
-	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color(0.10, 0.16, 0.24)
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.62, 0.72, 0.86)
-	environment.ambient_light_energy = 0.65
-	world_environment.environment = environment
-	add_child(world_environment)
-	_viewer_environment = environment
+	# Iluminación estándar compartida (sol+cielo+niebla+tonemap): WorldLighting.
+	var lighting: Dictionary = WorldLighting.add_to(self)
+	_viewer_sunlight = lighting.sunlight
+	_viewer_environment = lighting.environment
 
 
 static func _port_argument(

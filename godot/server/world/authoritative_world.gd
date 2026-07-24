@@ -310,10 +310,21 @@ func sync_character_location(
 
 
 func _integrate_player(state: RefCounted) -> void:
+	# Candado de movimiento del ataque (isLock del original): mientras dura, el axis
+	# recibido se ignora por completo (no se integra). El axis en sí se conserva, así
+	# la tecla mantenida reanuda el movimiento sola al expirar el candado, como el
+	# reenvío por frame del cliente original (PythonPlayerInputMouse.cpp:382-386).
+	if state.move_lock_ticks > 0:
+		state.move_lock_ticks -= 1
+		state.movement_remainder = Vector2.ZERO
+		return
 	if state.move_axis.is_zero_approx():
 		state.movement_remainder = Vector2.ZERO
 		return
-	var exact_step: Vector2 = state.move_axis * MOVE_UNITS_PER_TICK + state.movement_remainder
+	var exact_step: Vector2 = (
+		state.move_axis * MOVE_UNITS_PER_TICK * (float(state.speed_percent) / 100.0)
+		+ state.movement_remainder
+	)
 	var integer_step := Vector2i(roundi(exact_step.x), roundi(exact_step.y))
 	state.movement_remainder = exact_step - Vector2(integer_step)
 	if integer_step == Vector2i.ZERO:

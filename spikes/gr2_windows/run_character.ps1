@@ -83,9 +83,20 @@ try {
         New-Item -ItemType Directory -Path $runDir -Force | Out-Null
         $jsonPath = Join-Path $runDir 'output.json'
         $logPath = Join-Path $runDir 'extractor.log'
+        # Tolerancia a stderr de Granny (tag antiguo 0x8000000f) solo durante la
+        # invocación; exit code + outputs + doble run siguen siendo los árbitros.
+        $previousEap = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
         & (Join-Path $batchDir 'gr2_extract_character.exe') $modelPath $jsonPath @animationArguments *> $logPath
+        $ErrorActionPreference = $previousEap
         if ($LASTEXITCODE -ne 0) {
-            throw "Character extractor failed on run $run with exit code $LASTEXITCODE"
+            # La cola del extractor.log viaja en el mensaje: es la única
+            # evidencia que sale de la overlay cuando la unidad falla.
+            $logTail = ''
+            if (Test-Path -LiteralPath $logPath -PathType Leaf) {
+                $logTail = (Get-Content -LiteralPath $logPath -Tail 5) -join ' | '
+            }
+            throw "Character extractor failed on run $run with exit code $LASTEXITCODE :: $logTail"
         }
         if (-not (Test-Path -LiteralPath $jsonPath -PathType Leaf)) {
             throw "Extractor omitted output.json on run $run"

@@ -57,6 +57,7 @@ try {
         if ($assetId -notmatch '^[a-z0-9][a-z0-9_-]*$') {
             throw "Unsafe asset id: $assetId"
         }
+        try {
         $inputPath = Join-Path $batchDir "inputs\$assetId.gr2"
         if (-not (Test-Path -LiteralPath $inputPath -PathType Leaf)) {
             throw "Missing canonical input copy for $assetId"
@@ -74,7 +75,15 @@ try {
             $jsonPath = Join-Path $runDir 'output.json'
             $mtlPath = Join-Path $runDir 'output.mtl'
             $logPath = Join-Path $runDir 'extractor.log'
+            # Granny avisa por stderr en los GR2 con tag antiguo (0x8000000f,
+            # "Automatic conversion will be attempted"); con EAP=Stop ese stderr
+            # aborta aunque esté redirigido. Se tolera SOLO durante la invocación:
+            # el exit code, la presencia de outputs y el doble run determinista
+            # siguen siendo los árbitros.
+            $previousEap = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
             & (Join-Path $batchDir 'gr2_extract.exe') $inputPath $objPath $jsonPath $mtlPath *> $logPath
+            $ErrorActionPreference = $previousEap
             if ($LASTEXITCODE -ne 0) {
                 throw "Extractor failed for $assetId run $run with exit code $LASTEXITCODE"
             }
@@ -111,6 +120,7 @@ try {
         }
         $results += [PSCustomObject]@{
             id = $assetId
+            status = 'ok'
             resource = [string] $asset.resource
             source_physical = [string] $asset.source_physical
             input_sha256 = $inputHash
@@ -127,6 +137,19 @@ try {
             deterministic_runs = 2
         }
         Write-Output "BATCH_ASSET_OK id=$assetId triangles=$($metadata.totals.triangles)"
+        } catch {
+            # Un asset rechazado (p. ej. malla deformable, exit 2) no invalida
+            # el lote: queda como failed en el summary y el host lo pone en
+            # cuarentena. Sin cajas silenciosas: el motivo queda registrado.
+            $results += [PSCustomObject]@{
+                id = $assetId
+                status = 'failed'
+                resource = [string] $asset.resource
+                source_physical = [string] $asset.source_physical
+                error = $_.Exception.Message
+            }
+            Write-Output "BATCH_ASSET_FAILED id=$assetId reason=$($_.Exception.Message)"
+        }
     }
 
     $summary = [PSCustomObject]@{
@@ -138,8 +161,10 @@ try {
         assets = $results
         summary = [PSCustomObject]@{
             assets = $results.Count
-            deterministic_assets = @($results | Where-Object { $_.deterministic_runs -eq 2 }).Count
-            triangles = [int] (($results | Measure-Object -Property triangles -Sum).Sum)
+            ok_assets = @($results | Where-Object { $_.status -eq 'ok' }).Count
+            failed_assets = @($results | Where-Object { $_.status -eq 'failed' }).Count
+            deterministic_assets = @($results | Where-Object { $_.PSObject.Properties['deterministic_runs'] -and $_.deterministic_runs -eq 2 }).Count
+            triangles = [int] (($results | Where-Object { $_.status -eq 'ok' } | Measure-Object -Property triangles -Sum).Sum)
         }
     }
     $summary | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $summaryPath -Encoding UTF8

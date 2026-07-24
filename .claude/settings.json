@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(source/**)",
+      "Write(source/**)",
+      "Edit(//var/mnt/games/Metin2/source/**)",
+      "Write(//var/mnt/games/Metin2/source/**)"
+    ]
+  }
+}

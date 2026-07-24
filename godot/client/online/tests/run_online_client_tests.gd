@@ -55,7 +55,7 @@ func _run_tests() -> void:
 	_test_remote_avatar_builds_class_model()
 	_test_gameplay_entity_reconciliation_and_selection_metadata()
 	await _test_combined_city_loader_all_six()
-	_test_root_mock_flow_and_hud_commands()
+	await _test_root_mock_flow_and_hud_commands()
 	_test_mock_creates_and_selects_all_classes()
 	_test_cross_channel_map_order_and_guidance()
 	_test_sandbox_scene_instantiates()
@@ -797,6 +797,13 @@ func _test_root_mock_flow_and_hud_commands() -> void:
 	_assert_equal(str(client.state.selected_entity.kind), "mob", "click mob selects target")
 	var mob_hp_before: int = int(client.state.visible_mobs[0].hp)
 	client.hud.attack_requested.emit()
+	# El comando ATTACK ya no sale al lanzar el swing: se resuelve en el HIT-FRAME
+	# real de la motion (como el CG_ATTACK de OnHit del original), así que hay que
+	# dejar correr frames hasta que el golpe conecta y el snapshot refleja el daño.
+	var hit_frames_waited := 0
+	while int(client.state.visible_mobs[0].hp) >= mob_hp_before and hit_frames_waited < 300:
+		await process_frame
+		hit_frames_waited += 1
 	_assert_true(
 		int(client.state.visible_mobs[0].hp) < mob_hp_before,
 		"HUD attack reaches authoritative command and snapshot",
