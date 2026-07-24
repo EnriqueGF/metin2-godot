@@ -71,10 +71,12 @@ See [the audit](docs/00-auditoria-origen.md),
 
 ## Visual evidence
 
-Shinsoo City1 running in Godot: converted terrain, canonical GR2 buildings and
-props, the skinned Warrior and the recreated HUD.
+Shinsoo City1, live against the authoritative server: converted terrain and
+canonical GR2 buildings, a City Guard NPC spawned from `npc.txt`, the skinned
+Warrior, and the taskbar, minimap and inventory window recreated 1:1 from
+`uiscript`.
 
-![Shinsoo City1 running in Godot](docs/images/exec-world.png)
+![Shinsoo City1 running in Godot](docs/images/ingame-shinsoo.png)
 
 The migration pipeline, from the raw heightfield to textured GR2 geometry:
 
