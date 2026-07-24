@@ -137,10 +137,10 @@ transform is based on the metadata, but it still has to be compared against
 `EterGrnLib` and golden cameras from the original client. `InitialPlacement` is
 recorded and is not yet part of the OBJ bridge.
 
-Local visual evidence:
+Visual evidence (versioned copies in [../docs/images/](images/)):
 
-- `generated/screenshots/brazier.png`
-- `generated/screenshots/a1-009-hotel.png`
+- [`brazier.png`](images/brazier.png)
+- [`a1-009-hotel.png`](images/a1-009-hotel.png)
 
 The hotel capture shows real geometry and textures; a dark area on the
 roof/back must be reviewed against the original client's lighting and material

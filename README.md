@@ -69,14 +69,22 @@ See [the audit](docs/00-auditoria-origen.md),
 [the plan](docs/01-plan-migracion.md) and
 [the City1/City2 scope](docs/03-vertical-slice-city1-city2.md).
 
-## Local visual evidence
+## Visual evidence
 
-- [Full Shinsoo City1 heightfield](generated/screenshots/a1-terrain.png)
-- [GR2 prop `general_obj_brazier`](generated/screenshots/brazier.png)
-- [GR2 City1 building `a1-009-hotel`](generated/screenshots/a1-009-hotel.png)
+Shinsoo City1 running in Godot: converted terrain, canonical GR2 buildings and
+props, the skinned Warrior and the recreated HUD.
+
+![Shinsoo City1 running in Godot](docs/images/exec-world.png)
+
+The migration pipeline, from the raw heightfield to textured GR2 geometry:
+
+| Full Shinsoo City1 heightfield | GR2 prop `general_obj_brazier` | GR2 City1 building `a1-009-hotel` |
+|---|---|---|
+| ![A1 heightfield](docs/images/a1-terrain.png) | ![Brazier prop](docs/images/brazier.png) | ![City1 hotel](docs/images/a1-009-hotel.png) |
 
 The screenshots prove that Godot consumes the artifacts; they are not yet a
-golden comparison against the original client.
+golden comparison against the original client. They are rendered from a local
+copy of the original assets, which this repository does not distribute.
 
 ## Pinned reference sources
 
@@ -114,6 +122,10 @@ purposes. It deliberately contains **no**:
 - game assets (models, textures, sounds, maps, `.eix`/`.epk` packs);
 - proprietary binaries, DLLs, headers or libraries;
 - copies of the original client or server source.
+
+The only exception is the handful of screenshots in `docs/images/`, kept as
+evidence that the pipeline works. They are renders, not redistributable assets:
+no model, texture or map file can be recovered from them.
 
 All of those are **local** inputs that each person must obtain on their own; the
 paths are configured in `config/source-layout.local.json` and the derived
