@@ -1,40 +1,38 @@
-# Ejecución aislada en una overlay qcow2
+# Isolated execution on a qcow2 overlay
 
-El extractor se puede compilar dentro de la VM de Windows ya aprovisionada sin
-escribir en su imagen base. `prepare_overlay.sh` crea una overlay nueva e intenta
-inyectar el código, las dependencias x86, un fixture de City1/City2 y una entrada
-de inicio de sesión. No arranca la VM. Al reinyectar una capa existente reemplaza
-solo el payload conocido y elimina los outputs transitorios enumerados bajo
-`C:\gr2-spike`; los resultados exitosos deben haberse subido antes.
+The extractor can be compiled inside the already-provisioned Windows VM without
+writing to its base image. `prepare_overlay.sh` creates a fresh overlay and tries
+to inject the code, the x86 dependencies, a City1/City2 fixture and a startup
+entry. It does not boot the VM. When re-injecting into an existing layer it
+replaces only the known payload and deletes the transient outputs listed under
+`C:\gr2-spike`; successful results must have been uploaded beforehand.
 
-El fixture predeterminado es
-`bin/pack/Zone/ymir work/zone/b/obj/general_obj_brazier.gr2`, con SHA-256
+The default fixture is
+`bin/pack/Zone/ymir work/zone/b/obj/general_obj_brazier.gr2`, with SHA-256
 `130c2a0a8011f21e442bf1b17317fa48cc4ca3359aba2760806605a73ab7d7d3`.
 
-## Pasos exactos
+## Exact steps
 
-1. Ya se creó y verificó una capa desechable en:
+1. A disposable layer was already created and verified at:
 
    ```text
    /tmp/metin2-gr2-spike.YFFQ0y/win-overlay.qcow2
    ```
 
-   La primera inspección reveló que el NTFS heredado estaba marcado como
-   `unclean`. libguestfs rehusó escribir y la capa seguía intacta
-   (`qemu-img check` sin errores y 196 KiB en aquel punto). Después se arrancó
-   únicamente la overlay, se solicitó un apagado limpio y se pudo inyectar y
-   ejecutar el spike. Su tamaño actual ya no es el de aquella comprobación
-   inicial. No se debe forzar el montaje ni usar
-   `ntfsfix`/`remove_hiberfile`.
+   The first inspection revealed that the inherited NTFS was flagged `unclean`.
+   libguestfs refused to write and the layer stayed intact (`qemu-img check`
+   with no errors and 196 KiB at that point). The overlay was then booted on its
+   own, a clean shutdown was requested, and the spike could be injected and run.
+   Its current size is no longer the one from that initial check. Do not force
+   the mount, and do not use `ntfsfix`/`remove_hiberfile`.
 
-2. Iniciar en otra terminal el receptor local ya existente:
+2. In another terminal, start the existing local receiver:
 
    ```bash
    python3 /var/mnt/games/metin2-buildvm/upload_server.py
    ```
 
-3. Arrancar **esa overlay**, sin ISO, y esperar a que Windows haya iniciado
-   completamente:
+3. Boot **that overlay**, with no ISO, and wait until Windows has fully started:
 
    ```bash
    cd /var/home/enrique/Escritorio/metin2-godot
@@ -42,48 +40,49 @@ El fixture predeterminado es
      /tmp/metin2-gr2-spike.YFFQ0y/win-overlay.qcow2
    ```
 
-4. Desde otra terminal, solicitar un apagado ACPI limpio (no `quit` ni matar el
-   proceso QEMU):
+4. From another terminal, request a clean ACPI shutdown (not `quit`, and do not
+   kill the QEMU process):
 
    ```bash
    printf 'system_powerdown\n' | socat - \
      UNIX-CONNECT:/tmp/metin2-gr2-spike.YFFQ0y/qemu-monitor.sock
    ```
 
-5. Cuando QEMU haya terminado, inyectar sobre la misma capa ya saneada:
+5. Once QEMU has exited, inject into that same, now-sane layer:
 
    ```bash
    spikes/gr2_windows/prepare_overlay.sh --inject-existing \
      /tmp/metin2-gr2-spike.YFFQ0y/win-overlay.qcow2
    ```
 
-6. Arrancar de nuevo con `boot_overlay.sh`. Esta vez Windows compila para x86,
-   extrae OBJ/MTL/JSON, sube logs y resultados al receptor y se apaga solo.
+6. Boot again with `boot_overlay.sh`. This time Windows builds for x86, extracts
+   OBJ/MTL/JSON, uploads logs and results to the receiver and shuts itself down.
 
-QEMU queda en primer plano hasta cada apagado. No se adjunta ninguna ISO de
-instalación o configuración. VNC de diagnóstico escucha por defecto solo en
+QEMU stays in the foreground until each shutdown. No installation or
+configuration ISO is attached. The diagnostic VNC listens by default only on
 `127.0.0.1:5908`.
 
-Los artefactos remotos se guardan con prefijo UTC `gr2-spike-<UTC>-` bajo
-`/var/mnt/games/metin2-buildvm/out`. Si la red invitado-host falla, permanecen
-en `C:\gr2-spike` dentro de la overlay.
+Remote artifacts are stored with the UTC prefix `gr2-spike-<UTC>-` under
+`/var/mnt/games/metin2-buildvm/out`. If guest-to-host networking fails, they
+remain in `C:\gr2-spike` inside the overlay.
 
-## Invariantes y riesgos
+## Invariants and risks
 
-- La overlay depende del path y contenido exactos de
-  `/var/mnt/games/metin2-buildvm/win.qcow2`. No se debe mover, reemplazar ni
-  arrancar esa base en escritura mientras se use la capa.
-- La creación exige un directorio nuevo. La reinyección comprueba que la capa y
-  la entrada de inicio son las esperadas; solo reemplaza el payload conocido y
-  reinicia la lista explícita de artefactos transitorios.
-- El arranque verifica que la capa referencia exactamente la base esperada y se
-  niega si detecta otro QEMU, ficheros ocupados, el puerto VNC ocupado o ausencia
-  del receptor.
-- El inicio automático está configurado en la VM original con un contador alto;
-  la entrada global `Startup` estaba vacía salvo `desktop.ini` al inspeccionarla
-  en solo lectura.
-- `granny2.dll`, `granny24.lib`, sus cabeceras y el GR2 conservan sus condiciones
-  de licencia. Se copian desde el cliente local a la overlay y no se versionan.
-- Este spike solo valida mallas estáticas. La remapificación de texturas y una
-  hipótesis de ejes/escala ya funcionan en el visor, pero faltan comparación
-  dorada, `InitialPlacement`, skinning, animación, LOD y el pipeline GLB final.
+- The overlay depends on the exact path and contents of
+  `/var/mnt/games/metin2-buildvm/win.qcow2`. That base must not be moved,
+  replaced or booted writable while the layer is in use.
+- Creation requires a fresh directory. Re-injection checks that the layer and
+  the startup entry are the expected ones; it replaces only the known payload
+  and resets the explicit list of transient artifacts.
+- Boot verifies that the layer references exactly the expected base and refuses
+  to run if it detects another QEMU, busy files, an occupied VNC port or a
+  missing receiver.
+- Auto-start is configured in the original VM with a high counter; the global
+  `Startup` entry was empty apart from `desktop.ini` when inspected read-only.
+- `granny2.dll`, `granny24.lib`, their headers and the GR2 keep their own
+  licensing terms. They are copied from the local client into the overlay and
+  are not versioned.
+- This spike only validates static meshes. Texture remapping and an axis/scale
+  hypothesis already work in the viewer, but the golden comparison,
+  `InitialPlacement`, skinning, animation, LOD and the final GLB pipeline are
+  still missing.

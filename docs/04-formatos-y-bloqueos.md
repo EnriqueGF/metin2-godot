@@ -1,104 +1,104 @@
-# Formatos, conversión y bloqueos
+# Formats, conversion and blockers
 
-## Regla de la tubería
+## Pipeline rule
 
-Los assets originales son inputs de solo lectura. La conversión se ejecutará
-fuera de Godot y producirá artefactos deterministas, con manifiesto, versión de
-conversor, checksum del input y diagnósticos. Godot consumirá formatos
-documentados y abiertos; el juego no dependerá de SDK propietarios en tiempo de
-ejecución.
+The original assets are read-only inputs. Conversion runs outside Godot and
+produces deterministic artifacts, with a manifest, converter version, input
+checksum and diagnostics. Godot consumes documented, open formats; the game will
+not depend on proprietary SDKs at runtime.
 
-La normalización de rutas es parte del contrato:
+Path normalization is part of the contract:
 
-- barras invertidas y unidades Windows se convierten a rutas virtuales;
-- la búsqueda es insensible a mayúsculas porque el origen lo era;
-- los textos se leen como UTF-8 y, si falla, CP949;
-- toda sustitución requiere un alias explícito versionado;
-- una dependencia no resuelta hace fallar el build de contenido.
+- backslashes and Windows drives are converted into virtual paths;
+- lookup is case-insensitive because the origin was;
+- texts are read as UTF-8 and, if that fails, CP949;
+- every substitution requires an explicit versioned alias;
+- an unresolved dependency fails the content build.
 
-## Inventario inicial
+## Initial inventory
 
-| Entrada | Estructura comprobada | Destino propuesto | Riesgo |
+| Input | Verified structure | Proposed target | Risk |
 |---|---|---|---|
-| setting.txt / Setting.txt | Escala, cuadrícula, base, texture set y ambiente | Manifiesto de mapa JSON/Resource | Bajo |
-| height.raw | 131×131 uint16 little-endian; el núcleo es 129×129; A3/B3 tienen 20 diferencias de borde originales | R16 exacto por sector y atlas con política/manifiesto | Bajo/medio |
-| attr.atr | Cabecera 2634, 256×256 bytes | Máscara de colisión/atributos y datos del servidor | Bajo |
-| tile.raw | 258×258 índices de textura | Máscaras de splat o índices GPU | Medio |
-| water.wtr | Cabecera 5426, mapa 128×128 y alturas de capas | Malla/máscara de agua y Resource | Medio |
-| shadowmap.raw / DDS | RGB565 y DDS 256×256 | Textura importable por Godot | Bajo |
-| minimap.dds | DDS 256×256 | Atlas/minimapa generado | Bajo |
-| areadata / areaproperty | Instancias, transformaciones y CRC | Escena de instancias con IDs estables | Bajo |
-| property | CRC a building, tree o effect | Catálogo intermedio normalizado | Bajo |
-| textureset y MSENV | Texturas de terreno y ambiente | Materiales, WorldEnvironment y manifiesto | Medio |
-| DDS, TGA, PNG, JPG | Imágenes | PNG/KTX2 o importación nativa, según pruebas | Bajo/medio |
-| GR2 | Granny: mallas, esqueletos y animaciones | glTF/GLB y AnimationLibrary | Alto |
-| SPT | SpeedTree: árboles y billboards | GLB/billboards convertidos o reemplazo autorizado | Alto |
-| MSE y scripts de efecto | Partículas, materiales y referencias anidadas | Escenas VFX de Godot | Alto |
-| WAV y MP3 | Audio | WAV/OGG y buses de Godot | Bajo |
-| MSM/MSA/MOTLIST y datos de actores | Modelos, movimientos y bindings | Manifiestos de actor y máquinas de estado | Alto |
-| server_attr | Atributos compactos del mapa para el servidor | Grid de navegación/colisión autoritativo | Medio |
-| npc/regen/stone/boss/Town | Spawns y puntos de ciudad | Recursos de contenido compartidos | Bajo |
-| mob_proto/item_proto | Tablas de gameplay | Esquema intermedio validado | Medio |
-| quests Lua | Lógica y estado de misiones | Migración semántica a API de quests versionada | Muy alto |
+| setting.txt / Setting.txt | Scale, grid, base, texture set and environment | JSON/Resource map manifest | Low |
+| height.raw | 131×131 little-endian uint16; the core is 129×129; A3/B3 have 20 original edge differences | Exact per-sector R16 and an atlas with policy/manifest | Low/medium |
+| attr.atr | 2634 header, 256×256 bytes | Collision/attribute mask and server data | Low |
+| tile.raw | 258×258 texture indices | Splat masks or GPU indices | Medium |
+| water.wtr | 5426 header, 128×128 map and layer heights | Water mesh/mask and Resource | Medium |
+| shadowmap.raw / DDS | RGB565 and 256×256 DDS | Godot-importable texture | Low |
+| minimap.dds | 256×256 DDS | Generated atlas/minimap | Low |
+| areadata / areaproperty | Instances, transforms and CRC | Instance scene with stable IDs | Low |
+| property | CRC to building, tree or effect | Normalized intermediate catalog | Low |
+| textureset and MSENV | Terrain and environment textures | Materials, WorldEnvironment and manifest | Medium |
+| DDS, TGA, PNG, JPG | Images | PNG/KTX2 or native import, depending on tests | Low/medium |
+| GR2 | Granny: meshes, skeletons and animations | glTF/GLB and AnimationLibrary | High |
+| SPT | SpeedTree: trees and billboards | Converted GLB/billboards or an authorized replacement | High |
+| MSE and effect scripts | Particles, materials and nested references | Godot VFX scenes | High |
+| WAV and MP3 | Audio | WAV/OGG and Godot buses | Low |
+| MSM/MSA/MOTLIST and actor data | Models, motions and bindings | Actor manifests and state machines | High |
+| server_attr | Compact map attributes for the server | Authoritative navigation/collision grid | Medium |
+| npc/regen/stone/boss/Town | Spawns and town points | Shared content resources | Low |
+| mob_proto/item_proto | Gameplay tables | Validated intermediate schema | Medium |
+| Lua quests | Quest logic and state | Semantic migration to a versioned quest API | Very high |
 
-## Bloqueos que deben resolverse primero
+## Blockers that must be resolved first
 
 ### Granny GR2
 
-Es la ruta crítica de geometría y animación. Que los headers y librerías
-heredados estén presentes no concede por sí solo derecho de redistribución ni
-garantiza una conversión moderna. El spike debe:
+This is the critical path for geometry and animation. The mere presence of the
+inherited headers and libraries grants no redistribution right on its own, nor
+does it guarantee a modern conversion. The spike must:
 
-1. inventariar versiones y dependencias internas de todos los GR2 usados;
-2. demostrar una conversión repetible de un edificio, un personaje con
-   esqueleto y una animación;
-3. comparar ejes, escala, bind pose, materiales, UV y clips con el original;
-4. documentar la herramienta y los derechos de uso;
-5. escoger reemplazo autorizado si el gate legal o técnico falla.
+1. inventory the versions and internal dependencies of every GR2 in use;
+2. demonstrate a repeatable conversion of a building, a skinned character and an
+   animation;
+3. compare axes, scale, bind pose, materials, UVs and clips against the
+   original;
+4. document the tool and its usage rights;
+5. pick an authorized replacement if the legal or technical gate fails.
 
-Los 238 GR2 únicos del slice son versión 6 little-endian de 32 bits y usan
-compresión de sección tipo 2. El procedimiento y toolchains candidatas están en
+The 238 unique GR2 files in the slice are 32-bit little-endian version 6 and use
+type 2 section compression. The procedure and candidate toolchains are in
 docs/05-spike-gr2.md.
 
-Estado técnico a 18 de julio de 2026: el runtime recuperado es Granny 2.4.0.10.
-Un extractor CLI aislado ha convertido de forma determinista un prop y
-`a1-009-hotel.gr2` (17.326 vértices fuente, 9.512 triángulos y 16 grupos) y
-Godot ha cargado los dos GLB con sus texturas. Esto prueba la viabilidad de
-mallas rígidas representativas, no cierra el gate GR2: faltan el lote completo,
-comparaciones doradas de transformaciones/materiales, GLB directo, skinning,
-animaciones, rendimiento y revisión de derechos.
+Technical state as of 18 July 2026: the recovered runtime is Granny 2.4.0.10. An
+isolated CLI extractor has deterministically converted a prop and
+`a1-009-hotel.gr2` (17,326 source vertices, 9,512 triangles and 16 groups), and
+Godot has loaded both GLB files with their textures. This proves the viability
+of representative rigid meshes; it does not close the GR2 gate: the full batch,
+golden comparisons of transforms/materials, direct GLB, skinning, animations,
+performance and a rights review are all still missing.
 
 ### SpeedTree SPT
 
-Las 32 referencias Tree de City1/City2 (31 SPT únicos) requieren verificar la
-versión del formato y las licencias. El spike debe decidir entre conversión,
-horneado de geometría y billboards, o sustitución visual. El viento y los
-niveles de detalle se reconstruirán en materiales y MultiMesh de Godot, no con
-el runtime antiguo.
+The 32 Tree references in City1/City2 (31 unique SPT files) require verifying the
+format version and the licences. The spike must choose between conversion,
+geometry baking with billboards, or visual substitution. Wind and levels of
+detail will be rebuilt with Godot materials and MultiMesh, not with the old
+runtime.
 
-### Efectos MSE
+### MSE effects
 
-Ocho propiedades directas apuntan a MSE, pero un efecto puede encadenar texturas,
-mallas, sonidos y otros scripts. Se necesita un parser que produzca un grafo de
-dependencias antes de estimar el trabajo de VFX.
+Eight direct properties point at MSE, but a single effect can chain textures,
+meshes, sounds and further scripts. A parser that produces a dependency graph is
+needed before the VFX work can be estimated.
 
-### Quests y reglas del servidor
+### Quests and server rules
 
-El código C++ y Lua viejo es especificación de comportamiento, no una biblioteca
-que deba cargarse dentro del servidor nuevo. Antes de portar quests hay que fijar
-una API reducida, persistencia de flags, timers deterministas, cancelación,
-versionado y pruebas de compatibilidad.
+The old C++ and Lua code is a behavioural specification, not a library to be
+loaded inside the new server. Before porting quests, we must settle on a reduced
+API, flag persistence, deterministic timers, cancellation, versioning and
+compatibility tests.
 
-## Gates del pipeline de contenido
+## Content pipeline gates
 
-1. Integridad: cero referencias no declaradas o ambiguas.
-2. Legal: herramienta y output redistribuibles según los derechos del proyecto.
-3. Geometría: escala, ejes, pivotes y transformaciones comparados.
-4. Apariencia: materiales, transparencias, iluminación y VFX dentro de una
-   tolerancia visual acordada.
-5. Animación: esqueleto, root motion, eventos y duración comparados.
-6. Rendimiento: LOD, batching, memoria y tiempos de importación medidos.
-7. Reproducibilidad: dos ejecuciones con el mismo input generan los mismos
-   checksums o diferencias justificadas.
+1. Integrity: zero undeclared or ambiguous references.
+2. Legal: tool and output redistributable within the project's rights.
+3. Geometry: scale, axes, pivots and transforms compared.
+4. Appearance: materials, transparency, lighting and VFX within an agreed visual
+   tolerance.
+5. Animation: skeleton, root motion, events and duration compared.
+6. Performance: LOD, batching, memory and import times measured.
+7. Reproducibility: two runs with the same input produce the same checksums, or
+   justified differences.
 
-Hasta superar estos gates no se debe prometer paridad completa del juego.
+Full game parity must not be promised until these gates are passed.

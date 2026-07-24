@@ -1,140 +1,144 @@
-# Deuda de mecánicas: paridad con Metin2 0.4.1 completo
+# Mechanics debt: parity with the full Metin2 0.4.1
 
-Auditoría exhaustiva del servidor/cliente canónico 0.4.1
-(`/var/mnt/games/Metin2/source/{server,client}-0.4.1`) frente al port Godot,
-por dominios. Estado: `PRESENTE` / `PARCIAL` / `AUSENTE`. Prioridad para
-"juego completo": ALTA / MEDIA / BAJA.
+> **This doc is the total scope map, not the living state.** It is an audit
+> snapshot and may lag behind reality (e.g. quickslots appear MISSING here and
+> are already ported). The current, honest state of each system is kept in
+> [09-fidelidad-source.md](09-fidelidad-source.md); on any discrepancy, 09 wins.
 
-## Resumen honesto del estado
+Exhaustive audit of the canonical 0.4.1 server/client
+(`/var/mnt/games/Metin2/source/{server,client}-0.4.1`) against the Godot port, by
+domain. State: `PRESENT` / `PARTIAL` / `MISSING`. Priority for "the full game":
+HIGH / MEDIUM / LOW.
 
-El port tiene un **núcleo Alpha jugable de extremo a extremo**: movimiento
-autoritativo, combate melee básico, inventario/equipo simplificados, tienda NPC
-(solo compra), una quest introductoria, viaje City1↔City2, chat de mapa,
-persistencia/reconexión y las ciudades pobladas con contenido canónico (117
-perros, 75 NPCs, 65 piedras Metin) usando modelos reales.
+## Honest state summary
 
-Las **mecánicas profundas de RPG** están esencialmente sin empezar. El juego
-0.4.1 completo es un orden de magnitud mayor: ~150 archivos .cpp de servidor
-cubren progresión, skills, items complejos, sistemas sociales, motor de quests
-Lua, jefes, mazmorras y PvP. Esta es la hoja de deuda para cerrarlo.
+The port has a **playable end-to-end Alpha core**: authoritative movement, basic
+melee combat, simplified inventory/equipment, NPC shop (buying only), an
+introductory quest, City1↔City2 travel, map chat, persistence/reconnection and
+the cities populated with canonical content (117 dogs, 75 NPCs, 65 Metin stones)
+using real models.
 
-## Ruta crítica (mayor impacto / desbloqueo)
+The **deep RPG mechanics** are essentially untouched. The full 0.4.1 game is an
+order of magnitude larger: ~150 server .cpp files cover progression, skills,
+complex items, social systems, the Lua quest engine, bosses, dungeons and PvP.
+This is the debt sheet for closing that gap.
 
-1. **Niveles + EXP + puntos de estado** — corazón de la progresión RPG.
-2. **SP como recurso + framework de affects** — prerrequisito de skills, buffs
-   y pociones temporales.
-3. **Fórmula de combate real** (4 stats con efectos, ATT/DEF grade, defensa por
-   armadura, crítico).
-4. **Activar el contenido de campo ya presente** en los `.txt` de los 6 mapas
-   (jefes, oleadas, mobs variados) — victoria de bajo coste.
-5. **Skills activas por clase** + quickslots funcionales.
-6. **Refino +0..+9, sockets/gemas, bonos de item**.
-7. **Motor de quests** (Lua embebido o equivalente GDScript) — desbloquea
-   mazmorras, jefes scriptados y eventos.
-8. **Sistemas sociales**: party, exchange P2P, safebox, guild.
-9. **3 clases restantes** (Ninja/Sura/Shaman) × sexos.
-10. **Piedras Metin invocan oleadas** de mobs por umbral de HP.
+## Critical path (highest impact / unblocking)
 
----
-
-## 1. Progresión de personaje
-
-| Mecánica | Canónico | Godot | Prioridad |
-| --- | --- | --- | --- |
-| 4 clases (Warrior/Ninja/Sura/Shaman) × 2 sexos | 8 razas, stats base por job (`constants.cpp:16`) | Solo Warrior; sin sexo | ALTA |
-| Niveles 1→99 + tabla EXP (120 entradas) + level-up | `exp_table`, `PointChange POINT_EXP` (`char.cpp:2952`) | AUSENTE (nivel fijo 1, sin EXP) | ALTA |
-| Puntos de estado ST/HT/DX/IQ (3/nivel, reparto, reset, cap 90) | `do_stat`/`do_reset` (`cmd_general.cpp:720`) | STR/VIT fijos, no repartibles | ALTA |
-| Fórmulas HP/SP/stamina derivadas | `MaxHP=base+iRandomHP+HT*40`; `MaxSP=base+IQ*20` | Solo HP=600+VIT*40 | ALTA |
-| Creación (sexo/forma/apariencia/spawn disperso) | `NewPlayerTable2` (`input_login.cpp:361`) | Nombre+reino+Warrior, spawn fijo | MEDIA |
-| Resurrección (en sitio/town, penalización EXP, item, invuln.) | `do_restart`, `DeathPenalty` (`char_battle.cpp:300`) | Respawn auto a town, HP lleno | MEDIA |
-| Montura/caballo (30 niveles, 3 grados, combate montado) | `char_horse.cpp`, `horse_rider.cpp` | AUSENTE | BAJA |
-| Cambio de reino/imperio (nivel de cuenta) | `ChangeEmpire` (`char_change_empire.cpp`) | AUSENTE (solo viaje intra-reino) | BAJA |
-
-## 2. Combate y estadísticas
-
-| Mecánica | Canónico | Godot | Prioridad |
-| --- | --- | --- | --- |
-| Los 4 stats con efectos reales (ST→ATT, HT→HP/DEF, DX→hit/evade, IQ→SP/magia) | `ComputeBattlePoints` (`char.cpp:1977`) | STR/VIT como datos; DX/IQ ausentes | ALTA |
-| ATT_GRADE / DEF_GRADE, defensa por armadura | `char.cpp:2009-2096` | AUSENTE (daño base fijo) | ALTA |
-| Fórmula de daño (`Random(min,max)*2`, fAR, resta def) | `CalcMeleeDamage` (`battle.cpp:364`) | AUSENTE (daño determinista) | ALTA |
-| Crítico | `char_battle.cpp:1668` | AUSENTE | ALTA |
-| Penetración / bloqueo / esquiva | `char_battle.cpp:1697-1770` | AUSENTE | MEDIA |
-| Attack rating por DX (probabilidad de acierto) | `CalcAttackRating` (`battle.cpp:206`) | AUSENTE | ALTA |
-| Velocidad de ataque real (ATT_SPEED, daga 2x) | `battle.cpp:677` | Cooldown fijo por ticks | MEDIA |
-| Resistencias (arma/elemental/mágica/job/raza) | `battle.cpp:228-335` | AUSENTE | MEDIA |
-| Tipos de daño (melee/range/magic/fire/ice/elec/poison) | `char_battle.cpp:1556` | Un daño genérico | ALTA |
-| Framework de affects/buffs (CAffect, ProcessAffect) | `char_affect.cpp` | AUSENTE | ALTA |
-| DoT (veneno/fuego) | `char_resist.cpp:44` | AUSENTE | MEDIA |
-| Regeneración natural HP/SP | `recovery_event` (`char.cpp:2308`) | HP solo por poción/respawn | ALTA |
-| Robos HP/SP/oro, reflejo, mana shield/burn | `char_battle.cpp:1800-1947` | AUSENTE | BAJA |
-
-## 3. Habilidades / skills
-
-| Mecánica | Canónico | Godot | Prioridad |
-| --- | --- | --- | --- |
-| Skills activas por job/grupo (6 por grupo, 2 grupos/clase) | `char_skill.cpp:3361` | AUSENTE | ALTA |
-| SP como recurso de skill (coste, regen) | `char_skill.cpp:2456` | AUSENTE (gauge decorativo) | ALTA |
-| Puntos de habilidad (SKILL/SUB/HORSE), concesión por nivel | `char.cpp:3056` | AUSENTE | ALTA |
-| Quickslots funcionales (36 slots, ITEM/SKILL/COMMAND, teclas 1-4/F1-F4) | `char_quickslot.cpp` | AUSENTE (celdas decorativas) | ALTA |
-| Cooldowns de skill | `TSkillUseInfo` (`char_skill.cpp:95`) | Solo cooldown de auto-ataque | ALTA |
-| Skills pasivas/toggle (ComputePassiveSkill) | `char_skill.cpp:819` | AUSENTE | MEDIA |
-| Maestría M1/G1/P, aprendizaje por punto/libro/quest | `SkillLevelUp` (`char_skill.cpp:381`) | AUSENTE | MEDIA |
-| Guild skills, anti-skills, combo, chain lightning | `char_skill.cpp` | AUSENTE | BAJA |
-
-## 4. Items, inventario, equipo
-
-| Mecánica | Canónico | Godot | Prioridad |
-| --- | --- | --- | --- |
-| Inventario 90 (45×2) + cinturón 16 + ventana DS | `length.h:80` | 16 plano | ALTA |
-| 35 tipos + subtipos (armas/armaduras/consumibles) | `item_length.h` | 2 "kinds" | ALTA |
-| Ranuras de equipo (24: casco, pulsera, collar, zapatos, escudo, flechas, anillos, cinturón, costume…) | `EWearPositions` | 2 (weapon, body) | ALTA |
-| Refino +0..+9 (recetas, materiales, prob, fallo destruye) | `DoRefine` (`char_item.cpp:784`) | AUSENTE | ALTA |
-| Pergaminos de mejora (Chukbok/Yongsin/Musin/Yagong…) | `char_item.cpp:931` | AUSENTE | MEDIA |
-| Sockets (3) + gemas Metin (30% incrustar, rotura) | `char_item.cpp:4792` | AUSENTE | ALTA |
-| Bonos/atributos (7, nivel 5), añadir/cambiar bono | `char_item.cpp:4354` | AUSENTE | ALTA |
-| Dragon Soul (grados/pasos/fuerza/2 decks/extracción) | `char_dragonsoul.cpp` | AUSENTE | MEDIA |
-| Blend items, ítem mágico (AlterToMagicItem) | `blend_item.cpp` | AUSENTE | BAJA |
-| Antiflags (clase/reino/sexo/drop/sell), límites de uso | `item_length.h` | AUSENTE | MEDIA |
-| Durabilidad / expiración temporal | `TIMER_BASED_ON_WEAR` | AUSENTE | BAJA |
-
-## 5. Sistemas sociales y económicos
-
-| Mecánica | Canónico | Godot | Prioridad |
-| --- | --- | --- | --- |
-| Party/grupo (8 miembros, roles, bonos, reparto EXP/loot, heal, summon) | `party.cpp` (~1690) | AUSENTE | ALTA |
-| Exchange P2P (12 items, doble aceptación, atómico) | `exchange.cpp` | AUSENTE | ALTA |
-| Safebox/banco (135 celdas, contraseña, expansión) | `safebox.cpp` | AUSENTE | ALTA |
-| Tienda privada de jugador (montar puesto, 40 items) | `shop_manager.cpp` | AUSENTE | ALTA |
-| Tienda NPC: **venta** al NPC, sesión, shopEx, moneda secundaria | `shop.cpp`, `shopEx.cpp` | Solo compra | ALTA |
-| Guild (crear, 20 niveles, grados, skills, storage de oro) | `guild.cpp` (~2093) | AUSENTE | ALTA |
-| Guild war (field/battle/flag, 30 min, ladder) | `guild_war.cpp` | AUSENTE | MEDIA |
-| Messenger/amigos (lista, estado online, solicitudes) | `messenger_manager.cpp` | AUSENTE | MEDIA |
-| Auction/mercado (4 tableros: subasta/venta/deseo/pujas) | `auction_manager.cpp` (~1377) | AUSENTE | MEDIA-BAJA |
-| Mall/tienda de objetos | `char.cpp:5470` | AUSENTE | BAJA |
-| Marriage/matrimonio | `marriage.cpp` | AUSENTE | BAJA |
-
-## 6. Contenido del mundo
-
-| Mecánica | Canónico | Godot | Prioridad |
-| --- | --- | --- | --- |
-| Motor de quests (Lua, 23 tipos de evento, diálogos, ~25 tablas de funciones) | `quest*.cpp`, `questlua_*.cpp` | 1 quest hardcodeada en GDScript | ALTA |
-| IA de mobs (huida, patrulla, helper, party de mobs, por rango, guardias PK) | `char_state.cpp`, `char_battle.cpp` | Aggro+chase+leash de 1 tipo | ALTA |
-| Piedras Metin invocan oleadas por umbral de HP + vinculan EXP | `__StateIdle_Stone` (`char_state.cpp:388`) | Destructible+drop, sin oleadas | ALTA |
-| Jefes/bosses (rango BOSS/KING, drops especiales) | `boss.txt`, `char_battle.cpp` | Ingerido, no spawneado | ALTA |
-| Activar contenido de campo ya en los `.txt` (jefes, grupos, mobs variados) | `regen.txt/boss.txt/stone.txt` de los 6 mapas | Solo perro 101 + metins | ALTA |
-| Regen temporizado real + grupos/party + ANYWHERE + EXCEPTION | `regen.cpp` | Datos fieles, runtime mínimo | ALTA |
-| Mazmorras/dungeons (instancias ≥10000, API `d.*`) | `dungeon.cpp`, `questlua_dungeon.cpp` | AUSENTE | MEDIA |
-| Arena/PvP/duelos/guerra de 3 reinos + flags PK | `arena.cpp`, `pvp.cpp`, `threeway_war.cpp` | AUSENTE (solo jugador→mob) | MEDIA |
-| Profesiones (pesca, minería, cubo/craft) | `fishing.cpp`, `mining.cpp`, `cube.cpp` | AUSENTE | BAJA-MEDIA |
-| Castillos/asedios/construcción de gremio | `castle.cpp`, `building.cpp` | AUSENTE | BAJA |
-| Eventos globales (OX, Navidad, boda, monarca) | `OXEvent.cpp`, `monarch.cpp`… | AUSENTE | BAJA |
+1. **Levels + EXP + status points** — the heart of RPG progression.
+2. **SP as a resource + affect framework** — a prerequisite for skills, buffs and
+   temporary potions.
+3. **The real combat formula** (4 stats with effects, ATT/DEF grade, armour
+   defence, criticals).
+4. **Activate the field content already present** in the `.txt` files of the 6
+   maps (bosses, waves, varied mobs) — a cheap win.
+5. **Active per-class skills** + working quickslots.
+6. **Refine +0..+9, sockets/gems, item bonuses**.
+7. **Quest engine** (embedded Lua or a GDScript equivalent) — unblocks dungeons,
+   scripted bosses and events.
+8. **Social systems**: party, P2P exchange, safebox, guild.
+9. **The 3 remaining classes** (Ninja/Sura/Shaman) × sexes.
+10. **Metin stones summoning waves** of mobs at HP thresholds.
 
 ---
 
-## Nota de método
+## 1. Character progression
 
-Las 6 auditorías fueron de solo lectura sobre las fuentes canónicas inmutables,
-con referencias a archivo/línea verificadas. Los estados PARCIAL indican una
-base extensible ya presente en el port (p.ej. el modelo de inventario, el bucle
-de combate, el pipeline de personajes) sobre la que construir la mecánica
-completa, no una reimplementación desde cero.
+| Mechanic | Canonical | Godot | Priority |
+| --- | --- | --- | --- |
+| 4 classes (Warrior/Ninja/Sura/Shaman) × 2 sexes | 8 races, per-job base stats (`constants.cpp:16`) | Warrior only; no sex | HIGH |
+| Levels 1→99 + EXP table (120 entries) + level-up | `exp_table`, `PointChange POINT_EXP` (`char.cpp:2952`) | MISSING (fixed level 1, no EXP) | HIGH |
+| Status points ST/HT/DX/IQ (3/level, allocation, reset, cap 90) | `do_stat`/`do_reset` (`cmd_general.cpp:720`) | STR/VIT fixed, not allocatable | HIGH |
+| Derived HP/SP/stamina formulas | `MaxHP=base+iRandomHP+HT*40`; `MaxSP=base+IQ*20` | Only HP=600+VIT*40 | HIGH |
+| Creation (sex/shape/appearance/scattered spawn) | `NewPlayerTable2` (`input_login.cpp:361`) | Name+realm+Warrior, fixed spawn | MEDIUM |
+| Resurrection (in place/town, EXP penalty, item, invuln.) | `do_restart`, `DeathPenalty` (`char_battle.cpp:300`) | Auto respawn to town, full HP | MEDIUM |
+| Mount/horse (30 levels, 3 grades, mounted combat) | `char_horse.cpp`, `horse_rider.cpp` | MISSING | LOW |
+| Realm/empire change (account level) | `ChangeEmpire` (`char_change_empire.cpp`) | MISSING (intra-realm travel only) | LOW |
+
+## 2. Combat and statistics
+
+| Mechanic | Canonical | Godot | Priority |
+| --- | --- | --- | --- |
+| All 4 stats with real effects (ST→ATT, HT→HP/DEF, DX→hit/evade, IQ→SP/magic) | `ComputeBattlePoints` (`char.cpp:1977`) | STR/VIT as data; DX/IQ missing | HIGH |
+| ATT_GRADE / DEF_GRADE, armour defence | `char.cpp:2009-2096` | MISSING (fixed base damage) | HIGH |
+| Damage formula (`Random(min,max)*2`, fAR, defence subtraction) | `CalcMeleeDamage` (`battle.cpp:364`) | MISSING (deterministic damage) | HIGH |
+| Critical hits | `char_battle.cpp:1668` | MISSING | HIGH |
+| Penetration / block / dodge | `char_battle.cpp:1697-1770` | MISSING | MEDIUM |
+| Attack rating from DX (hit chance) | `CalcAttackRating` (`battle.cpp:206`) | MISSING | HIGH |
+| Real attack speed (ATT_SPEED, dagger 2x) | `battle.cpp:677` | Fixed cooldown in ticks | MEDIUM |
+| Resistances (weapon/elemental/magic/job/race) | `battle.cpp:228-335` | MISSING | MEDIUM |
+| Damage types (melee/range/magic/fire/ice/elec/poison) | `char_battle.cpp:1556` | One generic damage | HIGH |
+| Affect/buff framework (CAffect, ProcessAffect) | `char_affect.cpp` | MISSING | HIGH |
+| DoT (poison/fire) | `char_resist.cpp:44` | MISSING | MEDIUM |
+| Natural HP/SP regeneration | `recovery_event` (`char.cpp:2308`) | HP only from potion/respawn | HIGH |
+| HP/SP/gold steal, reflect, mana shield/burn | `char_battle.cpp:1800-1947` | MISSING | LOW |
+
+## 3. Abilities / skills
+
+| Mechanic | Canonical | Godot | Priority |
+| --- | --- | --- | --- |
+| Active skills per job/group (6 per group, 2 groups/class) | `char_skill.cpp:3361` | MISSING | HIGH |
+| SP as a skill resource (cost, regen) | `char_skill.cpp:2456` | MISSING (decorative gauge) | HIGH |
+| Skill points (SKILL/SUB/HORSE), granted per level | `char.cpp:3056` | MISSING | HIGH |
+| Working quickslots (36 slots, ITEM/SKILL/COMMAND, keys 1-4/F1-F4) | `char_quickslot.cpp` | MISSING (decorative cells) | HIGH |
+| Skill cooldowns | `TSkillUseInfo` (`char_skill.cpp:95`) | Auto-attack cooldown only | HIGH |
+| Passive/toggle skills (ComputePassiveSkill) | `char_skill.cpp:819` | MISSING | MEDIUM |
+| M1/G1/P mastery, learning by point/book/quest | `SkillLevelUp` (`char_skill.cpp:381`) | MISSING | MEDIUM |
+| Guild skills, anti-skills, combo, chain lightning | `char_skill.cpp` | MISSING | LOW |
+
+## 4. Items, inventory, equipment
+
+| Mechanic | Canonical | Godot | Priority |
+| --- | --- | --- | --- |
+| 90-slot inventory (45×2) + 16 belt + DS window | `length.h:80` | Flat 16 | HIGH |
+| 35 types + subtypes (weapons/armour/consumables) | `item_length.h` | 2 "kinds" | HIGH |
+| Equipment slots (24: helmet, bracelet, necklace, shoes, shield, arrows, rings, belt, costume…) | `EWearPositions` | 2 (weapon, body) | HIGH |
+| Refine +0..+9 (recipes, materials, probability, failure destroys) | `DoRefine` (`char_item.cpp:784`) | MISSING | HIGH |
+| Upgrade scrolls (Chukbok/Yongsin/Musin/Yagong…) | `char_item.cpp:931` | MISSING | MEDIUM |
+| Sockets (3) + Metin gems (30% socketing, breakage) | `char_item.cpp:4792` | MISSING | HIGH |
+| Bonuses/attributes (7, level 5), add/change bonus | `char_item.cpp:4354` | MISSING | HIGH |
+| Dragon Soul (grades/steps/strength/2 decks/extraction) | `char_dragonsoul.cpp` | MISSING | MEDIUM |
+| Blend items, magic item (AlterToMagicItem) | `blend_item.cpp` | MISSING | LOW |
+| Antiflags (class/realm/sex/drop/sell), usage limits | `item_length.h` | MISSING | MEDIUM |
+| Durability / time-based expiry | `TIMER_BASED_ON_WEAR` | MISSING | LOW |
+
+## 5. Social and economic systems
+
+| Mechanic | Canonical | Godot | Priority |
+| --- | --- | --- | --- |
+| Party (8 members, roles, bonuses, EXP/loot sharing, heal, summon) | `party.cpp` (~1690) | MISSING | HIGH |
+| P2P exchange (12 items, double acceptance, atomic) | `exchange.cpp` | MISSING | HIGH |
+| Safebox/bank (135 cells, password, expansion) | `safebox.cpp` | MISSING | HIGH |
+| Private player shop (set up a stall, 40 items) | `shop_manager.cpp` | MISSING | HIGH |
+| NPC shop: **selling** to the NPC, session, shopEx, secondary currency | `shop.cpp`, `shopEx.cpp` | Buying only | HIGH |
+| Guild (create, 20 levels, ranks, skills, gold storage) | `guild.cpp` (~2093) | MISSING | HIGH |
+| Guild war (field/battle/flag, 30 min, ladder) | `guild_war.cpp` | MISSING | MEDIUM |
+| Messenger/friends (list, online status, requests) | `messenger_manager.cpp` | MISSING | MEDIUM |
+| Auction/market (4 boards: auction/sale/wish/bids) | `auction_manager.cpp` (~1377) | MISSING | MEDIUM-LOW |
+| Mall/item shop | `char.cpp:5470` | MISSING | LOW |
+| Marriage | `marriage.cpp` | MISSING | LOW |
+
+## 6. World content
+
+| Mechanic | Canonical | Godot | Priority |
+| --- | --- | --- | --- |
+| Quest engine (Lua, 23 event types, dialogues, ~25 function tables) | `quest*.cpp`, `questlua_*.cpp` | 1 quest hardcoded in GDScript | HIGH |
+| Mob AI (fleeing, patrol, helper, mob party, by rank, PK guards) | `char_state.cpp`, `char_battle.cpp` | Aggro+chase+leash for one type | HIGH |
+| Metin stones summon waves at HP thresholds + bind EXP | `__StateIdle_Stone` (`char_state.cpp:388`) | Destructible+drop, no waves | HIGH |
+| Bosses (BOSS/KING rank, special drops) | `boss.txt`, `char_battle.cpp` | Ingested, not spawned | HIGH |
+| Activate field content already in the `.txt` files (bosses, groups, varied mobs) | `regen.txt/boss.txt/stone.txt` of the 6 maps | Only dog 101 + metins | HIGH |
+| Real timed regen + groups/party + ANYWHERE + EXCEPTION | `regen.cpp` | Faithful data, minimal runtime | HIGH |
+| Dungeons (instances ≥10000, `d.*` API) | `dungeon.cpp`, `questlua_dungeon.cpp` | MISSING | MEDIUM |
+| Arena/PvP/duels/three-realm war + PK flags | `arena.cpp`, `pvp.cpp`, `threeway_war.cpp` | MISSING (player→mob only) | MEDIUM |
+| Professions (fishing, mining, cube/craft) | `fishing.cpp`, `mining.cpp`, `cube.cpp` | MISSING | LOW-MEDIUM |
+| Castles/sieges/guild building | `castle.cpp`, `building.cpp` | MISSING | LOW |
+| Global events (OX, Christmas, wedding, monarch) | `OXEvent.cpp`, `monarch.cpp`… | MISSING | LOW |
+
+---
+
+## Method note
+
+All 6 audits were read-only over the immutable canonical sources, with verified
+file/line references. PARTIAL states indicate an extensible base already present
+in the port (e.g. the inventory model, the combat loop, the character pipeline)
+to build the full mechanic on, not a reimplementation from scratch.

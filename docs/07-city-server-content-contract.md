@@ -1,57 +1,57 @@
-# Contrato de contenido servidor City1/City2
+# City1/City2 server content contract
 
-## Resultado
+## Result
 
-`convert_city_server_content.py` reconstruye las posiciones `Town.txt` y todas
-las reglas de `npc.txt`, `regen.txt`, `stone.txt` y `boss.txt` de los seis mapas.
-El resultado conserva los vnums originales y las coordenadas globales; no
-inventa NPC, mobs o spawns para llenar huecos.
+`convert_city_server_content.py` reconstructs the `Town.txt` positions and every
+rule in `npc.txt`, `regen.txt`, `stone.txt` and `boss.txt` for the six maps. The
+result preserves the original vnums and global coordinates; it does not invent
+NPCs, mobs or spawns to fill gaps.
 
-| Mapa | Reglas | Vnums únicos |
+| Map | Rules | Unique vnums |
 |---|---:|---:|
-| `metin2_map_a1` | 1.052 | 70 |
+| `metin2_map_a1` | 1,052 | 70 |
 | `metin2_map_a3` | 597 | 61 |
-| `metin2_map_b1` | 1.037 | 71 |
+| `metin2_map_b1` | 1,037 | 71 |
 | `metin2_map_b3` | 550 | 61 |
-| `metin2_map_c1` | 1.048 | 71 |
+| `metin2_map_c1` | 1,048 | 71 |
 | `metin2_map_c3` | 595 | 61 |
-| **Total** | **4.879** | — |
+| **Total** | **4,879** | — |
 
-Cada `server_content_manifest.json` declara el esquema
-`metin2.city_server_content` versión 1, commit de servidor, hashes de las seis
-fuentes, posición local/global/Godot, área, dirección, tiempo de respawn,
-cantidad máxima, agresividad y referencia a fichero/línea.
+Each `server_content_manifest.json` declares the `metin2.city_server_content`
+schema version 1, the server commit, hashes of the six sources, the
+local/global/Godot position, area, direction, respawn time, maximum count,
+aggressiveness and a file/line reference.
 
-## Semántica conservada
+## Preserved semantics
 
-El parser sigue `src/game/src/regen.cpp`:
+The parser follows `src/game/src/regen.cpp`:
 
-- `m`: mob/NPC individual;
-- `g`: grupo;
-- `ga`: grupo agresivo;
-- `e`: área de exclusión sin vnum;
-- `r`: grupo de grupos;
-- `s`: spawn libre del mapa.
+- `m`: individual mob/NPC;
+- `g`: group;
+- `ga`: aggressive group;
+- `e`: exclusion area with no vnum;
+- `r`: group of groups;
+- `s`: free map spawn.
 
-La duración acumula sufijos `h/m/s` como el legado; una cadena de dígitos sin
-sufijo vale cero. El campo de porcentaje se conserva como
-`percent_legacy_ignored`, porque el lector 0.4.1 lo consume pero no lo aplica.
-Resolver `group`/`group_group` contra sus tablas y ejecutar respawns pertenece a
-la simulación autoritativa, no al conversor.
+Duration accumulates `h/m/s` suffixes like the legacy code; a digit string with
+no suffix is worth zero. The percentage field is preserved as
+`percent_legacy_ignored`, because the 0.4.1 reader consumes it but never applies
+it. Resolving `group`/`group_group` against their tables and running respawns
+belongs to the authoritative simulation, not to the converter.
 
-## Consumo y validación
+## Consumption and validation
 
-`godot/server/content/city_content_catalog.gd` carga los seis manifiestos como
-una unidad y falla cerrado. Verifica esquema y campos exactos, identidad del
-mapa, presencia/formato de hashes, conteos, vnums, IDs únicos, Town, bases globales,
-transformación centrada y límites de cada centro de spawn. Expone consultas por
-mapa/vnum y las parejas Alpha `1↔3`, `21↔23`, `41↔43`.
+`godot/server/content/city_content_catalog.gd` loads the six manifests as a unit
+and fails closed. It verifies the schema and exact fields, map identity, hash
+presence/format, counts, vnums, unique IDs, Town, global bases, the centred
+transform and the bounds of every spawn centre. It exposes per-map/per-vnum
+queries and the Alpha pairs `1↔3`, `21↔23`, `41↔43`.
 
-Las parejas son una decisión de recorrido de la Alpha, no una afirmación de que
-el servidor 0.4.1 contuviera un único portal canónico. El destino usa el Town
-general original y debe someterse a las reglas de viaje del gameplay.
+The pairs are an Alpha routing decision, not a claim that the 0.4.1 server
+contained a single canonical portal. The destination uses the original general
+Town and must be subject to the gameplay travel rules.
 
-Reproducción:
+Reproduction:
 
 ```bash
 python3 tools/convert_city_server_content.py
@@ -60,11 +60,12 @@ godot --headless --path godot \
   --content-root="$PWD/generated/maps"
 ```
 
-La validación cruza además cada Town con `server_attr`; los seis son caminables.
-Los artefactos derivados permanecen en `generated/`, fuera de Git.
+Validation additionally cross-checks every Town against `server_attr`; all six
+are walkable. The derived artifacts stay in `generated/`, outside Git.
 
-## Límite actual
+## Current limit
 
-El catálogo hace los datos consumibles, pero no afirma que ya existan entidades
-vivas. Instanciación, interés, IA, combate, drop y respawn solo cuentan cuando
-la suite de gameplay autoritativo los recorra y el cliente los reciba por red.
+The catalog makes the data consumable, but it does not claim that living
+entities already exist. Instantiation, interest management, AI, combat, drops
+and respawn only count once the authoritative gameplay suite exercises them and
+the client receives them over the network.

@@ -1,78 +1,78 @@
-# Arquitectura objetivo
+# Target architecture
 
-## Decisión central
+## Core decision
 
-Cliente y servidor viven en un único proyecto Godot 4.7 con tres dominios:
-client, server y shared. Son ejecutables/exports distintos por rol, no el mismo
-proceso en producción. El servidor arranca en modo headless y no instancia
-render, audio ni UI.
+Client and server live in a single Godot 4.7 project with three domains:
+`client`, `server` and `shared`. They are distinct executables/exports per role,
+not the same process in production. The server boots headless and instantiates no
+rendering, audio or UI.
 
-Godot documenta el modo headless y exports dedicados de servidor, incluida la
-posibilidad de eliminar recursos visuales del PCK:
+Godot documents headless mode and dedicated server exports, including the option
+to strip visual resources from the PCK:
 https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_dedicated_servers.html
 
-## Topología
+## Topology
 
 ~~~mermaid
 flowchart LR
-  C[Cliente Godot] -->|login seguro| A[Servicio de sesión/auth]
-  C -->|comandos + snapshots| Z[Zone server Godot headless]
-  A --> P[Adaptador de persistencia]
+  C[Godot client] -->|secure login| A[Session/auth service]
+  C -->|commands + snapshots| Z[Headless Godot zone server]
+  A --> P[Persistence adapter]
   Z --> P
-  P --> DB[(MariaDB de transición)]
-  Z --> D[Contenido compartido versionado]
+  P --> DB[(Transitional MariaDB)]
+  Z --> D[Versioned shared content]
   C --> D
-  RAW[Fuente 0.4.1 inmutable] --> CONV[Conversores deterministas]
+  RAW[Immutable 0.4.1 source] --> CONV[Deterministic converters]
   CONV --> D
-  OBS[Métricas, logs y trazas] --- A
+  OBS[Metrics, logs and traces] --- A
   OBS --- Z
 ~~~
 
-Auth puede empezar como rol del mismo proyecto y separarse como servicio cuando
-la carga u operación lo justifique. El zone server es autoritativo. El cliente
-nunca accede directamente a la base de datos.
+Auth can start as a role of the same project and be split into a service when
+load or operations justify it. The zone server is authoritative. The client never
+accesses the database directly.
 
-## Estructura prevista
+## Planned structure
 
 ~~~text
 godot/
-  client/       cámara, input, render, UI y presentación
-  server/       sesión, zonas, validación y adaptadores
-  shared/       contratos, IDs, reglas puras y contenido
-  tests/        pruebas headless de ambos roles
-tools/          auditoría y conversores offline
-config/         rutas locales y políticas explícitas
-docs/           arquitectura, ADR, alcance y runbooks
-generated/      output local no versionado de assets
+  client/       camera, input, rendering, UI and presentation
+  server/       session, zones, validation and adapters
+  shared/       contracts, IDs, pure rules and content
+  tests/        headless tests for both roles
+tools/          audit and offline converters
+config/         local paths and explicit policies
+docs/           architecture, ADRs, scope and runbooks
+generated/      local, unversioned asset output
 ~~~
 
-Shared no puede depender de client. Las reglas compartidas deben funcionar en
-headless y aceptar reloj/RNG como dependencias para poder probarse. Server puede
-usar shared; client usa los contratos y una réplica de presentación, no autoridad.
+`shared` must not depend on `client`. The shared rules have to work headless and
+accept the clock/RNG as dependencies so they can be tested. `server` may use
+`shared`; `client` uses the contracts and a presentation replica, not authority.
 
-## Roles de runtime
+## Runtime roles
 
-- client: ventana, input, render, audio, UI, predicción e interpolación;
-- zone_server: simulación fija, interés espacial, validación, combate y spawns;
-- auth: autenticación, ticket de sesión y selección de personaje;
-- tooling: validadores/importadores que no se incluyen en una build pública.
+- client: window, input, rendering, audio, UI, prediction and interpolation;
+- zone_server: fixed simulation, spatial interest, validation, combat and spawns;
+- auth: authentication, session ticket and character selection;
+- tooling: validators/importers that are not included in a public build.
 
-El scaffold actual detecta el rol por argumento. En producción cada preset
-fijará un rol y las feature tags correspondientes; no se confiará únicamente en
-que el operador escriba bien un argumento.
+The current scaffold detects the role from an argument. In production each preset
+will pin a role and the corresponding feature tags; we will not rely solely on
+the operator typing an argument correctly.
 
-## Coordenadas
+## Coordinates
 
-La verdad interoperable conserva enteros Metin2 para evitar drift al persistir,
-comparar o ejecutar reglas:
+The interoperable truth keeps Metin2 integers to avoid drift when persisting,
+comparing or running rules:
 
-- 100 unidades Metin2 equivalen a 1 metro;
-- CELLSCALE 200 equivale a una celda de 2 metros;
-- un sector de 128 celdas mide 25.600 unidades o 256 metros;
-- BasePosition se conserva como origen global entero;
-- dentro de Godot cada mapa se centra en su propio origen local.
+- 100 Metin2 units equal 1 metre;
+- CELLSCALE 200 equals a 2-metre cell;
+- a 128-cell sector measures 25,600 units, or 256 metres;
+- BasePosition is preserved as an integer global origin;
+- inside Godot each map is centred on its own local origin.
 
-Conversión conceptual para un mapa:
+Conceptual conversion for one map:
 
 ~~~text
 source_global = base_position + source_local
@@ -81,93 +81,92 @@ godot_z = -(source_local_y - map_height / 2) / 100
 godot_y = source_height / 100
 ~~~
 
-La inversión de eje necesaria para igualar el cliente original se encapsulará
-en SourceTransform y se fijará con fixtures, nunca repartida por scripts.
+The axis inversion needed to match the original client is encapsulated in
+`SourceTransform` and pinned with fixtures, never scattered across scripts.
 
-Godot recomienda mantener mapas separados cerca de su origen cuando el mundo se
-divide en niveles, en vez de activar coordenadas de doble precisión sin
-necesidad:
+Godot recommends keeping separate maps close to their origin when the world is
+split into levels, instead of enabling double-precision coordinates
+unnecessarily:
 https://docs.godotengine.org/en/4.7/tutorials/physics/large_world_coordinates.html
 
-Esta decisión se registra en docs/decisions/0002-coordenadas-locales-por-mapa.md.
+This decision is recorded in
+docs/decisions/0002-coordenadas-locales-por-mapa.md.
 
-## Simulación y red
+## Simulation and networking
 
-- Tick de servidor fijo, con frecuencia decidida tras medir combate y carga.
-- El cliente envía intención/comandos, no posiciones finales ni resultados.
-- Cada comando lleva sesión, secuencia, versión y límites de tamaño.
-- Snapshots llevan tick/sequence y deltas sobre estado conocido.
-- La selección de transporte queda detrás de una interfaz hasta que el spike
-  mida ENet/UDP frente a los requisitos reales.
-- Login y recuperación de cuenta usan un canal seguro independiente del
-  protocolo de gameplay.
-- Ningún Variant u Object arbitrario se deserializa desde tráfico no confiable.
-- Las operaciones económicas tienen ID idempotente y transacción en servidor.
+- Fixed server tick, at a rate decided after measuring combat and load.
+- The client sends intent/commands, not final positions or results.
+- Every command carries a session, sequence, version and size limits.
+- Snapshots carry tick/sequence and deltas over known state.
+- Transport selection stays behind an interface until the spike measures
+  ENet/UDP against the real requirements.
+- Login and account recovery use a secure channel independent of the gameplay
+  protocol.
+- No arbitrary `Variant` or `Object` is deserialized from untrusted traffic.
+- Economic operations have an idempotent ID and a server-side transaction.
 
-El primer hito utiliza dos clientes reales y simulación de pérdida/jitter. Las
-pruebas de bots y soak fijarán la frecuencia y presupuestos definitivos antes de
-escalar.
+The first milestone uses two real clients plus loss/jitter simulation. Bot and
+soak tests will pin the definitive rate and budgets before scaling.
 
-## Contenido
+## Content
 
-La cadena es:
+The chain is:
 
 ~~~text
-raw fijado → parser estricto → modelo intermedio → validación →
-artefacto abierto → importación Godot → manifiesto con hashes
+pinned raw → strict parser → intermediate model → validation →
+open artifact → Godot import → manifest with hashes
 ~~~
 
-Los conversores se ejecutan offline. Para formatos abiertos puede añadirse un
-EditorImportPlugin; Godot ofrece esa extensión de importación:
+The converters run offline. For open formats an `EditorImportPlugin` may be
+added; Godot provides that import extension point:
 https://docs.godotengine.org/en/stable/tutorials/plugins/editor/import_plugins.html
 
-El runtime carga manifiestos por ID estable y content hash, no busca assets
-mediante rutas Windows antiguas. Cliente y servidor reciben la misma versión de
-catálogo, aunque el export del servidor excluya geometría/texturas.
+The runtime loads manifests by stable ID and content hash; it does not look up
+assets through old Windows paths. Client and server receive the same catalog
+version, even though the server export excludes geometry/textures.
 
-## Persistencia
+## Persistence
 
-La primera versión usa un adaptador compatible con MariaDB para reducir el
-riesgo de migración:
+The first version uses a MariaDB-compatible adapter to reduce migration risk:
 
-- repositorios separados para Account, Character, Inventory, Quest y Guild;
-- queries parametrizadas y tipos de ancho fijo;
-- migraciones de esquema versionadas;
-- transacciones e idempotencia en moneda/items;
-- snapshots/backups antes de cada ensayo;
-- ningún SQL dentro de nodos de gameplay.
+- separate repositories for Account, Character, Inventory, Quest and Guild;
+- parameterized queries and fixed-width types;
+- versioned schema migrations;
+- transactions and idempotency for currency/items;
+- snapshots/backups before every rehearsal;
+- no SQL inside gameplay nodes.
 
-Una vez haya pruebas de compatibilidad se decide si conservar o reemplazar el
-esquema. La arquitectura no ata las reglas al layout heredado.
+Once compatibility tests exist, we decide whether to keep or replace the schema.
+The architecture does not tie the rules to the legacy layout.
 
-## Lenguajes y extensiones
+## Languages and extensions
 
-GDScript es la opción inicial para escenas, orquestación y reglas fáciles de
-iterar. C++ mediante GDExtension solo se usa tras perfilar un cuello de botella
-o cuando un conversor/librería autorizada lo exija. El C++ antiguo no se enlaza
-en bloque: mezclar su memoria, SQL, red y macros con Godot conservaría justo los
-riesgos que se quieren retirar.
+GDScript is the initial choice for scenes, orchestration and rules that need
+fast iteration. C++ via GDExtension is used only after profiling a bottleneck, or
+when an authorized converter/library demands it. The old C++ is not linked
+wholesale: mixing its memory, SQL, networking and macros into Godot would
+preserve exactly the risks we want to retire.
 
-## Seguridad y operación
+## Security and operations
 
-- Builds de cliente y servidor separados, con allowlist de recursos.
-- Secrets fuera del repositorio y del PCK.
-- Límites de frecuencia/tamaño y validación semántica por comando.
-- Logs estructurados con request/session/character ID, sin credenciales.
-- Métricas de tick, latencia, colas, fallos DB y operaciones económicas.
-- Backup/restore, shutdown ordenado y health checks.
-- Fuzzing de parsers de assets y paquetes antes de procesar datos no confiables.
+- Separate client and server builds, with a resource allowlist.
+- Secrets outside the repository and the PCK.
+- Rate/size limits and semantic validation per command.
+- Structured logs with request/session/character ID, without credentials.
+- Metrics for tick, latency, queues, DB failures and economic operations.
+- Backup/restore, orderly shutdown and health checks.
+- Fuzzing of asset and packet parsers before processing untrusted data.
 
-## Decisiones pendientes que requieren spike
+## Pending decisions that require a spike
 
-1. Derechos, GLB directo y actores/animación de GR2; la viabilidad de malla
-   rígida ya está demostrada.
-2. Conversión o sustitución de SPT.
-3. Modelo intermedio y renderer de MSE.
-4. Transporte y frecuencia de tick bajo carga representativa.
-5. Estrategia final de navegación en terrenos por sectores.
-6. Esquema MariaDB definitivo frente a migración gradual.
-7. Tecnología del launcher/parcheador.
+1. Rights, direct GLB and GR2 actors/animation; rigid-mesh viability is already
+   demonstrated.
+2. SPT conversion or substitution.
+3. MSE intermediate model and renderer.
+4. Transport and tick rate under representative load.
+5. Final navigation strategy on sector-based terrain.
+6. Definitive MariaDB schema versus gradual migration.
+7. Launcher/patcher technology.
 
-No se congelará ninguna de estas decisiones por intuición: cada spike termina
-con fixture, medición, riesgos y una ADR.
+None of these decisions will be frozen on intuition: every spike ends with a
+fixture, measurements, risks and an ADR.

@@ -1,72 +1,74 @@
-# Base autoritativa del servidor
+# Authoritative server foundation
 
-Este milestone introduce el núcleo de simulación y persistencia sobre el que se
-conectarán auth y transporte. No abre puertos ni simula una sesión de red.
+This milestone introduces the simulation and persistence core that auth and
+transport will later plug into. It opens no ports and does not simulate a
+network session.
 
-## Contratos actuales
+## Current contracts
 
-- `protocol_v1.gd` acepta únicamente JSON primitivo con campos exactos. Un
-  `move_intent` mide como máximo 512 bytes, usa versión explícita, sesión ASCII
-  de hasta 64 bytes, secuencia acotada ejes enteros entre -1000 y 1000.
-- El cliente entrega intención, nunca una posición final. El mundo integra esa
-  intención a 20 Hz y publica snapshots validados a 10 Hz.
-- Un `world_snapshot` lleva tick, secuencia, posiciones canónicas enteras y el
-  último input aceptado de cada entidad. Se limita a 256 jugadores y 64 KiB;
-  la zona actual limita su población a 128.
-- Repetir una secuencia no vuelve a aplicar el comando. Los saltos mayores de
-  120 también se rechazan, evitando que un paquete fuerce a descartar todo el
-  espacio de secuencia restante.
-- `join_player` presupone que auth ya autorizó sesión y personaje. Si una nueva
-  sesión autorizada reclama un personaje todavía conectado, sustituye el
-  binding de sesión y reutiliza la misma entidad. La sesión anterior deja de
-  tener autoridad y nunca aparece un clon en la zona. El resultado declara
-  `next_input_sequence`, que el cliente debe instalar al enlazar la sesión.
+- `protocol_v1.gd` accepts only primitive JSON with exact fields. A
+  `move_intent` is at most 512 bytes, uses an explicit version, an ASCII session
+  of up to 64 bytes, a bounded sequence and integer axes between -1000 and 1000.
+- The client submits intent, never a final position. The world integrates that
+  intent at 20 Hz and publishes validated snapshots at 10 Hz.
+- A `world_snapshot` carries the tick, sequence, canonical integer positions and
+  each entity's last accepted input. It is capped at 256 players and 64 KiB; the
+  current zone caps its population at 128.
+- Replaying a sequence does not re-apply the command. Jumps larger than 120 are
+  also rejected, preventing a single packet from forcing the rest of the
+  sequence space to be discarded.
+- `join_player` assumes auth already authorized the session and character. If a
+  newly authorized session claims a character that is still connected, it
+  replaces the session binding and reuses the same entity. The previous session
+  loses authority and no clone ever appears in the zone. The result declares
+  `next_input_sequence`, which the client must install when binding the session.
 
-El transporte futuro debe entregar a `decode_client_packet()` los bytes
-originales antes de invocar el mundo. No debe deserializar `Variant`, `Object`
-ni llamar métodos RPC arbitrarios desde datos no confiables.
+Future transport must hand `decode_client_packet()` the original bytes before
+invoking the world. It must not deserialize `Variant` or `Object`, nor call
+arbitrary RPC methods from untrusted data.
 
-## Persistencia
+## Persistence
 
-`character_repository.gd` es el puerto de persistencia. El adaptador de
-desarrollo `json_file_character_repository.gd` guarda un documento versionado
-por personaje. Escribe y hace `flush` en un temporal del mismo directorio y
-después lo renombra sobre el destino. Esa sustitución es atómica en Linux, el
-target de Alpha 0.1; no existe fallback `borrar → renombrar` que deje una
-ventana sin registro.
+`character_repository.gd` is the persistence port. The development adapter
+`json_file_character_repository.gd` stores one versioned document per character.
+It writes and flushes to a temporary file in the same directory and then renames
+it over the destination. That replacement is atomic on Linux, the Alpha 0.1
+target; there is no `delete → rename` fallback that would leave a window with no
+record.
 
-El adaptador MariaDB sigue pendiente. El mundo no contiene rutas, JSON ni SQL,
-por lo que puede añadirse sin cambiar las reglas de simulación.
+The MariaDB adapter is still pending. The world contains no paths, JSON or SQL,
+so it can be added without changing the simulation rules.
 
-El runtime guarda todos los personajes conectados cada 30 segundos, además de
-la salida y el cierre ordenado. La sustitución por rename es atómica para otros
-procesos en Linux, pero el API GDScript no permite sincronizar el directorio:
-no se promete durabilidad ante un corte eléctrico en este adaptador de Alpha.
+The runtime saves every connected character every 30 seconds, plus on logout and
+orderly shutdown. Rename-based replacement is atomic with respect to other
+processes on Linux, but the GDScript API cannot sync the directory: this Alpha
+adapter promises no durability against a power loss.
 
-## Decisiones provisionales y deuda visible
+## Provisional decisions and visible debt
 
-- El servidor heredado recibía un destino `lX/lY`, rechazaba desplazamientos de
-  más de 25 m a pie y después interpolaba el movimiento. Véanse
-  `src/game/src/input_main.cpp`, función `CInputMain::Move`, y
-  `src/game/src/char.cpp`, funciones `GetMoveMotionSpeed` y `Move`, en la fuente
-  canónica 0.4.1. El nuevo protocolo no conserva esa confianza en el destino:
-  usa ejes e integración autoritativa.
-- La velocidad inicial es 300 unidades Metin2/s (3 m/s), el fallback que usa
-  `GetMoveMotionSpeed` cuando falta un motion. Debe sustituirse por reglas de
-  clase/estado verificadas con un actor real; no afirma paridad definitiva.
-- Los límites rectangulares de los seis mapas proceden de sus `setting.txt`.
-  El runtime carga obligatoriamente los seis rasters autoritativos convertidos
-  desde `server_attr` y conecta su `position_validator()` al mundo; un mapa
-  ausente, alterado o fuera de límites falla cerrado.
-- El spawn inicial usa la posición `General` de `Town.txt` para cada uno de los
-  seis mapas y se valida contra `server_attr`. Una posición persistida que ya no
-  sea caminable se recupera allí y se señala en el resultado de join.
-- La política de catch-up limita a cinco ticks por frame. El contador/métrica de
-  tiempo descartado se añadirá con observabilidad y pruebas de carga.
+- The legacy server received an `lX/lY` destination, rejected displacements
+  larger than 25 m on foot and then interpolated the movement. See
+  `src/game/src/input_main.cpp`, function `CInputMain::Move`, and
+  `src/game/src/char.cpp`, functions `GetMoveMotionSpeed` and `Move`, in the
+  canonical 0.4.1 source. The new protocol does not keep that trust in the
+  destination: it uses axes and authoritative integration.
+- The initial speed is 300 Metin2 units/s (3 m/s), the fallback
+  `GetMoveMotionSpeed` uses when a motion is missing. It must be replaced by
+  class/state rules verified against a real actor; it claims no definitive
+  parity.
+- The rectangular bounds of the six maps come from their `setting.txt`. The
+  runtime mandatorily loads the six authoritative rasters converted from
+  `server_attr` and wires their `position_validator()` into the world; a missing,
+  altered or out-of-bounds map fails closed.
+- The initial spawn uses the `General` position from `Town.txt` for each of the
+  six maps and is validated against `server_attr`. A persisted position that is
+  no longer walkable is recovered there and flagged in the join result.
+- The catch-up policy is capped at five ticks per frame. The counter/metric for
+  discarded time will be added along with observability and load testing.
 
-## Reproducción
+## Reproduction
 
-Desde la raíz del repositorio:
+From the repository root:
 
 ```bash
 godot --headless --path godot --script res://server/tests/run_server_foundation_tests.gd
@@ -79,7 +81,7 @@ godot --headless --path godot -- \
   --collision-content-root="$PWD/generated/maps"
 ```
 
-La suite cubre el límite de bytes y campos, movimiento válido e inválido,
-política de posición bloqueada, tick fijo, stop sin drift, duplicados, paquetes
-antiguos, saltos de secuencia, snapshot compartido, escritura/lectura real,
-desconexión, reconexión y carrera de dos sesiones sin duplicar la entidad.
+The suite covers the byte and field limits, valid and invalid movement, blocked
+position policy, fixed tick, stop without drift, duplicates, stale packets,
+sequence jumps, shared snapshot, real write/read, disconnection, reconnection
+and the two-session race without duplicating the entity.

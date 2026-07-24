@@ -1,33 +1,33 @@
-# Alpha 0.1 jugable: ejecución y evidencia
+# Playable Alpha 0.1: running it and evidence
 
-## Estado y alcance de este runbook
+## Status and scope of this runbook
 
-La composición real de servidor, ENet, cliente online, contenido y persistencia
-agregada ya existe. Este documento explica cómo preparar el contenido y abrir
-una partida manual. Eso no equivale todavía a aprobar la Alpha: el E2E completo
-y el soak de 30 minutos permanecen pendientes de una ejecución y evidencia
-aceptadas en la raíz del proyecto.
+The real composition of server, ENet, online client, content and aggregate
+persistence already exists. This document explains how to prepare the content and
+open a manual session. That is not yet the same as approving the Alpha: the full
+E2E and the 30-minute soak remain pending an accepted run and evidence at the
+project root.
 
-El target de este corte es Linux, primero en localhost y después, de forma
-explícita, en una LAN privada y de confianza. ENet no cifra credenciales ni
-sesiones; no se debe exponer este servidor a Internet.
+The target for this cut is Linux, first on localhost and then, explicitly, on a
+private and trusted LAN. ENet encrypts neither credentials nor sessions; this
+server must not be exposed to the Internet.
 
-## Prerrequisitos
+## Prerequisites
 
-- Linux con Bash, Python 3 y Godot `4.7.stable` disponible como `godot`. Puede
-  indicarse otro ejecutable compatible mediante `GODOT_BIN`.
-- Repositorio situado en una ruta escribible y espacio para los artefactos
-  locales bajo `generated/`.
-- Fuentes 0.4.1 locales, no incluidas en Git:
-  - cliente/assets en `/var/mnt/games/Metin2/source/client-0.4.1`, commit
+- Linux with Bash, Python 3 and Godot `4.7.stable` available as `godot`. Another
+  compatible executable can be specified with `GODOT_BIN`.
+- The repository in a writable path, with room for the local artifacts under
+  `generated/`.
+- Local 0.4.1 sources, not included in Git:
+  - client/assets in `/var/mnt/games/Metin2/source/client-0.4.1`, commit
     `bb19e9abda71c4545d35a3f9bf8cfedf3ce3c7b7`;
-  - servidor/gamefiles en `/var/mnt/games/Metin2/source/server-0.4.1`, commit
+  - server/gamefiles in `/var/mnt/games/Metin2/source/server-0.4.1`, commit
     `7ee9c84bd348b94326aeaa7d6bbb2c8c6ca34318`.
-- `config/source-layout.example.json` debe describir esas rutas. El helper
-  actual de preparación usa expresamente ese fichero; no descarga fuentes ni
-  copia assets propietarios al repositorio.
+- `config/source-layout.example.json` must describe those paths. The current
+  preparation helper explicitly uses that file; it downloads no sources and
+  copies no proprietary assets into the repository.
 
-Comprobación inicial:
+Initial check:
 
 ```bash
 godot --version
@@ -36,168 +36,165 @@ test -d /var/mnt/games/Metin2/source/client-0.4.1
 test -d /var/mnt/games/Metin2/source/server-0.4.1
 ```
 
-## 1. Preparar el contenido local
+## 1. Prepare the local content
 
-Desde la raíz del repositorio:
+From the repository root:
 
 ```bash
 ./scripts/prepare_alpha_content.sh
 ```
 
-El script audita las fuentes y dependencias, convierte terreno, objetos,
-atributos y contenido servidor, valida colisión/catálogo y comprueba los seis
-mapas con Godot. El resultado esperado termina en:
+The script audits the sources and dependencies, converts terrain, objects,
+attributes and server content, validates collision/catalog and checks the six
+maps with Godot. The expected result ends with:
 
 ```text
 METIN2_ALPHA_CONTENT_READY root=.../generated/maps maps=6
 ```
 
-`generated/` está ignorado por Git. Los scripts de servidor y cliente fallan
-cerrado si no encuentran allí los manifiestos requeridos. Para usar otro output
-local hay que pasar el mismo `CONTENT_ROOT` a preparación, servidor y clientes:
+`generated/` is Git-ignored. The server and client scripts fail closed if they do
+not find the required manifests there. To use a different local output, the same
+`CONTENT_ROOT` must be passed to preparation, server and clients:
 
 ```bash
-CONTENT_ROOT=/ruta/absoluta/maps ./scripts/prepare_alpha_content.sh
+CONTENT_ROOT=/absolute/path/maps ./scripts/prepare_alpha_content.sh
 ```
 
-## 2. Arrancar servidor y clientes
+## 2. Start the server and clients
 
-En una primera terminal:
+In a first terminal:
 
 ```bash
 ./scripts/run_alpha_server.sh
 ```
 
-El servidor escucha por defecto en `127.0.0.1:13000`, carga los seis mapas,
-crea de forma idempotente las cuentas Alpha y muestra
-`METIN2_NETWORK_SERVER_READY` cuando está preparado.
+The server listens on `127.0.0.1:13000` by default, loads the six maps,
+idempotently creates the Alpha accounts and prints
+`METIN2_NETWORK_SERVER_READY` when it is ready.
 
-En una segunda terminal:
+In a second terminal:
 
 ```bash
 ./scripts/run_alpha_client.sh
 ```
 
-Para abrir dos ventanas contra el mismo servidor:
+To open two windows against the same server:
 
 ```bash
 ./scripts/run_alpha_two_clients.sh
 ```
 
-Las posiciones iniciales de las ventanas pueden cambiarse con
-`FIRST_CLIENT_POSITION=X,Y` y `SECOND_CLIENT_POSITION=X,Y`. Para una ejecución
-sin ventana destinada solo a diagnóstico puede usarse
+The initial window positions can be changed with `FIRST_CLIENT_POSITION=X,Y` and
+`SECOND_CLIENT_POSITION=X,Y`. For a windowless, diagnostics-only run you can use
 `GODOT_CLIENT_HEADLESS=1`.
 
-Credenciales visibles y sembradas por el runtime:
+Credentials, visible and seeded by the runtime:
 
-| Cuenta | Contraseña |
+| Account | Password |
 | --- | --- |
 | `alpha_test` | `alpha-pass-01` |
 | `beta_test` | `beta-pass-02` |
 
-La UI rellena inicialmente la cuenta `alpha_test`. En la segunda ventana se
-deben escribir manualmente las credenciales de `beta_test` para probar dos
-cuentas independientes.
+The UI prefills the `alpha_test` account. In the second window you must type the
+`beta_test` credentials manually to test two independent accounts.
 
-Variables útiles:
+Useful variables:
 
 ```bash
 SERVER_PORT=13001 ./scripts/run_alpha_server.sh
 SERVER_PORT=13001 ./scripts/run_alpha_client.sh
-CONTENT_ROOT=/ruta/absoluta/maps ./scripts/run_alpha_server.sh
+CONTENT_ROOT=/absolute/path/maps ./scripts/run_alpha_server.sh
 ```
 
-Servidor y clientes deben compartir puerto y raíz de contenido.
+Server and clients must share the port and the content root.
 
-## 3. Login, creación y selección
+## 3. Login, creation and selection
 
-1. Entrar con una de las cuentas de prueba.
-2. Si el roster está vacío, escribir un nombre de 2 a 24 bytes ASCII
-   alfanuméricos o `_`.
-3. Elegir reino 1, 2 o 3 y pulsar **Crear Warrior en reino seleccionado**.
-4. Seleccionar el personaje del roster y pulsar
+1. Log in with one of the test accounts.
+2. If the roster is empty, type a name of 2 to 24 ASCII bytes, alphanumeric or
+   `_`.
+3. Pick realm 1, 2 or 3 and press **Crear Warrior en reino seleccionado**.
+4. Select the character from the roster and press
    **Entrar con personaje seleccionado**.
 
-Warrior/Guerrero es la única clase de esta Alpha. Una cuenta admite como máximo
-cuatro personajes. La posición, HP, Yang, inventario, equipo, quest, mapa y
-secuencias se restauran desde un único agregado persistente.
+(The client UI is in Spanish, matching the canonical `locale_es`.)
 
-## 4. Controles y acciones de la UI
+Warrior is the only class in this Alpha. An account holds at most four
+characters. Position, HP, Yang, inventory, equipment, quest, map and sequences
+are all restored from a single persistent aggregate.
 
-- `WASD`: movimiento relativo a la cámara; el cliente solo envía intención y
-  el servidor valida velocidad y colisión.
-- Clic en suelo: movimiento dirigido provisional.
-- Botón central arrastrado: orbitar cámara. Rueda: zoom.
-- Clic en mob: seleccionar objetivo. `Espacio` o **Atacar**: solicitar ataque.
-- Clic en drop: solicitar recogida; también existe **Recoger seleccionado**.
-- Inventario: **Usar** pociones y **Equipar** objetos compatibles. El panel de
-  equipo permite **Desequipar** `weapon` o `body`.
-- Clic en NPC 9003: abre la ventana de la Tienda General (poción 27001 o
-  espada 10); se cierra al perder la selección. Distancia, precio, Yang e
-  inventario se validan en servidor.
-- Clic en Guardián 20354: habilita la interacción de misión desde la ventana
-  Personaje. La guía muestra el Guardián, la Tienda y el Perro Salvaje más
-  cercanos.
-- HUD canónico: taskbar original con gauges HP/SP/ST, quickslots, minimapa con
-  radar (mobs rojos, NPC amarillos, drops cian) y chat transparente. Los
-  botones de la derecha abren las ventanas Personaje (equipo, misión, atacar y
-  recoger), Inventario y Sistema (viaje City1 ↔ City2).
-- Chat: escribir en la línea inferior transparente y pulsar Intro o el botón
-  de enviar. Solo lo ven personajes seleccionados del mismo mapa, incluido el
-  emisor.
+## 4. Controls and UI actions
 
-Para pruebas y capturas existe un flujo automático opcional del cliente:
+- `WASD`: camera-relative movement; the client only sends intent and the server
+  validates speed and collision.
+- Click on the ground: provisional directed movement.
+- Middle button dragged: orbit the camera. Wheel: zoom.
+- Click on a mob: select a target. `Space` or **Atacar**: request an attack.
+- Click on a drop: request pickup; there is also **Recoger seleccionado**.
+- Inventory: **Usar** potions and **Equipar** compatible items. The equipment
+  panel allows **Desequipar** on `weapon` or `body`.
+- Click on NPC 9003: opens the General Shop window (potion 27001 or sword 10);
+  it closes when the selection is lost. Distance, price, Yang and inventory are
+  validated on the server.
+- Click on Guard 20354: enables the quest interaction from the Character window.
+  The guide shows the nearest Guard, Shop and Wild Dog.
+- Canonical HUD: the original taskbar with HP/SP/ST gauges, quickslots, a minimap
+  with radar (red mobs, yellow NPCs, cyan drops) and transparent chat. The
+  right-hand buttons open the Character (equipment, quest, attack and pickup),
+  Inventory and System (City1 ↔ City2 travel) windows.
+- Chat: type in the transparent bottom line and press Enter or the send button.
+  Only characters selected on the same map see it, sender included.
+
+For testing and screenshots there is an optional automatic client flow:
 
 ```bash
-./scripts/run_alpha_client.sh -- --auto-flow=NombreHeroe
-./scripts/run_alpha_client.sh -- --auto-flow=OtroHeroe:beta_test:beta-pass-02
+./scripts/run_alpha_client.sh -- --auto-flow=HeroName
+./scripts/run_alpha_client.sh -- --auto-flow=OtherHero:beta_test:beta-pass-02
 ```
 
-Hace login con la cuenta indicada (o la precargada), crea el Guerrero si el
-roster está vacío y entra al mundo sin interacción manual.
+It logs in with the given account (or the prefilled one), creates the Warrior if
+the roster is empty and enters the world with no manual interaction.
 
-Los ACK de acciones no contienen estado privado. HP, inventario, equipo, quest,
-mapa y entidades cambian únicamente al recibir selección o snapshot
-autoritativo.
+Action ACKs contain no private state. HP, inventory, equipment, quest, map and
+entities change only on receiving an authoritative selection or snapshot.
 
-## Seis ciudades y parejas de viaje
+## Six cities and travel pairs
 
-| Reino | City1 | City2 | Manifiestos |
+| Realm | City1 | City2 | Manifests |
 | ---: | ---: | ---: | --- |
-| 1, Shinsoo | mapa `1` | mapa `3` | `metin2_map_a1` ↔ `metin2_map_a3` |
-| 2, Chunjo | mapa `21` | mapa `23` | `metin2_map_b1` ↔ `metin2_map_b3` |
-| 3, Jinno | mapa `41` | mapa `43` | `metin2_map_c1` ↔ `metin2_map_c3` |
+| 1, Shinsoo | map `1` | map `3` | `metin2_map_a1` ↔ `metin2_map_a3` |
+| 2, Chunjo | map `21` | map `23` | `metin2_map_b1` ↔ `metin2_map_b3` |
+| 3, Jinno | map `41` | map `43` | `metin2_map_c1` ↔ `metin2_map_c3` |
 
-Movimiento, mobs, NPC, drops y chat usan interés por mapa. El viaje no permite
-cruzar a la pareja de otro reino.
+Movement, mobs, NPCs, drops and chat use per-map interest. Travel does not allow
+crossing into another realm's pair.
 
-## Datos persistentes y reinicio limpio
+## Persistent data and a clean restart
 
-El servidor usa por defecto `SERVER_DATA_ROOT=user://metin2-server` y muestra la
-ruta Linux resuelta en la línea `METIN2_NETWORK_SERVER_READY data=...`. Dentro
-crea:
+The server defaults to `SERVER_DATA_ROOT=user://metin2-server` and prints the
+resolved Linux path in the `METIN2_NETWORK_SERVER_READY data=...` line. Inside it
+creates:
 
-- `accounts.json`, con salt/hash y roster;
-- `character-aggregates/`, un JSON atómico por personaje.
+- `accounts.json`, with salt/hash and roster;
+- `character-aggregates/`, one atomic JSON per character.
 
-Para pruebas manuales reproducibles es preferible elegir una raíz nueva y
-explícita en vez de borrar el perfil habitual:
+For reproducible manual tests it is better to pick a new, explicit root instead
+of deleting the usual profile:
 
 ```bash
 SERVER_DATA_ROOT=/tmp/metin2-alpha-manual-01 \
   ./scripts/run_alpha_server.sh
 ```
 
-Detener el servidor ordenadamente guarda los agregados. Para un reinicio limpio,
-detenerlo y arrancar con otra ruta vacía, por ejemplo
-`/tmp/metin2-alpha-manual-02`. Reutilizar la misma ruta verifica persistencia y
-reconexión; usar una ruta distinta empieza con roster vacío, aunque las dos
-cuentas de prueba vuelven a sembrarse.
+Stopping the server in an orderly way saves the aggregates. For a clean restart,
+stop it and start with another empty path, for example
+`/tmp/metin2-alpha-manual-02`. Reusing the same path verifies persistence and
+reconnection; using a different one starts with an empty roster, although the two
+test accounts are seeded again.
 
-## LAN privada: opt-in obligatorio
+## Private LAN: mandatory opt-in
 
-Un bind no loopback se rechaza salvo autorización explícita:
+A non-loopback bind is rejected without explicit authorization:
 
 ```bash
 ALLOW_NON_LOOPBACK=1 \
@@ -206,7 +203,7 @@ SERVER_PORT=13000 \
   ./scripts/run_alpha_server.sh
 ```
 
-En cada equipo cliente de la LAN:
+On each LAN client machine:
 
 ```bash
 SERVER_HOST=192.168.1.50 \
@@ -214,38 +211,38 @@ SERVER_PORT=13000 \
   ./scripts/run_alpha_client.sh
 ```
 
-Sustituir la IP por la dirección privada real del servidor y permitir solo el
-UDP elegido en el firewall. `ALLOW_NON_LOOPBACK=1` no añade cifrado, TLS,
-protección de contraseñas ni seguridad para Internet.
+Replace the IP with the server's real private address and allow only the chosen
+UDP port in the firewall. `ALLOW_NON_LOOPBACK=1` adds no encryption, TLS,
+password protection or Internet-grade security.
 
-## Evidencia automatizada aceptada
+## Accepted automated evidence
 
-Los recuentos actuales que puede citar este corte son:
+The current counts this cut can quote are:
 
-| Área | Comando | Evidencia |
+| Area | Command | Evidence |
 | --- | --- | ---: |
-| Conversores Python | `python3 -m unittest discover -s tools/tests -v` | 32 |
-| Controles cliente | `godot --headless --path godot --script res://client/tests/client_controls_test_runner.gd` | 54 |
-| Foundation servidor | `godot --headless --path godot --script res://server/tests/run_server_foundation_tests.gd` | 62 |
-| Repositorio agregado | `godot --headless --path godot --script res://server/tests/aggregate_repository_test_runner.gd` | 43 |
-| Dominio gameplay | `godot --headless --path godot --script res://server/tests/run_gameplay_domain_tests.gd` | 117 |
-| Coordinador | `godot --headless --path godot --script res://server/tests/run_authoritative_game_coordinator_tests.gd` | 620 |
-| ENet legacy | `godot --headless --path godot --script res://server/tests/run_enet_session_tests.gd` | 74 |
-| Gateway coordinador | `godot --headless --path godot --script res://server/tests/run_enet_gameplay_gateway_tests.gd` | 133 |
-| Cliente online | `godot --headless --path godot --script res://client/online/tests/run_online_client_tests.gd` | 322 |
-| Composición runtime | `./scripts/test_alpha_runtime_boot.sh` | 26 |
+| Python converters | `python3 -m unittest discover -s tools/tests -v` | 32 |
+| Client controls | `godot --headless --path godot --script res://client/tests/client_controls_test_runner.gd` | 54 |
+| Server foundation | `godot --headless --path godot --script res://server/tests/run_server_foundation_tests.gd` | 62 |
+| Aggregate repository | `godot --headless --path godot --script res://server/tests/aggregate_repository_test_runner.gd` | 43 |
+| Gameplay domain | `godot --headless --path godot --script res://server/tests/run_gameplay_domain_tests.gd` | 117 |
+| Coordinator | `godot --headless --path godot --script res://server/tests/run_authoritative_game_coordinator_tests.gd` | 620 |
+| Legacy ENet | `godot --headless --path godot --script res://server/tests/run_enet_session_tests.gd` | 74 |
+| Coordinator gateway | `godot --headless --path godot --script res://server/tests/run_enet_gameplay_gateway_tests.gd` | 133 |
+| Online client | `godot --headless --path godot --script res://client/online/tests/run_online_client_tests.gd` | 322 |
+| Runtime composition | `./scripts/test_alpha_runtime_boot.sh` | 26 |
 
-Los números son comprobaciones/aserciones propias de cada runner, no deben
-sumarse como si fueran casos homogéneos. Como gate adicional:
+The numbers are each runner's own checks/assertions; they must not be added up as
+if they were homogeneous cases. As an additional gate:
 
 ```bash
 godot --headless --editor --path godot --quit
 git diff --check
 ```
 
-## Gates E2E y soak: evidencia aceptada
+## E2E and soak gates: accepted evidence
 
-Ambos gates se ejecutaron con el worktree actual (2026-07-18) y pasaron:
+Both gates were run against the current worktree (2026-07-18) and passed:
 
 ```bash
 ./scripts/test_alpha_all.sh
@@ -259,76 +256,76 @@ SOAK_SECONDS=1800 ./scripts/run_alpha_soak.sh
 #   max_gameplay_gap_ms=897
 ```
 
-El E2E cubre dos clientes, combate, drop/inventario/equipo, NPC/tienda/quest,
-los seis mapas, persistencia y reconexión/rebind sin clon; el soak mantiene 30
-minutos reales de carga con autosave y colas acotadas, ya con el sobre `M2GZ`
-comprimiendo los snapshots bajo el MTU. Ejecutados también, el mismo día, la
-prueba manual reproducible de dos clientes reales concurrentes con capturas
+The E2E covers two clients, combat, drop/inventory/equipment, NPC/shop/quest, the
+six maps, persistence and reconnection/rebind without a clone; the soak sustains
+30 real minutes of load with autosave and bounded queues, now with the `M2GZ`
+envelope compressing snapshots below the MTU. Also run the same day: the
+reproducible manual test of two real concurrent clients with screenshots
 (`generated/screenshots/two-clients-a.png` / `two-clients-b.png`).
 
-## Verificación contra el cliente original
+## Verification against the original client
 
-El juego 0.4.1 original se ejecuta localmente para comparar (servidor docker +
-cliente Proton). `scripts/capture_client_goldens.sh {start|shot NOMBRE|stop}`
-arranca el stack y captura la ventana; la navegación de menús es manual porque
-el input sintético no llega a Proton bajo Wayland (ver
-`source-assets/visual-goldens/reference/`, ignorado por Git).
+The original 0.4.1 game is run locally for comparison (docker server + Proton
+client). `scripts/capture_client_goldens.sh {start|shot NAME|stop}` brings up the
+stack and captures the window; menu navigation is manual because synthetic input
+does not reach Proton under Wayland (see
+`source-assets/visual-goldens/reference/`, Git-ignored).
 
-Evidencia registrada (2026-07-18): el fondo de la pantalla de intro del cliente
-Godot coincide con el cliente original con MAE 2,4/255 sobre la región de arte
-superior (`compare_visual_golden.py compare`), y la comparación lado a lado
-(`generated/reports/screenshots/intro-parity-side-by-side.png`) confirma título,
-arte, marcos y logos idénticos; el board de login y el teclado virtual dorado
-reproducen el layout canónico de `loginwindow.py`. Las referencias de las seis
-ciudades quedan pendientes de captura manual (el cliente original necesita
-navegación con ratón físico que esta sesión no puede sintetizar).
+Recorded evidence (2026-07-18): the Godot client's intro screen background
+matches the original client with an MAE of 2.4/255 over the upper art region
+(`compare_visual_golden.py compare`), and the side-by-side comparison
+(`generated/reports/screenshots/intro-parity-side-by-side.png`) confirms
+identical title, art, frames and logos; the login board and the golden virtual
+keyboard reproduce the canonical layout of `loginwindow.py`. References for the
+six cities are still pending manual capture (the original client needs physical
+mouse navigation that this session cannot synthesize).
 
-## Estado visual actual
+## Current visual state
 
-- El jugador local, el remoto y las pantallas select/create usan el Guerrero
-  canónico skinned (75 huesos) con animaciones muestreadas de los GR2
-  originales: intro wait/selected/not_selected, wait, walk, run, attack,
-  damage, dead y pick_up.
-- Las ciudades están pobladas con contenido autoritativo canónico: 117 perros
-  salvajes, 75 NPCs (tiendas de armas/armaduras/general, hoteleros, herrero,
-  ancianos, alquimista, aldeanos y las 24 patrullas de guardia con lanza, una
-  tanda por reino) y las 65 piedras Metin destructibles (vnums 8001-8007). Cada
-  uno usa su modelo canónico animado extraído del cliente.
-- Terreno con splat canónico (tile.raw + textureset + shadowmap horneado),
-  agua real por sector, niebla/luz del `.msenv` y cénit del gradiente
-  canónico del SkyBox por mapa.
-- 5.635 de 5.707 placements (98,7%) usan geometría canónica convertida: 237
-  assets GR2 en tres lotes y las 31 especies SpeedTree reales (2.092
-  árboles con corteza, frondas y hojas del composite de zona).
-- Los 49 efectos MSE se representan con sustitutos de partículas por clase
-  (fuegos, puertas de viaje azules, hojas al viento), registrados como
-  placeholders con su recurso .mse.
-- Audio canónico: tema de campo en las seis ciudades (musicinfo.py), música
-  de login/selección registrada, clicks de UI, pasos, espada y sonidos del
-  perro, validados por hash.
-- Login español con teclado virtual canónico (51 teclas barajadas por sesión,
-  shift y símbolos).
+- The local player, the remote one and the select/create screens use the
+  canonical skinned Warrior (75 bones) with animations sampled from the original
+  GR2 files: intro wait/selected/not_selected, wait, walk, run, attack, damage,
+  dead and pick_up.
+- The cities are populated with canonical authoritative content: 117 wild dogs,
+  75 NPCs (weapon/armour/general shops, innkeepers, blacksmith, elders,
+  alchemist, villagers and the 24 spear-carrying guard patrols, one batch per
+  realm) and the 65 destructible Metin stones (vnums 8001-8007). Each uses its
+  canonical animated model extracted from the client.
+- Terrain with canonical splat (tile.raw + textureset + baked shadowmap), real
+  per-sector water, fog/light from the `.msenv` and the zenith from the canonical
+  per-map SkyBox gradient.
+- 5,635 of 5,707 placements (98.7%) use converted canonical geometry: 237 GR2
+  assets in three batches and the 31 real SpeedTree species (2,092 trees with
+  bark, fronds and leaves from the zone composite).
+- The 49 MSE effects are represented with per-class particle substitutes (fires,
+  blue travel gates, leaves in the wind), recorded as placeholders alongside
+  their .mse resource.
+- Canonical audio: the field theme in all six cities (musicinfo.py),
+  login/selection music registered, UI clicks, footsteps, sword and dog sounds,
+  all validated by hash.
+- Spanish login with the canonical virtual keyboard (51 keys shuffled per
+  session, shift and symbols).
 
-## Placeholders y deuda conocida
+## Placeholders and known debt
 
-- Drops usan presentación geométrica etiquetada.
-- Paridad exacta de partículas MSE pendiente (los sustitutos conservan el
-  significado, no el aspecto exacto).
-- Hojas SpeedTree estáticas: sin viento ni billboard; un árbol
-  (b1_pagodatree_rt2) procede de una única extracción porque SpeedTree lo
-  aleatoriza entre ejecuciones.
-- 23 placements del único GR2 que el propio Granny rechaza como corrupto
-  (`sign.gr2`) siguen como placeholder.
-- Los goldens visuales (`config/visual-goldens.v1.json`) están listos pero las
-  referencias deben capturarse del cliente original en local
-  (`source-assets/visual-goldens/reference/`); el gate falla cerrado sin ellas.
-- Permanecen reglas `ALPHA_PLACEHOLDER_` para balance, IA, drops, precios y
-  adaptación introductoria de quest. No representan paridad exacta con 0.4.1.
-- Solo existe Warrior; faltan las demás clases y sus sistemas.
-- El click-to-move y la presentación de colisión son provisionales; la
-  autoridad sigue en el servidor.
-- ENet carece de cifrado y de rate limiting por IP/cuenta para producción.
-- Los paquetes de servidor por encima de 1.200 bytes viajan comprimidos en un
-  sobre `M2GZ` (gzip con tamaño validado antes de inflar), de modo que los
-  snapshots caben en el MTU de 1.392 bytes; la paginación/delta por vista
-  sigue siendo deseable para producción.
+- Drops use labelled geometric presentation.
+- Exact MSE particle parity is pending (the substitutes preserve the meaning, not
+  the exact look).
+- Static SpeedTree leaves: no wind and no billboards; one tree
+  (b1_pagodatree_rt2) comes from a single extraction because SpeedTree randomizes
+  it between runs.
+- The 23 placements of the one GR2 that Granny itself rejects as corrupt
+  (`sign.gr2`) remain placeholders.
+- The visual goldens (`config/visual-goldens.v1.json`) are ready but the
+  references have to be captured from the original client locally
+  (`source-assets/visual-goldens/reference/`); the gate fails closed without
+  them.
+- `ALPHA_PLACEHOLDER_` rules remain for balance, AI, drops, prices and the
+  introductory quest adaptation. They do not represent exact 0.4.1 parity.
+- Only the Warrior exists; the other classes and their systems are missing.
+- Click-to-move and the collision presentation are provisional; authority stays
+  on the server.
+- ENet lacks encryption and per-IP/per-account rate limiting for production.
+- Server packets above 1,200 bytes travel compressed in an `M2GZ` envelope (gzip
+  with the size validated before inflating), so snapshots fit within the
+  1,392-byte MTU; per-view pagination/delta is still desirable for production.

@@ -1,194 +1,195 @@
-# Plan de migración completo
+# Full migration plan
 
-## Resultado buscado
+## Intended outcome
 
-Sustituir el cliente DirectX/Python 2 y los procesos heredados auth/db/game por
-un juego mantenible en Godot 4.7, conservando la identidad, datos y reglas que
-se puedan usar legalmente. La primera entrega jugable comprende todos los
-fundamentos y las seis variantes de City1/City2; después se amplía por sistemas
-y contenido hasta retirar el runtime antiguo.
+Replace the DirectX/Python 2 client and the legacy auth/db/game processes with a
+maintainable game on Godot 4.7, preserving the identity, data and rules that can
+be used legally. The first playable delivery covers all the foundations and the
+six City1/City2 variants; after that it expands system by system and content by
+content until the old runtime can be retired.
 
-No se hará una traducción fichero por fichero. El código antiguo sirve como
-especificación y oráculo de paridad. El nuevo modelo será autoritativo en
-servidor, con datos convertidos y contratos versionados.
+There will be no file-by-file translation. The old code serves as a
+specification and a parity oracle. The new model is server-authoritative, with
+converted data and versioned contracts.
 
-## Principios de ejecución
+## Execution principles
 
-1. Inputs originales inmutables y fijados por commit.
-2. Conversores repetibles antes que importación manual.
-3. Una misma definición de reglas y contenido para cliente y servidor.
-4. El servidor decide movimiento, combate, inventario y recompensas.
-5. Compatibilidad con el esquema MariaDB solo detrás de adaptadores.
-6. Cada fase termina con evidencia automática y un gate de continuar/parar.
-7. El servidor heredado permanece aislado y nunca se expone como solución
-   temporal a tráfico no confiable.
-8. Paridad funcional primero; modernización visual deliberada después de tener
-   comparaciones fiables.
+1. Original inputs immutable and pinned by commit.
+2. Repeatable converters before manual imports.
+3. One single definition of rules and content for client and server.
+4. The server decides movement, combat, inventory and rewards.
+5. MariaDB schema compatibility only behind adapters.
+6. Every phase ends with automatic evidence and a continue/stop gate.
+7. The legacy server stays isolated and is never exposed to untrusted traffic as
+   a stopgap.
+8. Functional parity first; deliberate visual modernization only once reliable
+   comparisons exist.
 
-## Fases y gates
+## Phases and gates
 
-| Fase | Trabajo | Entregable verificable | Gate de salida |
+| Phase | Work | Verifiable deliverable | Exit gate |
 |---|---|---|---|
-| 0. Línea base | Recuperar fuentes, fijar commits, inventariar mapas, DB y runtime, capturar referencias | Auditor y dossier de origen | Cero ficheros obligatorios ausentes; derechos y riesgos conocidos |
-| 1. Pipeline de contenido | Normalización, grafo de dependencias, terreno, texturas, GR2, SPT, MSE, audio y actores | Conversores CLI, manifiestos y fixtures | City1/City2 convierte sin referencias ocultas; spikes GR2/SPT aprobados |
-| 2. Mundo offline | Streaming por sectores, terrain splat, agua, ambiente, objetos, LOD, colisión, navegación y minimapa | Visor offline de A1/A3 y después los seis mapas | Comparación visual/geométrica aprobada y presupuestos de rendimiento fijados |
-| 3. Núcleo compartido | IDs, coordenadas, reloj, snapshots, atributos, input, cámara, actor, UI y sistema de recursos | Sandbox local determinista | Replays repetibles y reglas unitarias sin dependencia del cliente |
-| 4. Base online | Auth, sesión, selección/creación, zone server headless, interés espacial, snapshots, predicción/interpolación y persistencia | Dos clientes conectados a un servidor nuevo | Reconexión, movimiento y guardado autoritativos; paquetes inválidos rechazados |
-| 5. Vertical slice City1/City2 | Spawns, NPC, combate básico, muerte, respawn, drops, inventario, equipo, chat, tienda, primera quest y viajes | Build jugable en los seis mapas | Matriz funcional de docs/03 aprobada y soak test sin corrupción |
-| 6. Juego completo | Portar sistemas y contenido por paquetes priorizados | Releases internas incrementales | Paridad acordada por sistema, migración de datos ensayada |
-| 7. Producción y retirada | Seguridad, observabilidad, despliegue, parcheo, recuperación, carga y cutover | Release candidate y runbooks | Rollback probado, SLO cumplido y runtime antiguo innecesario |
+| 0. Baseline | Recover sources, pin commits, inventory maps, DB and runtime, capture references | Auditor and source dossier | Zero mandatory files missing; rights and risks known |
+| 1. Content pipeline | Normalization, dependency graph, terrain, textures, GR2, SPT, MSE, audio and actors | CLI converters, manifests and fixtures | City1/City2 converts with no hidden references; GR2/SPT spikes approved |
+| 2. Offline world | Sector streaming, terrain splat, water, environment, objects, LOD, collision, navigation and minimap | Offline viewer for A1/A3 and then the six maps | Visual/geometric comparison approved and performance budgets pinned |
+| 3. Shared core | IDs, coordinates, clock, snapshots, attributes, input, camera, actor, UI and resource system | Deterministic local sandbox | Repeatable replays and unit rules with no client dependency |
+| 4. Online foundation | Auth, session, selection/creation, headless zone server, spatial interest, snapshots, prediction/interpolation and persistence | Two clients connected to a new server | Authoritative reconnection, movement and saving; invalid packets rejected |
+| 5. City1/City2 vertical slice | Spawns, NPCs, basic combat, death, respawn, drops, inventory, equipment, chat, shop, first quest and travel | Playable build on the six maps | The functional matrix in docs/03 approved and a soak test with no corruption |
+| 6. Full game | Port systems and content in prioritized packages | Incremental internal releases | Agreed parity per system, data migration rehearsed |
+| 7. Production and retirement | Security, observability, deployment, patching, recovery, load and cutover | Release candidate and runbooks | Rollback proven, SLOs met and the old runtime unnecessary |
 
-Las fases 1, 3 y el diseño de 4 pueden avanzar en paralelo una vez estabilizados
-los contratos de datos. La implementación online no debe bloquear el visor
-offline, pero tampoco se aceptará lógica de gameplay exclusiva del cliente.
+Phases 1, 3 and the design of 4 can proceed in parallel once the data contracts
+stabilize. The online implementation must not block the offline viewer, but
+client-only gameplay logic will not be accepted either.
 
-## Detalle por fase
+## Phase detail
 
-### Fase 0 — línea base
+### Phase 0 — baseline
 
-Estado: la integridad técnica inicial está completada. Falta el gate formal de
-derechos antes de distribuir assets o builds.
+Status: the initial technical integrity is complete. The formal rights gate is
+still pending before distributing assets or builds.
 
-- Conservar hashes, tags y herramientas utilizadas.
-- Capturar vídeo, screenshots, posiciones, timings y resultados del cliente
-  original en una red local aislada.
-- Exportar un conjunto sanitario de cuentas/personajes de prueba; no depender de
-  los restos de base de datos de la papelera.
-- Crear una matriz de reglas a partir de C++, Lua, tablas proto y configuración.
-- Fijar qué significa paridad y qué cambios modernos se aceptan.
+- Preserve hashes, tags and the tools used.
+- Capture video, screenshots, positions, timings and results from the original
+  client on an isolated local network.
+- Export a sanitized set of test accounts/characters; do not depend on the
+  database leftovers in the trash.
+- Build a rules matrix from the C++, Lua, proto tables and configuration.
+- Pin down what parity means and which modern changes are acceptable.
 
-### Fase 1 — contenido
+### Phase 1 — content
 
-- Construir el grafo transitivo de dependencias con rutas normalizadas.
-- Convertir primero una baldosa, un edificio estático, un árbol, un efecto, un
-  actor con esqueleto y una animación.
-- Fallar con un diagnóstico accionable ante CRC, rutas, versiones o materiales
-  desconocidos.
-- Generar catálogos con checksum y versión del conversor.
-- Separar artefactos generados del repositorio de código y del input original.
-- Ejecutar un build limpio de contenido en CI sobre un fixture redistribuible.
+- Build the transitive dependency graph with normalized paths.
+- Convert, first, one tile, one static building, one tree, one effect, one
+  skinned actor and one animation.
+- Fail with an actionable diagnostic on unknown CRCs, paths, versions or
+  materials.
+- Generate catalogs with a checksum and the converter version.
+- Keep generated artifacts separate from the code repository and the original
+  input.
+- Run a clean content build in CI over a redistributable fixture.
 
-La fase no termina con “se ve un mapa”; termina cuando el mismo input genera el
-mismo output y todos sus enlaces son trazables.
+The phase does not end with "a map is visible"; it ends when the same input
+produces the same output and every link is traceable.
 
-### Fase 2 — mundo offline
+### Phase 2 — offline world
 
-El orden de riesgo será Shinsoo A1 y A3 como sonda, seguido de B1/B3 y C1/C3.
-El milestone City1/City2 solo se considera terminado con los seis.
+The risk order is Shinsoo A1 and A3 as the probe, followed by B1/B3 and C1/C3.
+The City1/City2 milestone is only considered done with all six.
 
-- Representar cada mapa en coordenadas locales centradas.
-- Cargar y descargar sectores alrededor de la cámara/jugador.
-- Reconstruir splat de terreno, agua, sombras, ambiente y minimapa.
-- Instanciar edificios, árboles y VFX con transformaciones exactas.
-- Derivar colisión y navegación de attr/server_attr y geometría aprobada.
-- Crear puntos de cámara dorados y comparar capturas con el original.
+- Represent each map in centred local coordinates.
+- Load and unload sectors around the camera/player.
+- Rebuild terrain splat, water, shadows, environment and minimap.
+- Instantiate buildings, trees and VFX with exact transforms.
+- Derive collision and navigation from attr/server_attr and approved geometry.
+- Create golden camera points and compare captures against the original.
 
-### Fase 3 — núcleo
+### Phase 3 — core
 
-- Input reasignable: ratón clásico y opción WASD.
-- Cámara, selección, target, locomoción y máquina de estados del actor.
-- Tipos de ID fijos, aritmética explícita y conversión de coordenadas en un solo
-  módulo.
-- Catálogo de prototipos validado para mobs, items, skills y NPC.
-- UI escalable: login, selección, HUD, chat, inventario, equipo y diálogos.
-- Reloj de simulación fijo, RNG inyectable y replay de comandos.
-- Localización y fuentes con Unicode desde el principio.
+- Rebindable input: classic mouse plus a WASD option.
+- Camera, selection, targeting, locomotion and the actor state machine.
+- Fixed ID types, explicit arithmetic and coordinate conversion in a single
+  module.
+- Validated prototype catalog for mobs, items, skills and NPCs.
+- Scalable UI: login, selection, HUD, chat, inventory, equipment and dialogs.
+- Fixed simulation clock, injectable RNG and command replay.
+- Localization and fonts with Unicode from the start.
 
-### Fase 4 — online y persistencia
+### Phase 4 — online and persistence
 
-- Flujo login → ticket corto → entrada a zone server; ningún secreto viaja al
-  cliente más allá de lo necesario.
-- Protocolo explícito, limitado y versionado; nada de serializar objetos Godot
-  arbitrarios desde red.
-- Interés espacial, snapshots con secuencia y cliente interpolado.
-- Predicción solo donde tenga reconciliación; el servidor valida velocidad,
-  colisión, cooldowns, propiedad y alcance.
-- Adaptador al esquema MariaDB de transición con queries parametrizadas,
-  migraciones y backups probados.
-- Idempotencia para operaciones económicas y reconexión.
+- Flow login → short ticket → entry into the zone server; no secret travels to
+  the client beyond what is necessary.
+- Explicit, bounded and versioned protocol; no serializing arbitrary Godot
+  objects from the network.
+- Spatial interest, sequenced snapshots and an interpolated client.
+- Prediction only where reconciliation exists; the server validates speed,
+  collision, cooldowns, ownership and range.
+- Adapter to the transitional MariaDB schema with parameterized queries, tested
+  migrations and backups.
+- Idempotency for economic operations and reconnection.
 
-### Fase 5 — vertical slice
+### Phase 5 — vertical slice
 
-La definición exhaustiva y sus pruebas están en
-docs/03-vertical-slice-city1-city2.md. Esta fase crea el primer sistema cerrado:
-entrar, jugar, interactuar, combatir, obtener/usar objetos, completar una quest,
-viajar y volver a encontrar el estado guardado.
+The exhaustive definition and its tests are in
+docs/03-vertical-slice-city1-city2.md. This phase creates the first closed
+system: log in, play, interact, fight, obtain/use items, complete a quest,
+travel and find the saved state again.
 
-### Fase 6 — expansión al juego completo
+### Phase 6 — expansion to the full game
 
-Cada paquete sigue el ciclo especificar → fixture → implementar → comparar →
-carga/seguridad → aprobar:
+Every package follows the cycle specify → fixture → implement → compare →
+load/security → approve:
 
-| Paquete | Sistemas incluidos |
+| Package | Included systems |
 |---|---|
-| Personaje | stats completos, clases, niveles, experiencia, alignment, muerte y respawn |
-| Combate | skills, estados, resistencias, críticos, proyectiles, PvE, PvP y duelo |
-| Objetos | refine, sockets, bonus, consumibles, almacén, safebox y economía |
-| Social | party, whisper, amigos, bloqueo, guild, guerra y rankings |
-| Comercio | intercambio seguro, tiendas, NPC shops, moneda y auditoría |
-| Mundo | portales, mapas restantes, dungeons, instancias, bosses y regen |
-| Contenido | quests, eventos, drops, pesca, minería y crafting donde corresponda |
-| Extensiones | caballo/monturas, pets, costumes y sistemas presentes en esta versión |
-| Presentación | animaciones, VFX, audio, UI completa, opciones y accesibilidad |
-| Operación | GM, comandos, moderación, métricas, logs, backups y herramientas de contenido |
+| Character | full stats, classes, levels, experience, alignment, death and respawn |
+| Combat | skills, states, resistances, criticals, projectiles, PvE, PvP and duels |
+| Items | refine, sockets, bonuses, consumables, storage, safebox and economy |
+| Social | party, whisper, friends, blocking, guild, war and rankings |
+| Trade | secure exchange, player shops, NPC shops, currency and auditing |
+| World | portals, remaining maps, dungeons, instances, bosses and regen |
+| Content | quests, events, drops, fishing, mining and crafting where applicable |
+| Extensions | horse/mounts, pets, costumes and systems present in this version |
+| Presentation | animations, VFX, audio, full UI, options and accessibility |
+| Operations | GM, commands, moderation, metrics, logs, backups and content tools |
 
-Antes de implementar cada sistema se confirmará que realmente pertenece a la
-línea 40250 fijada; no se mezclarán forks o wikis sin procedencia.
+Before implementing each system, we confirm it really belongs to the pinned
+40250 line; forks or wikis without provenance will not be mixed in.
 
-### Fase 7 — producción
+### Phase 7 — production
 
-- Builds reproducibles y firmadas para cliente y servidor.
-- Separación de secretos, rate limits, protección de endpoints y rotación.
-- Métricas de tick, colas, latencia, errores DB, economía y sesiones.
-- Pruebas de carga, soak, caos controlado, backup/restore y rollback.
-- Migración ensayada sobre una copia, conciliación de cuentas/items y ventana de
-  corte con criterios abortar/continuar.
-- Eliminar dependencias del servidor y launcher antiguos solo después de que el
-  rollback nuevo esté probado.
+- Reproducible, signed builds for client and server.
+- Secret separation, rate limits, endpoint protection and rotation.
+- Metrics for tick, queues, latency, DB errors, economy and sessions.
+- Load, soak, controlled chaos, backup/restore and rollback testing.
+- Migration rehearsed on a copy, account/item reconciliation and a cutover
+  window with abort/continue criteria.
+- Remove dependencies on the old server and launcher only after the new rollback
+  is proven.
 
-## Estrategia de pruebas
+## Testing strategy
 
-| Nivel | Ejemplos |
+| Level | Examples |
 |---|---|
-| Formato | golden files, fuzzing de parsers, checksums y rutas con case/CP949 |
-| Regla | daño, drops, requisitos, timers, transacciones e invariantes |
-| Simulación | replays deterministas y comparación contra trazas de referencia |
-| Red | pérdida, jitter, duplicados, reconexión, límites y paquetes malformados |
-| Integración | login a persistencia, viaje, muerte, compra, quest y logout |
-| Visual | cámaras doradas por sector y diffs con tolerancias acordadas |
-| Rendimiento | frame/tick profiles, memoria, streaming, bots y soak |
-| Migración | importación idempotente, conciliación y rollback de una copia DB |
+| Format | golden files, parser fuzzing, checksums and case/CP949 paths |
+| Rule | damage, drops, requirements, timers, transactions and invariants |
+| Simulation | deterministic replays and comparison against reference traces |
+| Network | loss, jitter, duplicates, reconnection, limits and malformed packets |
+| Integration | login to persistence, travel, death, purchase, quest and logout |
+| Visual | golden cameras per sector and diffs with agreed tolerances |
+| Performance | frame/tick profiles, memory, streaming, bots and soak |
+| Migration | idempotent import, reconciliation and rollback of a DB copy |
 
-## Estimación de capacidad, no promesa de fecha
+## Capacity estimate, not a date promise
 
-Tras los spikes de GR2/SPT y red se debe reestimar. Como orden de magnitud, un
-equipo experimentado de 5 a 8 personas podría necesitar entre 12 y 24 meses o
-más para una migración completa con contenido y operación; una sola persona
-debería esperar varios años. El vertical slice puede requerir aproximadamente
-6 a 10 meses si los conversores propietarios son viables. Las mayores fuentes
-de variación son licencias, animaciones, VFX, quests, paridad de combate y
-herramientas de contenido.
+After the GR2/SPT and networking spikes this must be re-estimated. As an order of
+magnitude, an experienced team of 5 to 8 people could need 12 to 24 months or
+more for a full migration with content and operations; a single person should
+expect several years. The vertical slice may take roughly 6 to 10 months if the
+proprietary converters turn out to be viable. The largest sources of variance are
+licensing, animations, VFX, quests, combat parity and content tooling.
 
-La planificación se gestionará por gates y evidencia, no por porcentaje de
-ficheros portados.
+Planning is managed by gates and evidence, not by the percentage of files
+ported.
 
-## Próximos paquetes ejecutables
+## Next executable packages
 
-El conversor/visor de heightfield, el grafo de las 281 propiedades y la primera
-prueba de edificios GR2 ya están ejecutados. El siguiente orden reduce primero
-la incertidumbre que todavía puede invalidar el slice:
+The heightfield converter/viewer, the graph of the 281 properties and the first
+GR2 building test are already done. The following order reduces the uncertainty
+that can still invalidate the slice first:
 
-1. Ejecutar la extracción estructural de los 238 GR2 City por lote en el
-   conversor desechable y localizar UV1, el tag minoritario y cualquier layout
-   que el extractor estático rechace.
-2. Sustituir el puente diagnóstico OBJ/Assimp por GLB directo, conservando
-   conteos fuente, UV0/UV1, grupos, materiales, pivotes y flags en un manifiesto
-   verificable.
-3. Instanciar las propiedades de A1/A3 con `SourceTransform` y capturar cámaras
-   doradas del cliente original para aprobar ejes, escala, pivotes y materiales.
-4. Incorporar `attr.atr`/`server_attr` y un controlador offline sobre el terreno;
-   congelar ahí los contratos `MapManifest`, `Transform` y `SourceCoordinate`.
-5. Ejecutar los spikes SPT y MSE, cada uno con dependencia, apariencia, LOD y
-   derechos explícitos.
-6. Convertir un actor con esqueleto más idle/walk/attack antes de cerrar el gate
-   GR2 o comprometer una fecha del vertical slice.
+1. Run the structural extraction of the 238 City GR2 files batch by batch in the
+   disposable converter and locate UV1, the minority tag and any layout the
+   static extractor rejects.
+2. Replace the diagnostic OBJ/Assimp bridge with direct GLB, preserving source
+   counts, UV0/UV1, groups, materials, pivots and flags in a verifiable
+   manifest.
+3. Instantiate the A1/A3 properties with `SourceTransform` and capture golden
+   cameras from the original client to approve axes, scale, pivots and
+   materials.
+4. Bring in `attr.atr`/`server_attr` and an offline controller on the terrain;
+   freeze the `MapManifest`, `Transform` and `SourceCoordinate` contracts there.
+5. Run the SPT and MSE spikes, each with explicit dependencies, appearance, LOD
+   and rights.
+6. Convert one skinned actor plus idle/walk/attack before closing the GR2 gate
+   or committing to a vertical slice date.

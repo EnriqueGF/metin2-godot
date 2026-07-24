@@ -1,43 +1,43 @@
-# Controles cliente provisionales (Alpha 0.1)
+# Provisional client controls (Alpha 0.1)
 
-Este módulo separa tres responsabilidades:
+This module separates three responsibilities:
 
-- `local_player_input.gd` transforma WASD y raycasts de ratón en intenciones
-  secuenciadas. No mueve el avatar.
-- `local_avatar_presenter.gd` muestra predicción local para que el control sea
-  responsivo. Su posición no es estado de juego autoritativo.
-- `apply_authoritative_snapshot(position, acknowledged_sequence)` es la entrada
-  provisional para reconciliación: descarta snapshots antiguos, corrige errores
-  pequeños suavemente y hace snap ante divergencias grandes.
+- `local_player_input.gd` turns WASD and mouse raycasts into sequenced intents.
+  It does not move the avatar.
+- `local_avatar_presenter.gd` shows local prediction so the controls feel
+  responsive. Its position is not authoritative game state.
+- `apply_authoritative_snapshot(position, acknowledged_sequence)` is the
+  provisional entry point for reconciliation: it discards stale snapshots,
+  smoothly corrects small errors and snaps on large divergences.
 
-El click conserva su origen, `requested_target` y `presentation_target`, limitado
-a 40 metros solo para que la predicción del sandbox no escape indefinidamente.
-`movement_wire_adapter.gd` convierte origen→destino en un eje cuantizado y
-descarta las posiciones: ninguna coordenada propuesta por el cliente cruza el
-límite de confianza. Este steering es provisional hasta disponer de navegación
-autoritativa; el límite local **no** concede validez ni autoridad al cliente.
+A click keeps its origin, `requested_target` and `presentation_target`, capped at
+40 metres purely so the sandbox prediction cannot run away indefinitely.
+`movement_wire_adapter.gd` converts origin→destination into a quantized axis and
+discards the positions: no client-proposed coordinate crosses the trust
+boundary. This steering is provisional until authoritative navigation exists;
+the local cap grants the client **no** validity or authority.
 
-El cliente legado sirvió como referencia de comportamiento: el teclado combina
-direcciones respecto a la cámara y el smart-click prioriza actores/objetos antes
-que suelo (`PythonPlayerInputKeyboard.cpp` y `PythonPlayerInputMouse.cpp`). No se
-ha trasladado su modelo de movimiento local como diseño de red.
+The legacy client served as a behavioural reference: the keyboard combines
+directions relative to the camera and smart-click prioritizes actors/objects
+over ground (`PythonPlayerInputKeyboard.cpp` and `PythonPlayerInputMouse.cpp`).
+Its local movement model has **not** been carried over as a networking design.
 
-Provisionales que faltan antes de producción:
+Provisional pieces still missing before production:
 
-- transporte y buffer de reenvío de inputs pendientes con ACK real;
-- navmesh/pathfinding y validación de destino en servidor;
-- colisión, velocidad y estados derivados de datos autoritativos;
-- animaciones y modelo definitivo; el cápsula cian está rotulado expresamente
-  como `AVATAR PROVISIONAL`;
-- reglas de targeting, UI y filtros de selección definitivos.
+- transport and a resend buffer for pending inputs with real ACKs;
+- navmesh/pathfinding and server-side destination validation;
+- collision, speed and states derived from authoritative data;
+- animations and the final model; the cyan capsule is explicitly labelled
+  `AVATAR PROVISIONAL`;
+- final targeting rules, UI and selection filters.
 
-Ejecutar el sandbox:
+Run the sandbox:
 
 ```bash
 godot --path godot -- --role=client --client-controls-sandbox
 ```
 
-Ejecutar pruebas headless:
+Run headless tests:
 
 ```bash
 godot --headless --path godot \

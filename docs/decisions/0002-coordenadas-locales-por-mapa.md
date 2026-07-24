@@ -1,27 +1,27 @@
-# ADR 0002: enteros Metin2 persistidos y coordenadas locales por mapa
+# ADR 0002: persisted Metin2 integers and per-map local coordinates
 
-- Estado: aceptada
-- Fecha: 2026-07-18
+- Status: accepted
+- Date: 2026-07-18
 
-## Contexto
+## Context
 
-El origen usa posiciones globales enteras con BasePosition, mientras Godot usa
-floats para Node3D. Las seis ciudades están separadas globalmente, pero cada una
-mide aproximadamente un kilómetro y se carga como nivel independiente.
+The origin uses integer global positions with `BasePosition`, while Godot uses
+floats for `Node3D`. The six cities are globally separated, but each one is
+roughly a kilometre across and is loaded as an independent level.
 
-## Decisión
+## Decision
 
-Persistir y comunicar la posición canónica en enteros Metin2, con 100 unidades
-por metro. Convertirla mediante un único SourceTransform a coordenadas Godot
-centradas por mapa. X de origen se convierte en X de Godot; Y de origen se
-convierte en Z negativa, igual que el render heredado construía su eje de suelo.
-Mantener BasePosition en el manifiesto y no activar builds de doble precisión
-por defecto.
+Persist and transmit the canonical position as Metin2 integers, at 100 units per
+metre. Convert it through a single `SourceTransform` into per-map centred Godot
+coordinates. Origin X becomes Godot X; origin Y becomes negative Z, the same way
+the legacy renderer built its ground axis. Keep `BasePosition` in the manifest
+and do not enable double-precision builds by default.
 
-## Consecuencias
+## Consequences
 
-- No hay pérdida acumulativa al guardar/cargar ni al comparar el legado.
-- Física y render trabajan cerca del origen.
-- Portales y viajes convierten por map ID más posición canónica.
-- Toda inversión de ejes y redondeo debe tener tests dorados.
-- Si aparece un mapa continuo mucho mayor, se reabre la ADR con mediciones.
+- No cumulative loss on save/load nor when comparing against the legacy client.
+- Physics and rendering work close to the origin.
+- Portals and travel convert by map ID plus canonical position.
+- Every axis inversion and rounding must have golden tests.
+- If a much larger continuous map appears, this ADR is reopened with
+  measurements.

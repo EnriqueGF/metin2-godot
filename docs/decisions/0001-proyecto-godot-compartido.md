@@ -1,33 +1,33 @@
-# ADR 0001: proyecto Godot compartido con exports por rol
+# ADR 0001: shared Godot project with per-role exports
 
-- Estado: aceptada
-- Fecha: 2026-07-18
+- Status: accepted
+- Date: 2026-07-18
 
-## Contexto
+## Context
 
-Cliente y servidor deben compartir contratos, IDs, reglas puras y manifiestos,
-pero el servidor no debe cargar presentación ni aceptar decisiones del cliente.
-Mantener proyectos Godot independientes duplicaría tipos y facilita que
-diverjan.
+Client and server must share contracts, IDs, pure rules and manifests, but the
+server must not load presentation code nor accept decisions from the client.
+Keeping independent Godot projects would duplicate types and make it easy for
+them to drift apart.
 
-## Decisión
+## Decision
 
-Usar un proyecto Godot 4.7 con carpetas client, server y shared. El bootstrap
-selecciona un rol; los presets de producción crean exports distintos. Shared no
-depende de client. El export de servidor es headless y excluye recursos
-visuales.
+Use a single Godot 4.7 project with `client`, `server` and `shared` folders. The
+bootstrap selects a role; the production presets build distinct exports.
+`shared` does not depend on `client`. The server export is headless and excludes
+visual resources.
 
-## Consecuencias
+## Consequences
 
-- Un cambio incompatible de contrato falla en un único build/test.
-- Las reglas puras se pueden probar headless.
-- Hay que imponer límites de dependencia y filtros de export.
-- Compartir repositorio no significa compartir autoridad: el servidor sigue
-  validando todos los comandos.
+- An incompatible contract change fails in a single build/test.
+- Pure rules can be tested headless.
+- Dependency boundaries and export filters have to be enforced.
+- Sharing a repository does not mean sharing authority: the server still
+  validates every command.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- Dos proyectos desde el inicio: mayor aislamiento, pero duplicación y drift
-  demasiado tempranos.
-- Incrustar el servidor C++ antiguo: conserva red, SQL, exploits y acoplamiento
-  que la migración quiere retirar.
+- Two projects from the start: better isolation, but duplication and drift far
+  too early.
+- Embedding the old C++ server: keeps the networking, SQL, exploits and coupling
+  that the migration wants to retire.

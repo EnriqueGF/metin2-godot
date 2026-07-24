@@ -1,191 +1,188 @@
-# Vertical slice: City1 y City2
+# Vertical slice: City1 and City2
 
-## Alcance
+## Scope
 
-El vertical slice es una porción cerrada del juego, no una demo de render. Un
-usuario puede crear/seleccionar personaje, entrar en cualquiera de las seis
-ciudades, moverse e interactuar con autoridad de servidor, combatir, obtener y
-usar objetos, hablar/comprar, completar una quest sencilla, viajar, salir y
-recuperar su estado.
+The vertical slice is a closed portion of the game, not a rendering demo. A user
+can create/select a character, enter any of the six cities, move and interact
+with server authority, fight, obtain and use items, talk/buy, complete a simple
+quest, travel, log out and recover their state.
 
-| Reino | City1 | City2 |
+| Realm | City1 | City2 |
 |---|---|---|
 | Shinsoo | metin2_map_a1, ID 1 | metin2_map_a3, ID 3 |
 | Chunjo | metin2_map_b1, ID 21 | metin2_map_b3, ID 23 |
 | Jinno | metin2_map_c1, ID 41 | metin2_map_c3, ID 43 |
 
-A1 y A3 son la sonda técnica inicial. No reducen el alcance: el hito solo se
-aprueba al pasar la misma matriz en A/B/C.
+A1 and A3 are the initial technical probe. They do not reduce the scope: the
+milestone is only approved once the same matrix passes on A/B/C.
 
-## Recorrido de aceptación
+## Acceptance walkthrough
 
-1. Arrancar auth, persistencia y un zone server headless desde un entorno limpio.
-2. Iniciar dos clientes, autenticar dos cuentas de prueba y crear/seleccionar
-   personajes.
-3. Entrar en City1 del reino elegido en una posición válida.
-4. Ver al otro jugador y NPC/mobs cercanos; caminar con ratón o WASD sin
-   atravesar zonas bloqueadas.
-5. Abrir mapa/minimapa, chat e inventario; seleccionar un objetivo.
-6. Combatir un mob, recibir daño, derrotarlo, ver un drop y recogerlo.
-7. Equipar o usar el item y comprobar que el servidor actualiza stats/estado.
-8. Hablar con un NPC, comprar un item y completar una quest introductoria.
-9. Viajar City1 ↔ City2, morir/respawnear al menos una vez y continuar.
-10. Forzar una desconexión, reconectar, cerrar sesión y volver a entrar.
-11. Verificar posición permitida, inventario, equipo, moneda, quest y stats
-    persistidos sin duplicación.
+1. Start auth, persistence and a headless zone server from a clean environment.
+2. Start two clients, authenticate two test accounts and create/select
+   characters.
+3. Enter City1 of the chosen realm at a valid position.
+4. See the other player and nearby NPCs/mobs; walk with mouse or WASD without
+   passing through blocked areas.
+5. Open map/minimap, chat and inventory; select a target.
+6. Fight a mob, take damage, defeat it, see a drop and pick it up.
+7. Equip or use the item and verify the server updates stats/state.
+8. Talk to an NPC, buy an item and complete an introductory quest.
+9. Travel City1 ↔ City2, die/respawn at least once and carry on.
+10. Force a disconnection, reconnect, log out and log back in.
+11. Verify the allowed position, inventory, equipment, currency, quest and stats
+    persisted without duplication.
 
-El recorrido se automatiza en lo posible y conserva una ejecución manual para
-presentación, cámara y sensación de control.
+The walkthrough is automated as far as possible and keeps a manual run for
+presentation, camera and feel of control.
 
-## Criterios por dominio
+## Criteria per domain
 
-### Mundo y presentación
+### World and presentation
 
-- Las 108 carpetas de sector se convierten sin fallback silencioso.
-- Los R16 por sector conservan las alturas exactas; las 20 discrepancias
-  originales de A3/B3 tienen una política de costura aprobada visualmente.
-- Texturas de terreno/splat, agua, sombras, ambiente y niebla se reconstruyen.
-- Las 5.707 instancias mantienen CRC/ID, posición, orientación y escala.
-- Las 241 referencias Building (238 GR2 únicos), 32 Tree (31 SPT únicos) y 8
-  Effect se convierten o tienen un reemplazo aprobado y trazado.
-- Los dos alias hay_01/hay_02 se validan visualmente.
-- Streaming no produce huecos, pop destructivo ni referencias colgantes.
-- Minimap/atlas y marcadores coinciden con la posición canónica.
-- Hay cámaras doradas en City1/City2 de cada reino para comparación de imagen.
+- The 108 sector folders convert with no silent fallback.
+- The per-sector R16 files preserve exact heights; the 20 original A3/B3
+  discrepancies have a visually approved seam policy.
+- Terrain/splat textures, water, shadows, environment and fog are rebuilt.
+- The 5,707 instances keep their CRC/ID, position, orientation and scale.
+- The 241 Building references (238 unique GR2), 32 Tree (31 unique SPT) and 8
+  Effect references are converted or have an approved, traced replacement.
+- The two hay_01/hay_02 aliases are validated visually.
+- Streaming produces no gaps, destructive pop or dangling references.
+- Minimap/atlas and markers match the canonical position.
+- Golden cameras exist in City1/City2 of each realm for image comparison.
 
-### Control y actor
+### Control and actor
 
-- Ratón clásico y WASD son reasignables; ambas rutas producen comandos
-  equivalentes.
-- Cámara orbita, hace zoom y evita clipping grave.
-- Click-to-move, movimiento directo, selección y cambio de target funcionan.
-- Idle, walk, run, attack, hit, death y respawn tienen transiciones válidas.
-- Colisión y zonas block/water/banpk respetan los datos originales acordados.
-- El cliente interpola jugadores remotos; la reconciliación local no teleporta
-  en condiciones de red del test salvo corrección justificada.
+- Classic mouse and WASD are rebindable; both paths produce equivalent commands.
+- The camera orbits, zooms and avoids severe clipping.
+- Click-to-move, direct movement, selection and target switching all work.
+- Idle, walk, run, attack, hit, death and respawn have valid transitions.
+- Collision and block/water/banpk zones respect the agreed original data.
+- The client interpolates remote players; local reconciliation does not teleport
+  under the test's network conditions, except for a justified correction.
 
-### Cuenta y sesión
+### Account and session
 
-- Login correcto/incorrecto no filtra detalles de credenciales.
-- Creación y selección aplican límites de nombre/clase/reino en servidor.
-- Los tickets caducan, no se reutilizan y se invalidan al cerrar sesión.
-- Una sesión duplicada sigue una política explícita y testeada.
-- La reconexión recupera el personaje sin clonarlo en dos zonas.
+- Correct/incorrect login leaks no credential details.
+- Creation and selection enforce name/class/realm limits on the server.
+- Tickets expire, are not reused and are invalidated on logout.
+- A duplicate session follows an explicit, tested policy.
+- Reconnection recovers the character without cloning it across two zones.
 
-### Mundo online
+### Online world
 
-- Dos clientes ven spawn, movimiento, chat, combate, drops y despawn de forma
-  coherente.
-- El zone server decide posición, velocidad, colisión e interés espacial.
-- Entrar/salir del radio de interés crea y retira entidades sin IDs reciclados
-  prematuramente.
-- Pérdida, jitter, duplicados y reordenación no duplican comandos ni corrompen
-  estado.
-- Cambio City1/City2 es atómico: el personaje no queda en dos zonas ni en ninguna.
+- Two clients see spawn, movement, chat, combat, drops and despawn coherently.
+- The zone server decides position, speed, collision and spatial interest.
+- Entering/leaving the interest radius creates and removes entities without
+  prematurely recycled IDs.
+- Loss, jitter, duplicates and reordering neither duplicate commands nor corrupt
+  state.
+- Switching City1/City2 is atomic: the character ends up neither in two zones nor
+  in none.
 
-### Combate básico
+### Basic combat
 
-- Un ataque exige target, alcance, estado y cooldown válidos.
-- El servidor calcula hit, daño, muerte, experiencia y recompensa.
-- Al menos una clase tiene ataque normal completo; las demás pueden usar el
-  mismo esqueleto temporal solo si queda visible como deuda del slice.
-- Un mob básico tiene aggro, persecución, ataque, retorno y muerte.
-- Muerte y respawn del jugador limpian estados y eligen un Town válido.
-- RNG del test es sembrable; los resultados se pueden reproducir.
+- An attack requires a valid target, range, state and cooldown.
+- The server computes hit, damage, death, experience and reward.
+- At least one class has a complete normal attack; the others may use the same
+  temporary skeleton only if that stays visible as slice debt.
+- A basic mob has aggro, pursuit, attack, return and death.
+- Player death and respawn clear states and pick a valid Town.
+- The test RNG is seedable; results can be reproduced.
 
-### Items e inventario
+### Items and inventory
 
-- Drop y pickup validan propietario, distancia, capacidad y existencia.
-- Inventario rechaza solapes, índices fuera de rango y cantidades inválidas.
-- Usar/equipar valida clase, nivel, slot y propiedad.
-- Moneda y compra se actualizan en una sola transacción.
-- Repetir un paquete o reconectar no duplica item, moneda ni recompensa.
+- Drop and pickup validate owner, distance, capacity and existence.
+- The inventory rejects overlaps, out-of-range indices and invalid quantities.
+- Use/equip validates class, level, slot and ownership.
+- Currency and purchases update in a single transaction.
+- Replaying a packet or reconnecting duplicates no item, currency or reward.
 
-### NPC, tienda y quest
+### NPCs, shop and quest
 
-- NPC se genera desde los datos del mapa y abre diálogo dentro del alcance.
-- Una tienda permite listar y comprar con resultado autoritativo.
-- Una quest introductoria tiene inicio, condición, recompensa y flag persistido.
-- Los timers/flags de quest se prueban sin ejecutar scripts arbitrarios del
-  cliente.
-- El diálogo se localiza y no depende de encoding regional del sistema.
+- NPCs are spawned from the map data and open dialogue within range.
+- A shop allows listing and buying with an authoritative result.
+- An introductory quest has a start, condition, reward and persisted flag.
+- Quest timers/flags are tested without running arbitrary client scripts.
+- Dialogue is localized and does not depend on the system's regional encoding.
 
-### UI y audio básicos
+### Basic UI and audio
 
-- Login, selección, HUD, target, chat, inventario, equipo, NPC shop, quest y
-  opciones son usables a las resoluciones mínimas acordadas.
-- Escala de UI y fuente no cortan los textos de prueba.
-- Feedback de click, hit, item, UI y ambiente tiene volumen y bus controlables.
-- Errores de red y servidor ofrecen una salida recuperable.
+- Login, selection, HUD, target, chat, inventory, equipment, NPC shop, quest and
+  options are usable at the agreed minimum resolutions.
+- UI scale and font do not clip the test texts.
+- Click, hit, item, UI and ambient feedback have controllable volume and bus.
+- Network and server errors offer a recoverable way out.
 
-### Persistencia
+### Persistence
 
-- Account, Character, Position, Inventory, Equipment, Currency y QuestState
-  tienen repositorios/adaptadores separados.
-- Logout normal, desconexión y shutdown ordenado no pierden una operación
-  confirmada.
-- Backup y restore del dataset de prueba recrean el mismo recorrido.
-- Una migración repetida es idempotente o se rechaza de forma segura.
+- Account, Character, Position, Inventory, Equipment, Currency and QuestState
+  have separate repositories/adapters.
+- Normal logout, disconnection and orderly shutdown lose no confirmed operation.
+- Backup and restore of the test dataset recreate the same walkthrough.
+- A repeated migration is idempotent or is safely rejected.
 
-### Seguridad mínima
+### Minimum security
 
-- Tamaños, enums, IDs, índices, strings y frecuencia se validan antes de usar.
-- Paquetes truncados, desconocidos o malformados no tumban el servidor.
-- SQL usa parámetros y el cliente nunca entrega una query.
-- Contraseñas/tokens no aparecen en logs.
-- El servidor heredado no forma parte de la ruta pública.
+- Sizes, enums, IDs, indices, strings and rates are validated before use.
+- Truncated, unknown or malformed packets do not bring the server down.
+- SQL uses parameters and the client never supplies a query.
+- Passwords/tokens never appear in logs.
+- The legacy server is not part of the public path.
 
-## Matriz obligatoria
+## Mandatory matrix
 
-Cada celda se ejecuta al menos en Linux; plataformas de cliente adicionales se
-añaden cuando se decida el target de release.
+Every cell runs at least on Linux; additional client platforms are added once
+the release target is decided.
 
-| Prueba | A1 | A3 | B1 | B3 | C1 | C3 |
+| Test | A1 | A3 | B1 | B3 | C1 | C3 |
 |---|---:|---:|---:|---:|---:|---:|
-| Carga y costuras de terreno | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Objetos, árboles y VFX | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Colisión/atributos | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| NPC y spawns básicos | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Entrada y Town/respawn | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Minimap y coordenadas | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Dos clientes e interés | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Viaje City1/City2 | ↔ | ↔ | ↔ | ↔ | ↔ | ↔ |
+| Terrain load and seams | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Objects, trees and VFX | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Collision/attributes | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Basic NPCs and spawns | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Entry and Town/respawn | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Minimap and coordinates | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Two clients and interest | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| City1/City2 travel | ↔ | ↔ | ↔ | ↔ | ↔ | ↔ |
 
-La marca representa el requisito, no el estado actual.
+The mark represents the requirement, not the current state.
 
-## Presupuestos y medición
+## Budgets and measurement
 
-No se inventa un hardware objetivo a mitad del port. Durante la sonda A1/A3 se
-registran:
+We do not invent a target machine halfway through the port. During the A1/A3
+probe we record:
 
-- equipo de referencia y resolución;
-- percentiles de frame time de CPU/GPU, memoria y stutter de streaming;
-- tick time, memoria, ancho de banda y entidades por zona;
-- latencia, pérdida y jitter de los perfiles de red;
-- tiempos de arranque, cambio de mapa y reconexión.
+- reference machine and resolution;
+- CPU/GPU frame time percentiles, memory and streaming stutter;
+- tick time, memory, bandwidth and entities per zone;
+- latency, loss and jitter of the network profiles;
+- startup, map change and reconnection times.
 
-Después del perfil se congelan límites numéricos para 60 FPS de cliente donde el
-hardware objetivo lo permita, frecuencia estable de servidor y una carga de
-bots representativa. El slice no se aprueba solo por promedio: se revisan
-percentiles y picos.
+After profiling, numeric limits are frozen for 60 FPS on the client where the
+target hardware allows it, a stable server rate and a representative bot load.
+The slice is not approved on averages alone: percentiles and spikes are
+reviewed.
 
-## Gates internos
+## Internal gates
 
-1. Terrain gate: A1 sin costuras y coordenadas verificadas.
-2. Asset gate: edificio, árbol, VFX y actor animado convertidos legalmente.
-3. Six-map gate: los seis mapas cargan con manifiestos limpios.
-4. Offline gameplay gate: control, actor, colisión y UI base.
-5. Online movement gate: dos clientes, autoridad y reconexión.
-6. Economy gate: combate → drop → pickup → equip/uso → compra sin duplicados.
-7. Quest/travel gate: quest, City1/City2 y persistencia.
-8. Release gate: matriz, seguridad, carga, soak, backup y documentación.
+1. Terrain gate: A1 seamless and coordinates verified.
+2. Asset gate: building, tree, VFX and animated actor converted legally.
+3. Six-map gate: all six maps load with clean manifests.
+4. Offline gameplay gate: control, actor, collision and base UI.
+5. Online movement gate: two clients, authority and reconnection.
+6. Economy gate: combat → drop → pickup → equip/use → purchase without
+   duplicates.
+7. Quest/travel gate: quest, City1/City2 and persistence.
+8. Release gate: matrix, security, load, soak, backup and documentation.
 
-Un gate fallido genera un issue con fixture reproducible; no se oculta con
-fallbacks de contenido.
+A failed gate produces an issue with a reproducible fixture; it is not papered
+over with content fallbacks.
 
-## Fuera del vertical slice
+## Outside the vertical slice
 
-Guild wars, comercio entre jugadores, refine completo, todas las skills, todos
-los mapas/dungeons, eventos, sistemas de montura/pet y el catálogo completo de
-quests pertenecen a la fase de expansión. Sus contratos pueden diseñarse, pero
-no bloquean este slice salvo que una dependencia de datos lo exija.
+Guild wars, player-to-player trading, full refine, all skills, all
+maps/dungeons, events, mount/pet systems and the full quest catalog belong to the
+expansion phase. Their contracts may be designed, but they do not block this
+slice unless a data dependency demands it.
